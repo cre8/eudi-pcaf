@@ -112,8 +112,7 @@ Relying Party does. EUDIPLO answers `Accept: application/statuslist+cwt` with a 
 every fetch returns a token that has not expired (`PP_RP_SM_Revocation_005`). It sets no cache headers on the status
 list response, which Token Status List does not require of a Status Provider (`PP_RP_IA_Supportive_002` passes since the
 spec review of 2026-11-20). It publishes no
-identifier lists and the adapter configures no mdoc PID, so `PP_WS_SM_Revocation_002` and the `MD` variants of
-`PP_RP_SM_Revocation_001` and `_007` are NOT APPLICABLE.
+identifier lists, so the `MD` variant of `PP_RP_SM_Revocation_007` (and of its `AP_*` variants) is NOT APPLICABLE.
 
 ## Revocation chaining, trust lists, issuer integrity and unlinkability (issue 26)
 
@@ -202,10 +201,11 @@ Not configured by the adapter although EUDIPLO supports it; each can be added wh
 
 | Feature | ICS | Test cases not validated until then |
 | --- | --- | --- |
-| PID in mdoc (`mso_mdoc`, `eu.europa.ec.eudi.pid.1`); a PID Provider must issue both formats (PID_02) | `ICS-02` SD-JWT VC only | `PP_WS_DM_PidMdoc_*`, `PP_WS_MS_Metadata_006`, `PP_WS_IA_MainInteraction_003` and every `MD` variant |
-| Embedded disclosure policy | `P-EDP` No | `AP_WS_MS_Metadata_102`, `AP_WS_SM_Revocation_102` (Attestation Providers) |
-| Short-lived configuration without status | `P-SHORT` No | `PP_WS_SM_Validity_002` |
+| Embedded disclosure policy on the `PB` and `E` tenants (the `Q` tenant has it, ICS-19 `P-EDP`) | `P-EDP` only for `Q` | `AP_WS_MS_Metadata_102`, `AP_WS_SM_Revocation_102` in `PB` and `E` |
 | Portrait and its opt-out | `ICS-17.portrait_opt_out` No | `PP_WS_DM_Portrait_001` |
+
+The PID in mdoc (`P-MD`, `pid-mso-mdoc`, issue 21) and the short-lived configurations without status (`P-SHORT`,
+`ICS-05.short.*`) are configured, and their test cases pass against the reference image.
 
 ## DPoP, batch, re-issuance, deferred, notification and robustness (issue 25)
 
