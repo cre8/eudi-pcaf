@@ -76,7 +76,8 @@ When a test case fails against a real product, check first that the test is righ
 version and source, and the evidence in the report. Report the finding to the product's maintainers with that
 evidence before it is listed as a known finding here, and name their issue in the `reference` of the entry
 ([adapters/eudiplo/known-findings.yaml](adapters/eudiplo/known-findings.yaml) shows the format). A finding that could
-be a security vulnerability goes to the product's security contact, not to a public issue, here or there.
+be a security vulnerability goes to the product's security contact, not to a public issue, here or there. A
+vulnerability in this project itself is reported as [SECURITY.md](SECURITY.md) says.
 
 ## Pull requests
 

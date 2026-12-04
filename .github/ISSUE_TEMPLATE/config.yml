@@ -9,3 +9,6 @@ contact_links:
   - name: Code of conduct
     url: https://github.com/cre8/eudi-pcaf/blob/main/CODE_OF_CONDUCT.md
     about: Report a conduct incident privately, as the code of conduct says, not in an issue.
+  - name: Security vulnerability
+    url: https://github.com/cre8/eudi-pcaf/security/policy
+    about: Report a vulnerability of the harness privately, as SECURITY.md says, not in an issue.
