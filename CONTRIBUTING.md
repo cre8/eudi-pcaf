@@ -3,7 +3,8 @@
 Contributions are welcome: from implementers who run the suites against their own Relying Party, PID Provider or
 Attestation Provider, from people who know the specifications and find a test case that reads them wrong, and from
 anyone who wants to extend the harness. This page says how to get started, what a pull request needs, and how the
-generated parts of the repository (the FCAF overlays and the site) are kept in step with the code.
+generated parts of the repository (the FCAF overlays and the site) are kept in step with the code. Everyone taking
+part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Ways to contribute
 

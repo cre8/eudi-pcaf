@@ -6,3 +6,6 @@ contact_links:
   - name: Contributing
     url: https://github.com/cre8/eudi-pcaf/blob/main/CONTRIBUTING.md
     about: What an issue or a pull request needs.
+  - name: Code of conduct
+    url: https://github.com/cre8/eudi-pcaf/blob/main/CODE_OF_CONDUCT.md
+    about: Report a conduct incident privately, as the code of conduct says, not in an issue.
