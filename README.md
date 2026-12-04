@@ -27,7 +27,7 @@ Site: [eudi-pcaf.eudi-wallet.dev](https://eudi-pcaf.eudi-wallet.dev/), the **Pee
 | [running.md](running.md) | Running both suites: the CLI and its options, flows, the report, EUDIPLO, the Docker image, the GitHub Action and the CI jobs |
 | [Dockerfile](Dockerfile), [action.yml](action.yml) | The harness image (`ghcr.io/cre8/eudi-pcaf`) and the GitHub Action that runs it, see [running.md](running.md#docker-image) |
 | [.github/workflows/nightly-eudiplo.yml](.github/workflows/nightly-eudiplo.yml) | Nightly run of every test case of both suites against `ghcr.io/eudiplo/eudiplo:main`, also started by hand (`workflow_dispatch`) |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Rendering the test cases into the overlays, the FCAF lint, building the site |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute: issues, setting up, changing a test case, findings against a product, pull requests; rendering the test cases into the overlays, the FCAF lint, building the site |
 
 ## Approach
 

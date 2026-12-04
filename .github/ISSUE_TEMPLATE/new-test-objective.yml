@@ -1,0 +1,38 @@
+name: New test objective
+description: Propose something the suites should test. The catalogue decides what is tested; the code follows.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: suite
+    attributes:
+      label: Suite
+      options:
+        - Relying Party
+        - PID Provider / Attestation Provider
+    validations:
+      required: true
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: What the system under test must do, in one or two sentences, in the style of the catalogue.
+    validations:
+      required: true
+  - type: textarea
+    id: requirement
+    attributes:
+      label: Requirement
+      description: The ARF high-level requirement or the specification clause it traces to. Say whether it is a requirement of the base specification or of the EUDI profile only.
+    validations:
+      required: true
+  - type: input
+    id: class
+    attributes:
+      label: Test class and layer
+      description: Where it belongs, if you know.
+      placeholder: RP_WS_SM, RP_PP, RP_Inf, ...
+  - type: textarea
+    id: execution
+    attributes:
+      label: How it could be executed
+      description: The positive control, the fault the harness would inject, and how the verdict is observed. Optional.

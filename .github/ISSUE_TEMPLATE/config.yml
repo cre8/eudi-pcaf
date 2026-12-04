@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Testing your own product
+    url: https://github.com/cre8/eudi-pcaf/blob/main/adapter-guide.md
+    about: How to write an adapter and run the suites against your Relying Party, PID Provider or Attestation Provider.
+  - name: Contributing
+    url: https://github.com/cre8/eudi-pcaf/blob/main/CONTRIBUTING.md
+    about: What an issue or a pull request needs.
