@@ -99,7 +99,8 @@ vulnerability in this project itself is reported as [SECURITY.md](SECURITY.md) s
   CI runs these and the FCAF lint; a pull request is merged once CI passes and a maintainer has reviewed it. The
   [pull request template](.github/pull_request_template.md) has the checklist.
 - Commit messages: a short subject in the imperative (`Give the EUDIPLO tenants keys:manage`), and a body that says
-  why, with the issue, the specification clause or the upstream change it rests on.
+  why, with the issue, the specification clause or the upstream change it rests on. Every commit is signed off
+  ([Licence](#licence)).
 - Update the documents the change affects in the same pull request: the catalogue, the design documents, the README's
   counts, an adapter's README.
 - Documents are written in plain, precise English: say what is tested and why, name the requirement, and avoid
@@ -107,8 +108,25 @@ vulnerability in this project itself is reported as [SECURITY.md](SECURITY.md) s
 
 ## Licence
 
-The project is licensed under the [EUPL-1.2](LICENSE). By opening a pull request you agree that your contribution is
-licensed under the same terms.
+The project is licensed under the [EUPL-1.2](LICENSE), and contributions are accepted under the same licence.
+
+Every commit in a pull request carries a sign-off under the
+[Developer Certificate of Origin](https://developercertificate.org/) (DCO) 1.1: with it you certify that you wrote the
+change, or otherwise have the right to submit it under the project's licence. The sign-off is a line at the end of the
+commit message, with your real name and the email address of the commit:
+
+```text
+Signed-off-by: Jane Doe <jane@example.org>
+```
+
+`git commit -s` adds it. To sign off the commits of a branch you have already made:
+
+```bash
+git rebase --signoff main
+```
+
+Then push the branch again with `git push --force-with-lease`. A pull request whose commits are not all signed off is
+not merged.
 
 ## Rendering the test cases
 

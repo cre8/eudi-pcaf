@@ -8,6 +8,7 @@ Closes #
 
 ## Checklist
 
+- [ ] Every commit is signed off under the DCO (`git commit -s`, see CONTRIBUTING.md)
 - [ ] `pnpm types:check` and `pnpm test` pass
 - [ ] Changed definitions are rendered and committed (`pnpm fcaf:render --check` passes)
 - [ ] Every new or changed expected result names the requirement it rests on
