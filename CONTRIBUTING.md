@@ -125,8 +125,11 @@ Signed-off-by: Jane Doe <jane@example.org>
 git rebase --signoff main
 ```
 
-Then push the branch again with `git push --force-with-lease`. A pull request whose commits are not all signed off is
-not merged.
+Then push the branch again with `git push --force-with-lease`. The DCO check of CI
+([.github/workflows/dco.yml](.github/workflows/dco.yml)) fails a pull request with a commit whose sign-off is missing
+or names an email address other than the commit author's; merge commits and commits by GitHub bots are skipped.
+`scripts/dco-check.sh` runs the same check locally against `origin/main`. A pull request is not merged until it
+passes.
 
 ## Rendering the test cases
 
