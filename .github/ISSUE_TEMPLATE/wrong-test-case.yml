@@ -1,0 +1,37 @@
+name: Wrong test case
+description: A test case expects something the specification does not require, or misses something it does.
+labels: ["bug"]
+body:
+  - type: input
+    id: test-case
+    attributes:
+      label: Test case ID
+      description: As in the report or the catalogue, with the variant where it matters.
+      placeholder: RP_WS_SM_Validity_005b_UF
+    validations:
+      required: true
+  - type: textarea
+    id: requirement
+    attributes:
+      label: Requirement
+      description: The specification, the section and the requirement (MUST, SHALL) the test case should rest on. Quote the clause.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: What the test case expects, and what the requirement says instead.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: The relevant part of report.json, or the product, version and flow you ran it against. Leave out secrets and personal data.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Harness version or commit
+      placeholder: ghcr.io/cre8/eudi-pcaf:latest, or a commit SHA

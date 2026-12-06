@@ -1,0 +1,25 @@
+name: DCO
+
+# Every commit of a pull request carries a Developer Certificate of Origin sign-off with its author's email address
+# (CONTRIBUTING.md#licence). Merge commits and commits by GitHub bots are skipped.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sign-off:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Every commit is signed off
+        env:
+          DCO_FORMAT: github
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/dco-check.sh "$BASE_SHA" "$HEAD_SHA"

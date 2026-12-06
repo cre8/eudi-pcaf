@@ -166,6 +166,9 @@ it is `v1`. Paths are relative to the workspace. A container of the system under
 
 - Every pull request runs the type check, `pnpm test` (with the self-validation and the reference run in both flows),
   `pnpm fcaf:render --check` and [scripts/fcaf-lint.sh](scripts/fcaf-lint.sh) ([CONTRIBUTING.md](CONTRIBUTING.md)).
+- The job `DCO` ([.github/workflows/dco.yml](.github/workflows/dco.yml)) checks with
+  [scripts/dco-check.sh](scripts/dco-check.sh) that every commit of a pull request is signed off
+  ([CONTRIBUTING.md](CONTRIBUTING.md#licence)).
 - The job `Issuer reference run` ([.github/workflows/issuer-reference.yml](.github/workflows/issuer-reference.yml)) runs the issuer suite against the pinned EUDIPLO image
   (`adapters/issuer-eudiplo/reference.env`, the one place that names it) on every pull request that touches the issuer
   suite and uploads the report.
