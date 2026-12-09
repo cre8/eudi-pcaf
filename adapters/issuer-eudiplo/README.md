@@ -183,6 +183,11 @@ TS3 1.5 WIA or KA (`client_status.status`, `key_storage_status.status`) was neve
 bounded by the WIA's revocation maintenance period (`PP_WS_SM_ClientAttestation_016_UF`), and a key proof with `alg`
 `none` was rejected with `invalid_credential_request` instead of `invalid_proof` (`PP_WS_SM_ProofOfPossession_002_UF`).
 
+Known finding of the reference image (`10.0.0-main.7586139`): a pending deferred transaction is answered with the
+pre-1.0 HTTP 400 `issuance_pending` instead of HTTP 202 (OpenID4VCI 1.0 section 9.2), so `PP_WS_IA_Deferred_001` and its
+`AP_*` form fail their check `deferred-pending`; the wallet follows the old answer, so `_002_UF` and `_003_UF` pass.
+EUDIPLO's main answers HTTP 202 since `46f6729` (#1759).
+
 Not findings since the spec review of 2026-11-20: WIA and KA under each other's anchor of the same Wallet Provider
 (`PP_WS_SM_ClientAttestation_006_UF`, `PP_WS_SM_KeyAttestation_004_UF`: TS3 binds anchors per Wallet Provider, INFO),
 the KA `nonce` in a `jwt` proof (`PP_WS_SM_KeyAttestation_007_UF`: F.4 checks the proof's nonce, INFO), and a replayed

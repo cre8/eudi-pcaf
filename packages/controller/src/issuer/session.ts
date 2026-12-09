@@ -608,7 +608,7 @@ function evaluateConf(
           record(
             check,
             ok,
-            `credential request ${accepted ? 'HTTP 202' : 'not deferred'}, transaction_id ${state.evidence.transactionId ? 'present' : 'absent'}, interval ${String(deferred?.interval)}, ${deferred?.polls ?? 0} poll(s) of which ${deferred?.pending ?? 0} pending (HTTP 202), ${credentials.length} credential(s)`,
+            `credential request ${accepted ? 'HTTP 202' : 'not deferred'}, transaction_id ${state.evidence.transactionId ? 'present' : 'absent'}, interval ${String(deferred?.interval)}, ${deferred?.polls ?? 0} poll(s) of which ${deferred?.pending ?? 0} pending (HTTP 202)${deferred?.legacyPending ? ` and ${deferred.legacyPending} the pre-1.0 HTTP 400 issuance_pending, which OpenID4VCI 1.0 section 9.2 replaced` : ''}, ${credentials.length} credential(s)`,
           );
           break;
         }

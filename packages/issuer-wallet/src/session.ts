@@ -77,8 +77,11 @@ export interface SessionEvidence extends Omit<IssuanceEvidence, 'credentials'> {
   decryptedResponse?: string;
   notificationId?: string;
   transactionId?: string;
-  /** The deferred response (HTTP 202), how often the session polled, and how many polls answered HTTP 202 (still pending). */
-  deferred?: { interval?: number; polls: number; pending: number };
+  /**
+   * The deferred response (HTTP 202), how often the session polled, how many polls answered HTTP 202 (still pending), and
+   * how many answered the pre-1.0 HTTP 400 `issuance_pending` instead.
+   */
+  deferred?: { interval?: number; polls: number; pending: number; legacyPending?: number };
 }
 
 export interface CredentialRequestOptions {
@@ -94,7 +97,7 @@ export interface CredentialRequestOptions {
   followDeferred?: boolean;
   /** Most polls of the deferred credential endpoint; default 10. */
   maxPolls?: number;
-  /** Called with the `transaction_id` when a poll answers HTTP 202, still pending (the adapter completes the issuance). */
+  /** Called with the `transaction_id` when a poll answers that the issuance is still pending (the adapter completes the issuance). */
   onPending?: (transactionId: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -313,9 +316,13 @@ export class SessionClient {
       const json = jsonOf(response);
       if (response.status === 200) return json;
       // OpenID4VCI 1.0 section 9.2: a transaction still pending is answered HTTP 202 with `transaction_id` and
-      // `interval`. The pre-1.0 drafts' HTTP 400 `issuance_pending` is no longer a pending answer.
-      if (response.status === 202 && typeof json?.transaction_id === 'string') {
-        deferred.pending += 1;
+      // `interval`. The pre-1.0 drafts' HTTP 400 `issuance_pending` is followed too, so the session reaches the
+      // credential, but counted apart: the check `deferred-pending` accepts only the 202.
+      const pending = response.status === 202 && typeof json?.transaction_id === 'string';
+      const legacyPending = response.status === 400 && json?.error === 'issuance_pending';
+      if (pending || legacyPending) {
+        if (pending) deferred.pending += 1;
+        else deferred.legacyPending = (deferred.legacyPending ?? 0) + 1;
         if (transactionId) await options.onPending?.(transactionId);
         await options.sleep((typeof json.interval === 'number' ? json.interval : options.interval) * 1000);
         continue;
