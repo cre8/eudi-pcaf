@@ -211,9 +211,23 @@ export class EudiploAdapter implements RelyingPartyAdapter {
       usageType: 'trustList',
       type: 'standalone',
     });
+    // EUDIPLO 11 (commit 7eb4772) takes one profile per list and requires the scheme information of ETSI TS 119 602
+    // clause 6.3.0; the values describe the test scheme of the rulebook, not a real operator.
     await this.call('POST', '/api/trust-list', {
       id: RULEBOOK_TRUST_LIST,
       description: 'Anchor CA-EP-A defined by the rulebook of default_credential_eaa',
+      profile: 'eaa-providers',
+      scheme: {
+        name: 'eudi-pcaf rulebook default_credential_eaa',
+        operatorAddress: {
+          streetAddress: 'Test Street 1',
+          country: 'DE',
+          contactUri: 'trust@ep-a.rp-test',
+          website: 'https://ep-a.rp-test/',
+        },
+        informationUri: 'https://ep-a.rp-test/scheme',
+        legalNotice: 'Test scheme of the eudi-pcaf conformance suite; not for production use.',
+      },
       keyChainId,
       entities: [
         {
