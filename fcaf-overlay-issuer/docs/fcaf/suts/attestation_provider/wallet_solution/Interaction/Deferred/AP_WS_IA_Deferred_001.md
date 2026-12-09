@@ -2,7 +2,7 @@
 
 ## Objective
 
-Verify that a deferred response carries `transaction_id` and `interval`, and that polling returns `issuance_pending` and then the credential.
+Verify that a deferred response carries `transaction_id` and `interval`, and that polling answers HTTP 202 while the issuance is pending and then the credential.
 
 ## References
 
@@ -34,14 +34,14 @@ EUDI_generic | EUDI_optional
 
 ## Test Scenario
 
-1. `CW-1` runs `SCN-I` for `SUBJ-1` without mutation. The credential response is deferred (HTTP 202 with `transaction_id` and `interval`); `CW-1` polls the deferred credential endpoint with the `transaction_id` and its access token, at the `interval`, until the credential arrives. The adapter completes the issuance after the first poll answered `issuance_pending`.
+1. `CW-1` runs `SCN-I` for `SUBJ-1` without mutation. The credential response is deferred (HTTP 202 with `transaction_id` and `interval`); `CW-1` polls the deferred credential endpoint with the `transaction_id` and its access token, at the `interval`, until the credential arrives. The adapter completes the issuance after the first poll answered HTTP 202 (still pending).
 
 ## Expected results
 
 1. Per variant:
-    - `SD+PA+Q`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `QP-T` with its granted qualified EAA service on `TL-QEAA`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is HTTP 202 with `transaction_id` and `interval`; at least one poll answers `issuance_pending`, and a later one the credential.
-    - `SD+PA+PB`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `PB-T` on `TL-PUB`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is HTTP 202 with `transaction_id` and `interval`; at least one poll answers `issuance_pending`, and a later one the credential.
-    - `SD+PA+E`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `EP-T` under the anchor `CA-EP-T` that the rulebook of `default_credential_A` defines (`TA-EAA`), `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is HTTP 202 with `transaction_id` and `interval`; at least one poll answers `issuance_pending`, and a later one the credential.
+    - `SD+PA+Q`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `QP-T` with its granted qualified EAA service on `TL-QEAA`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is HTTP 202 with `transaction_id` and `interval`; at least one poll answers HTTP 202 with `transaction_id` and `interval` (OpenID4VCI 1.0 section 9.2), and a later one the credential.
+    - `SD+PA+PB`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `PB-T` on `TL-PUB`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is HTTP 202 with `transaction_id` and `interval`; at least one poll answers HTTP 202 with `transaction_id` and `interval` (OpenID4VCI 1.0 section 9.2), and a later one the credential.
+    - `SD+PA+E`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `EP-T` under the anchor `CA-EP-T` that the rulebook of `default_credential_A` defines (`TA-EAA`), `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is HTTP 202 with `transaction_id` and `interval`; at least one poll answers HTTP 202 with `transaction_id` and `interval` (OpenID4VCI 1.0 section 9.2), and a later one the credential.
 
 ## Comments
 

@@ -62,7 +62,7 @@ export const SESSION_CONF_CHECKS = [
   'notification-2xx',
   // PP_WS_IA_Batch_006: the whole batch after exactly one authorization request (one User authentication).
   'single-authentication',
-  // PP_WS_IA_Deferred_001: HTTP 202 with `transaction_id` and `interval`, then `issuance_pending`, then the credential.
+  // PP_WS_IA_Deferred_001: HTTP 202 with `transaction_id` and `interval`, then polls answered HTTP 202 (still pending), then the credential.
   'deferred-pending',
 ] as const;
 
@@ -287,7 +287,7 @@ export async function runSessionStep(
           ...(credential.keyIndex ? { keyIndex: credential.keyIndex } : {}),
           encryption: run.encryption ?? false,
           followDeferred: !other,
-          // The adapter completes the deferred issuance once a poll has answered `issuance_pending`.
+          // The adapter completes the deferred issuance once a poll has answered HTTP 202 (still pending).
           onPending: async (transactionId) => {
             if (!completed.has(transactionId)) {
               completed.add(transactionId);
@@ -608,7 +608,7 @@ function evaluateConf(
           record(
             check,
             ok,
-            `credential request ${accepted ? 'HTTP 202' : 'not deferred'}, transaction_id ${state.evidence.transactionId ? 'present' : 'absent'}, interval ${String(deferred?.interval)}, ${deferred?.polls ?? 0} poll(s) of which ${deferred?.pending ?? 0} issuance_pending, ${credentials.length} credential(s)`,
+            `credential request ${accepted ? 'HTTP 202' : 'not deferred'}, transaction_id ${state.evidence.transactionId ? 'present' : 'absent'}, interval ${String(deferred?.interval)}, ${deferred?.polls ?? 0} poll(s) of which ${deferred?.pending ?? 0} pending (HTTP 202), ${credentials.length} credential(s)`,
           );
           break;
         }

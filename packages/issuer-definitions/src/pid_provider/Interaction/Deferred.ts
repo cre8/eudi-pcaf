@@ -13,7 +13,7 @@ const deferred001 = (format: FormatVariant, grant: GrantVariant) =>
   defineIssuerTestCase({
     id: 'PP_WS_IA_Deferred_001',
     variants: [format, grant],
-    objective: 'Verify that a deferred response carries `transaction_id` and `interval`, and that polling returns `issuance_pending` and then the credential.',
+    objective: 'Verify that a deferred response carries `transaction_id` and `interval`, and that polling answers HTTP 202 while the issuance is pending and then the credential.',
     references: ['[OpenID4VCI] section 9'],
     profile: profileOf(format, grant, 'P-DEF'),
     relevancy: relevancy.genericOptional,
@@ -21,9 +21,9 @@ const deferred001 = (format: FormatVariant, grant: GrantVariant) =>
     preconditions: [...preconditions.base, DEFERRAL],
     steps: [
       {
-        text: `${SCN} The adapter completes the issuance after the first poll answered \`issuance_pending\`.`,
+        text: `${SCN} The adapter completes the issuance after the first poll answered HTTP 202 (still pending).`,
         run: deferred(format, grant),
-        expect: both(iss(format), conf(['deferred-pending'], 'The credential response is HTTP 202 with `transaction_id` and `interval`; at least one poll answers `issuance_pending`, and a later one the credential.')),
+        expect: both(iss(format), conf(['deferred-pending'], 'The credential response is HTTP 202 with `transaction_id` and `interval`; at least one poll answers HTTP 202 with `transaction_id` and `interval` (OpenID4VCI 1.0 section 9.2), and a later one the credential.')),
       },
     ],
   });

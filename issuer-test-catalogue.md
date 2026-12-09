@@ -286,7 +286,7 @@ Columns as in the RP catalogue: **Objective**, **Stimulus** (mutation on top of 
 
 | ID | Objective | Stimulus | Expected | References | Var | Rel |
 | --- | --- | --- | --- | --- | --- | --- |
-| `PP_WS_IA_Deferred_001` | A deferred response carries `transaction_id` and `interval`; polling returns `issuance_pending` and then the credential. | `SCN-I` with deferral | ISS | OpenID4VCI §9 | | G/O |
+| `PP_WS_IA_Deferred_001` | A deferred response carries `transaction_id` and `interval`; polling answers HTTP 202 while pending and then the credential. | `SCN-I` with deferral | ISS | OpenID4VCI §9 | | G/O |
 | `PP_WS_IA_Deferred_002_UF` | Unknown, or already redeemed, `transaction_id` is rejected. | Random id; second redemption | REJ:invalid_transaction_id | OpenID4VCI §9.3 | | G/O |
 | `PP_WS_IA_Deferred_003_UF` | A `transaction_id` redeemed with another access token is rejected. | Token of another session | REJ | OpenID4VCI §9.1 | | G/O |
 

@@ -24,5 +24,20 @@
 # case: PP_WS_SM_ClientAttestation_016_UF is PID only since 2026-11-23, as _015 (ISSU_12c and TS3 1.5 section 2.4.3
 # bound the PID; an Attestation Provider that chains is tested by AP_WS_SM_Revocation_101, ISSU_12d).
 #
-# No known finding against the reference image. The list stays explicit, so the file still parses as a list.
-[]
+# No known finding against the reference image. The entries below are regressions on EUDIPLO's main that the nightly run
+# shows (the reference image passes them, which a run only names); their issue texts are in upstream-findings/.
+
+- testCase: PP_WS_IA_AuthorizationCode_006_UF
+  finding: >-
+    An authorization request whose authorization_details name only an unknown credential_configuration_id is not
+    refused: the access token falls back to every configuration of the offer and the credential is issued (EUDIPLO main
+    since 5e3d99d, #1783).
+  reference: upstream-findings/authorization-details-unknown-falls-back-to-offer.md (not filed yet)
+  basis: confirmed
+- testCase: AP_WS_IA_AuthorizationCode_006_UF
+  finding: >-
+    An authorization request whose authorization_details name only an unknown credential_configuration_id is not
+    refused: the access token falls back to every configuration of the offer and the credential is issued (EUDIPLO main
+    since 5e3d99d, #1783).
+  reference: upstream-findings/authorization-details-unknown-falls-back-to-offer.md (not filed yet)
+  basis: confirmed

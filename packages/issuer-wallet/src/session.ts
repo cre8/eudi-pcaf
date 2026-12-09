@@ -77,7 +77,7 @@ export interface SessionEvidence extends Omit<IssuanceEvidence, 'credentials'> {
   decryptedResponse?: string;
   notificationId?: string;
   transactionId?: string;
-  /** The deferred response (HTTP 202), how often the session polled, and how many polls answered `issuance_pending`. */
+  /** The deferred response (HTTP 202), how often the session polled, and how many polls answered HTTP 202 (still pending). */
   deferred?: { interval?: number; polls: number; pending: number };
 }
 
@@ -94,7 +94,7 @@ export interface CredentialRequestOptions {
   followDeferred?: boolean;
   /** Most polls of the deferred credential endpoint; default 10. */
   maxPolls?: number;
-  /** Called with the `transaction_id` when a poll answers `issuance_pending` (the adapter completes the issuance). */
+  /** Called with the `transaction_id` when a poll answers HTTP 202, still pending (the adapter completes the issuance). */
   onPending?: (transactionId: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -312,7 +312,9 @@ export class SessionClient {
       const response = await this.sendWithDpopRetry('deferred', () => this.resourceRequest(state, 'deferred', endpoint, body, false, evidence), evidence);
       const json = jsonOf(response);
       if (response.status === 200) return json;
-      if (response.status === 400 && json?.error === 'issuance_pending') {
+      // OpenID4VCI 1.0 section 9.2: a transaction still pending is answered HTTP 202 with `transaction_id` and
+      // `interval`. The pre-1.0 drafts' HTTP 400 `issuance_pending` is no longer a pending answer.
+      if (response.status === 202 && typeof json?.transaction_id === 'string') {
         deferred.pending += 1;
         if (transactionId) await options.onPending?.(transactionId);
         await options.sleep((typeof json.interval === 'number' ? json.interval : options.interval) * 1000);

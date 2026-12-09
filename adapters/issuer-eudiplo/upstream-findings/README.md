@@ -32,6 +32,7 @@ still failed (see the last column); it went with the test case, which is PID onl
 | [EUDIPLO/eudiplo#1625](https://github.com/EUDIPLO/eudiplo/issues/1625) | profile (ARF WUA_10a; issue 27, not part of the review) | `AP_WS_MS_Metadata_008`, `_100`, `_101`, `AP_WS_SM_KeyAttestation_102`, `_103` | [#1637](https://github.com/EUDIPLO/eudiplo/pull/1637) |
 | [EUDIPLO/eudiplo#1626](https://github.com/EUDIPLO/eudiplo/issues/1626) | profile (ARF EDP_11; issue 27, not part of the review) | `AP_WS_SM_Revocation_102` | [#1642](https://github.com/EUDIPLO/eudiplo/pull/1642) |
 | [EUDIPLO/eudiplo#1650](https://github.com/EUDIPLO/eudiplo/issues/1650) | confirmed (OpenID4VCI 1.0 Appendix C.2), regression on `main` since `641b548` (#1636); worked around in the adapter (`mdocField` in `src/subjects.ts`), so no test case shows it | every `MD` variant on `main` before the workaround (`unknown_credential_configuration`) | open |
+| not filed yet: [authorization-details-unknown-falls-back-to-offer.md](authorization-details-unknown-falls-back-to-offer.md) | confirmed (RFC 9396 §5, OpenID4VCI 1.0 §5.1.1), regression on `main` since `5e3d99d` (#1783); the reference image passes | `PP_WS_IA_AuthorizationCode_006_UF` step 1 (and its `AP_*` form) | open |
 
 The `AP_*` variants of the `PP_*` test cases above (issue 27) share their text and basis.
 
