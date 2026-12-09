@@ -26,7 +26,7 @@
 #
 # One known finding against the reference image, Deferred_001, already fixed on EUDIPLO's main (the nightly run passes
 # it, which a run only names). The AuthorizationCode_006_UF entries are a regression on EUDIPLO's main that the nightly
-# run shows (the reference image passes them); their issue text is in upstream-findings/.
+# run shows (the reference image passes them); reported as EUDIPLO/eudiplo#1847 (issue text in upstream-findings/).
 
 - testCase: PP_WS_IA_Deferred_001
   finding: >-
@@ -48,12 +48,12 @@
     An authorization request whose authorization_details name only an unknown credential_configuration_id is not
     refused: the access token falls back to every configuration of the offer and the credential is issued (EUDIPLO main
     since 5e3d99d, #1783).
-  reference: upstream-findings/authorization-details-unknown-falls-back-to-offer.md (not filed yet)
+  reference: EUDIPLO/eudiplo#1847
   basis: confirmed
 - testCase: AP_WS_IA_AuthorizationCode_006_UF
   finding: >-
     An authorization request whose authorization_details name only an unknown credential_configuration_id is not
     refused: the access token falls back to every configuration of the offer and the credential is issued (EUDIPLO main
     since 5e3d99d, #1783).
-  reference: upstream-findings/authorization-details-unknown-falls-back-to-offer.md (not filed yet)
+  reference: EUDIPLO/eudiplo#1847
   basis: confirmed

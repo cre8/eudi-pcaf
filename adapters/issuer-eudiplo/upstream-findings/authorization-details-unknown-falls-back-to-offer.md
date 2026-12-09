@@ -1,6 +1,6 @@
 # Authorization request naming only an unknown credential configuration gets a token for the whole offer
 
-Not reported upstream yet; this is the issue text prepared for it. Found by the nightly issuer suite (run
+Reported as [EUDIPLO/eudiplo#1847](https://github.com/EUDIPLO/eudiplo/issues/1847) on 2026-12-09. Found by the nightly issuer suite (run
 [48213582104](https://github.com/cre8/eudi-pcaf/actions/runs/48213582104)) against `ghcr.io/eudiplo/eudiplo:main` at
 `600f2328f9fe287939f86b0615ccc62750afbd7d` (built 2026-12-08). `PP_WS_IA_AuthorizationCode_006_UF` step 1 fails in
 `SD+AC`, and so does its Attestation Provider form `AP_WS_IA_AuthorizationCode_006_UF` in `SD+AC+Q`, `SD+AC+PB` and
