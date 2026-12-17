@@ -139,7 +139,7 @@ async function issueLeaf(
     signatureAlgorithm: 'ES256',
     keyUsage: ['digitalSignature'],
     ...(mdoc
-      ? { crlDistributionPoints: [`${entity.issuerUri}/crl`], extensions: annexBExtensions(entity.issuerUri, true) }
+      ? { crlDistributionPoints: [issuer.crlDistributionPoint ?? `${entity.issuerUri}/crl`], extensions: annexBExtensions(entity.issuerUri, true) }
       : { subjectAlternativeNames: { dnsNames: [entity.spec.host], uris: [entity.issuerUri] } }),
     hasher: keyIdHasher,
     signer: (tbs) => signEs256(issuer.key.privateKey, tbs),

@@ -9,7 +9,7 @@ export interface TrustInfrastructureOptions extends ServerOptions {
 
 interface PublishedVersion {
   version: number;
-  body: string;
+  body: string | Uint8Array;
   contentType: string;
   publishedAt: string;
 }
@@ -17,7 +17,8 @@ interface PublishedVersion {
 /**
  * Test Trust Infrastructure: serves the lists of `default_trust_configuration_rp` per namespace
  * (`<base>/<namespace>/<list>`), versioned, and logs every retrieval (harness design section 4.7): the LoTEs as JWTs,
- * the LOTL and `TL-QEAA` as XML (`<list>` ends in `.xml`, ETSI TS 119 612 clause 6.1).
+ * the LOTL and `TL-QEAA` as XML (`<list>` ends in `.xml`, ETSI TS 119 612 clause 6.1), and the CRLs of the CAs of the
+ * test PKI as DER (`<list>` ends in `.crl`).
  * `<base>/<namespace>/<list>` serves the latest version, `<base>/<namespace>/<list>/v<n>` a given one.
  */
 export class TrustInfrastructure {
@@ -52,7 +53,7 @@ export class TrustInfrastructure {
   }
 
   /** Publishes a new version of a list and returns its URL and version number. */
-  publish(namespace: string, listId: string, body: string, contentType = 'application/jwt'): { url: string; version: number } {
+  publish(namespace: string, listId: string, body: string | Uint8Array, contentType = 'application/jwt'): { url: string; version: number } {
     const key = `${namespace}/${listId}`;
     const versions = this.lists.get(key) ?? [];
     const version = versions.length + 1;
