@@ -188,6 +188,20 @@ pre-1.0 HTTP 400 `issuance_pending` instead of HTTP 202 (OpenID4VCI 1.0 section 
 `AP_*` form fail their check `deferred-pending`; the wallet follows the old answer, so `_002_UF` and `_003_UF` pass.
 EUDIPLO's main answers HTTP 202 since `46f6729` (#1759).
 
+On EUDIPLO's main of 2026-12-18 (`11.2.0-main.aee9340`, revision `aee9340`) the full issuer suite gave 1261 PASS, 49 NOT
+APPLICABLE and 8 FAIL, all eight `PP_WS_SM_ClientAttestation_025_UF` step 4 and its `AP_*` form in both grants
+(EUDIPLO/eudiplo#1950, closed by a change of EUDIPLO's documentation only, see below). Every other known finding of
+[`known-findings.yaml`](known-findings.yaml) passes there in every variant: `PP_WS_IA_Deferred_001` (#1759),
+`PP_WS_IA_AuthorizationCode_006_UF` (EUDIPLO/eudiplo#1847, fixed by #1850: PAR refuses the request with
+`invalid_authorization_details`), `PP_WS_SM_ClientAttestation_020_UF` and `PP_WS_SM_KeyAttestation_017_UF` (#1948, fixed
+by #1962), `PP_WS_SM_ClientAttestation_027_UF` and `PP_WS_SM_KeyAttestation_020_UF` (#1949, fixed by #1965),
+`PP_WS_SH_Encoding_001_UF` and `_006_UF` (#1951, fixed by #1958), each with its `AP_*` form. Their entries stay until the
+reference image moves past the fixes, since the reference run still fails them against `7586139`; the nightly run names
+them as known findings that no longer fail. Compared per test case and variant with the full run of the same day
+against the reference image (1221 PASS, 49 NOT APPLICABLE, 48 FAIL), the 40 results of these fixes changed from FAIL to
+PASS and no other verdict changed. The run against main ran beside the Relying Party suite on the same instance and had
+no INCONCLUSIVE result.
+
 ### After the audit corrections of 2026-12-17
 
 The corrections of the coverage audit (issuer catalogue section 8.4) change how a rejection is judged. Their effect on
@@ -331,7 +345,7 @@ Provider, `SD+PA` and `SD+AC`), which shows:
 | Question | Test case | Read from the stored run |
 | --- | --- | --- |
 | Is the token response `application/json` with `Cache-Control: no-store`, and are the tokens long enough? | `PP_WS_SM_TokenBinding_013` [`SD+PA`, `SD+AC`] | PASS: `application/json; charset=utf-8`, `cache-control: no-store`, `expires_in` 60, an access token of 853 characters (a JWT) and a refresh token of 43. No `Pragma` header: recorded |
-| What does a credential request with truncated JSON get? | `PP_WS_SH_Encoding_006_UF` step 3 | FAIL: the framework body `"error":"Bad Request"`, as `PP_WS_SH_Encoding_001_UF` step 1 (above). A known finding, reported with it as [EUDIPLO/eudiplo#1951](https://github.com/EUDIPLO/eudiplo/issues/1951) |
+| What does a credential request with truncated JSON get? | `PP_WS_SH_Encoding_006_UF` step 3 | FAIL: the framework body `"error":"Bad Request"`, as `PP_WS_SH_Encoding_001_UF` step 1 (above). A known finding, reported with it as [EUDIPLO/eudiplo#1951](https://github.com/EUDIPLO/eudiplo/issues/1951), fixed on EUDIPLO's main by [#1958](https://github.com/EUDIPLO/eudiplo/pull/1958) |
 | Is an HTTP 401 of the credential endpoint answered with `WWW-Authenticate`? | `PP_WS_SH_Encoding_006_UF` step 2 | Probably PASS: the run has no credential request without access token, but every refused DPoP presentation (`PP_WS_SM_TokenBinding_002_UF` to `_004_UF`) got HTTP 401 with `WWW-Authenticate: DPoP` |
 | What does a token request with a wrong `htm` get? | `PP_WS_SH_Encoding_006_UF` step 1 | Not in the run. The token endpoint's other refusals are HTTP 400 with `application/json` and an error code. Two things to watch: its HTTP 401 for a failed client authentication carries no `WWW-Authenticate` (RFC 9110 section 15.5.2), and some `error_description` values at the credential endpoint contain a character outside the allowed set (a quotation mark), which fails where the step meets one |
 | Does the nonce endpoint return values in an order? | `PP_WS_MS_Metadata_010` | PASS: the `c_nonce` values of the run are UUIDs, all distinct, in no order. Ten requests since this change, two before |
@@ -383,8 +397,9 @@ against the reference image confirmed both: a credential request whose JSON is t
 HTTP 400 with `{"statusCode":400,…,"message":"Unterminated string in JSON at position 1473 …","error":"Bad Request"}`.
 The JSON body parser refuses the body before the controller that maps errors to `invalid_credential_request`
 (OpenID4VCI 1.0 section 8.3.1.2) sees it. Reported as
-[EUDIPLO/eudiplo#1951](https://github.com/EUDIPLO/eudiplo/issues/1951) (basis: confirmed, minor; text in
-[`upstream-findings/credential-request-malformed-json-framework-error-body.md`](upstream-findings/credential-request-malformed-json-framework-error-body.md)).
+[EUDIPLO/eudiplo#1951](https://github.com/EUDIPLO/eudiplo/issues/1951) (basis: confirmed, minor), fixed on EUDIPLO's main
+by [EUDIPLO/eudiplo#1958](https://github.com/EUDIPLO/eudiplo/pull/1958): main answers both steps with HTTP 400 and
+`invalid_credential_request` (run of 2026-12-18 against `aee9340`).
 `PP_WS_MS_Metadata_014` (no `scope` per configuration) was the adapter's and is corrected (above).
 
 The run of 2026-12-18 against the reference image answered the questions of `PP_WS_SM_ClientAttestation_020_UF` to
@@ -392,21 +407,26 @@ The run of 2026-12-18 against the reference image answered the questions of `PP_
 
 | Test case | Result against `10.0.0-main.7586139` | Issue or text |
 | --- | --- | --- |
-| `PP_WS_SM_ClientAttestation_020_UF` | Steps 1 to 5 pass. Steps 6 to 8 FAIL: an intermediate certificate with `cA` false, without `keyCertSign`, or below a `pathLenConstraint` of 0 is accepted and the credential issued (RFC 7515 section 4.1.6, RFC 5280 section 6.1.4 (k), (l), (n)); basis: confirmed | [EUDIPLO/eudiplo#1948](https://github.com/EUDIPLO/eudiplo/issues/1948) ([text](upstream-findings/attestation-chain-ca-constraints-not-checked.md)) |
+| `PP_WS_SM_ClientAttestation_020_UF` | Steps 1 to 5 pass. Steps 6 to 8 FAIL: an intermediate certificate with `cA` false, without `keyCertSign`, or below a `pathLenConstraint` of 0 is accepted and the credential issued (RFC 7515 section 4.1.6, RFC 5280 section 6.1.4 (k), (l), (n)); basis: confirmed | [EUDIPLO/eudiplo#1948](https://github.com/EUDIPLO/eudiplo/issues/1948), fixed on main by [#1962](https://github.com/EUDIPLO/eudiplo/pull/1962) |
 | `PP_WS_SM_ClientAttestation_021_UF` | PASS since the corrections of issuer catalogue section 8.10: `alg` `none` on the WIA or PoP is refused at the token endpoint with `invalid_request` (at the pushed authorization request with `invalid_client`), which the steps accept; the WIA signed with `RS256` is accepted, which step 2 records | [`upstream-findings/suggestions/wallet-attestation-rs256-accepted.md`](upstream-findings/suggestions/wallet-attestation-rs256-accepted.md) |
 | `PP_WS_SM_ClientAttestation_023_UF` | PASS since the same corrections: the definition named `invalid_client` by mistake; a WIA or PoP of two or four parts is refused at the token endpoint with `invalid_request` | none |
-| `PP_WS_SM_ClientAttestation_025_UF` | Step 4 FAILs: a PoP without `iss` is accepted (Attestation-Based Client Auth draft 07 sections 5.2 and 9); basis: confirmed. The other steps pass | [EUDIPLO/eudiplo#1950](https://github.com/EUDIPLO/eudiplo/issues/1950) ([text](upstream-findings/client-attestation-pop-without-iss-accepted.md)) |
-| `PP_WS_SM_ClientAttestation_027_UF` | Step 1 FAILs: a WIA without `client_status` gets a token and the credential in `strict` mode (ISSU_21, WUA_25, TS3 1.5 section 2.4.3); basis: profile. Step 2 passes | [EUDIPLO/eudiplo#1949](https://github.com/EUDIPLO/eudiplo/issues/1949) ([text](upstream-findings/wallet-attestation-without-client-status-accepted.md)) |
-| `PP_WS_SM_KeyAttestation_017_UF` (`PA`) | Steps 1 to 5 pass with `invalid_proof`. Steps 6 to 8 FAIL: a KA whose signing certificate stands under an intermediate certificate with `cA` false, without `keyCertSign`, or below a `pathLenConstraint` of 0 gets the credential (RFC 7515 section 4.1.6, RFC 5280 sections 4.2.1.9 and 6.1.4 (k), (l), (n)); basis: confirmed. The same cause as `PP_WS_SM_ClientAttestation_020_UF` | [EUDIPLO/eudiplo#1948](https://github.com/EUDIPLO/eudiplo/issues/1948) ([text](upstream-findings/attestation-chain-ca-constraints-not-checked.md)) |
+| `PP_WS_SM_ClientAttestation_025_UF` | Step 4 FAILs: a PoP without `iss` is accepted (Attestation-Based Client Auth draft 07 sections 5.2 and 9); basis: confirmed. The other steps pass | [EUDIPLO/eudiplo#1950](https://github.com/EUDIPLO/eudiplo/issues/1950) ([text](upstream-findings/client-attestation-pop-without-iss-accepted.md)), closed by [#1959](https://github.com/EUDIPLO/eudiplo/pull/1959) (documentation only); main fails the step too |
+| `PP_WS_SM_ClientAttestation_027_UF` | Step 1 FAILs: a WIA without `client_status` gets a token and the credential in `strict` mode (ISSU_21, WUA_25, TS3 1.5 section 2.4.3); basis: profile. Step 2 passes | [EUDIPLO/eudiplo#1949](https://github.com/EUDIPLO/eudiplo/issues/1949), fixed on main by [#1965](https://github.com/EUDIPLO/eudiplo/pull/1965) |
+| `PP_WS_SM_KeyAttestation_017_UF` (`PA`) | Steps 1 to 5 pass with `invalid_proof`. Steps 6 to 8 FAIL: a KA whose signing certificate stands under an intermediate certificate with `cA` false, without `keyCertSign`, or below a `pathLenConstraint` of 0 gets the credential (RFC 7515 section 4.1.6, RFC 5280 sections 4.2.1.9 and 6.1.4 (k), (l), (n)); basis: confirmed. The same cause as `PP_WS_SM_ClientAttestation_020_UF` | [EUDIPLO/eudiplo#1948](https://github.com/EUDIPLO/eudiplo/issues/1948), fixed on main by [#1962](https://github.com/EUDIPLO/eudiplo/pull/1962) |
 | `PP_WS_SM_KeyAttestation_018_UF` (`PA`) | PASS since the corrections of issuer catalogue section 8.10: the KA signed with `RS256` gets the credential, which step 3 records; the six other steps are refused with `invalid_proof` | [`upstream-findings/suggestions/key-attestation-rs256-accepted.md`](upstream-findings/suggestions/key-attestation-rs256-accepted.md) |
-| `PP_WS_SM_KeyAttestation_020_UF` (`PA`) | Step 1 FAILs: a KA without `key_storage_status` gets the credential in `strict` mode (TS3 1.5 sections 2.3.2, 2.4.1 and 2.4.3, ISSU_21); basis: profile. Step 2 passes (`invalid_proof`, "Status list index 10000 is outside the list"). The same cause as `PP_WS_SM_ClientAttestation_027_UF` | [EUDIPLO/eudiplo#1949](https://github.com/EUDIPLO/eudiplo/issues/1949) ([text](upstream-findings/wallet-attestation-without-client-status-accepted.md)) |
+| `PP_WS_SM_KeyAttestation_020_UF` (`PA`) | Step 1 FAILs: a KA without `key_storage_status` gets the credential in `strict` mode (TS3 1.5 sections 2.3.2, 2.4.1 and 2.4.3, ISSU_21); basis: profile. Step 2 passes (`invalid_proof`, "Status list index 10000 is outside the list"). The same cause as `PP_WS_SM_ClientAttestation_027_UF` | [EUDIPLO/eudiplo#1949](https://github.com/EUDIPLO/eudiplo/issues/1949), fixed on main by [#1965](https://github.com/EUDIPLO/eudiplo/pull/1965) |
 
 The five FAILs of the table are known findings since 2026-12-18 ([`known-findings.yaml`](known-findings.yaml), each
 with its `AP_*` form): they were reported that day as three issues, because a key attestation finding shares its cause
 with the wallet attestation finding beside it. EUDIPLO/eudiplo#1948 has `PP_WS_SM_ClientAttestation_020_UF` and
 `PP_WS_SM_KeyAttestation_017_UF` (steps 6 to 8 of each), EUDIPLO/eudiplo#1949 has `PP_WS_SM_ClientAttestation_027_UF` and
 `PP_WS_SM_KeyAttestation_020_UF` (step 1 of each), and EUDIPLO/eudiplo#1950 has `PP_WS_SM_ClientAttestation_025_UF` step
-4. A rerun of the three key attestation test cases on 2026-12-18 gave the same answers.
+4. A rerun of the three key attestation test cases on 2026-12-18 gave the same answers. EUDIPLO fixed #1948 and #1949 on
+its main the same day (#1962, #1965); the run against main (`aee9340`) refuses every step of the four test cases with
+`invalid_client` or `invalid_proof`, in every variant. #1950 was closed by #1959, which changes the documentation only:
+EUDIPLO follows draft 08 of Attestation-Based Client Authentication and lists the PoP without `iss` as a known deviation
+from draft 07, and main issues the credential at step 4 as the reference image does. Whether the suite keeps draft 07,
+which OpenID4VCI 1.0 names, as the basis of that step is the maintainer's decision; until then the entry stays.
 
 ## DPoP, batch, re-issuance, deferred, notification and robustness (issue 25)
 
