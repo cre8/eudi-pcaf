@@ -4,6 +4,7 @@ import {
   buildTrustListVersion,
   trustedListEntitiesOf,
   buildTrustedLists,
+  createEmptyCrl,
   TRUSTED_LIST_MEDIA_TYPE,
   type TrustedListId,
   createTestPki,
@@ -13,6 +14,7 @@ import {
   LIST_PROFILES,
   type LoteListId,
   type TestPki,
+  type CertifiedKey,
 } from '@eudi-pcaf/forge';
 import { StatusProvider } from '@eudi-pcaf/status-provider';
 import { TrustInfrastructure } from '@eudi-pcaf/trust-infrastructure';
@@ -48,18 +50,40 @@ export interface Harness {
   stop(): Promise<void>;
 }
 
+/** Media type of a CRL in DER (RFC 5280 section 4.2.1.13 with RFC 2585 section 4.2). */
+const CRL_MEDIA_TYPE = 'application/pkix-crl';
+
+/**
+ * Creates the test PKI with the CRL of every CA that issues mdoc document signers published by the Test Trust
+ * Infrastructure as `<name>.crl` in the namespace: an empty CRL signed by that CA, which the document signers name as
+ * their CRL distribution point. A Relying Party that checks the CRLs of an issuer's certificate path can fetch them.
+ */
+export async function createServedTestPki(trust: TrustInfrastructure, namespace: string): Promise<TestPki> {
+  const crls: Promise<unknown>[] = [];
+  const pki = await createTestPki({
+    crlDistributionPoint: (ca: CertifiedKey, name: string) => {
+      const path = `${name}.crl`;
+      crls.push(createEmptyCrl(ca).then((der) => trust.publish(namespace, path, der, CRL_MEDIA_TYPE)));
+      return trust.urlOf(namespace, path);
+    },
+  });
+  await Promise.all(crls);
+  return pki;
+}
+
 /** Where the lists in ETSI TS 119 612 format are published: paths ending in `.xml` (clause 6.1). */
 const TRUSTED_LIST_PATHS: Record<TrustedListId, string> = { LOTL: 'LOTL.xml', 'TL-QEAA': 'TL-QEAA.xml' };
 
 /**
  * Starts the harness services of a run: the test PKI of `default_trust_configuration_rp`, the Test Status Provider,
- * and the Test Trust Infrastructure with every LoTE, the test LOTL and `TL-QEAA` published in the run's namespace.
+ * and the Test Trust Infrastructure with every LoTE, the test LOTL, `TL-QEAA` and the CRLs of the test PKI published in
+ * the run's namespace.
  */
 export async function startHarness(options: HarnessOptions): Promise<Harness> {
-  const pki = await createTestPki();
   const bind = options.bindHost ?? '0.0.0.0';
   const status = await new StatusProvider().start({ host: bind, port: options.statusPort ?? 0, publicHost: options.harnessHost });
   const trust = await new TrustInfrastructure().start({ host: bind, port: options.trustPort ?? 0, publicHost: options.harnessHost });
+  const pki = await createServedTestPki(trust, options.namespace);
 
   const trustLists: PublishedTrustList[] = [];
   const locations = {

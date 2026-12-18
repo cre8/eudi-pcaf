@@ -2,9 +2,10 @@
 // Provider (`SL-WP-A`, `SL-WP-B`), the Test Trust Infrastructure (`TL-WP`, `TL-PID`, `TL-AC`, `TL-RC`), the Test Wallet
 // Provider with its Wallet Units, and the enrolment of the Provider under test by the Test Registrar.
 import { CATEGORY_ENTITIES, ATTESTATION_DOCTYPE, ATTESTATION_VCT, type CredentialSigningProfile, durationMs, type IssuerAdapter, type ProviderCategory, type PublishedListOfTrustedLists, type RulebookTrust, type IssuerIcs, type IssuerTestEnvironment, type IssuerTrustListAction, type PublishedTrustList } from '@eudi-pcaf/core';
-import { buildSealedLote, buildTrustedLists, buildTrustListVersion, TRUSTED_LIST_MEDIA_TYPE, createTestPki, type Enrolment, enrolSut, LIST_PROFILES, type LoteListId, PID_DOCTYPE, PID_VCT, type TestPki, toEnrolledCertificate } from '@eudi-pcaf/forge';
+import { buildSealedLote, buildTrustedLists, buildTrustListVersion, TRUSTED_LIST_MEDIA_TYPE, type Enrolment, enrolSut, LIST_PROFILES, type LoteListId, PID_DOCTYPE, PID_VCT, type TestPki, toEnrolledCertificate } from '@eudi-pcaf/forge';
 import { StatusProvider } from '@eudi-pcaf/status-provider';
 import { TrustInfrastructure } from '@eudi-pcaf/trust-infrastructure';
+import { createServedTestPki } from '../harness';
 import { type TrustRule, TRUST_RULES, TrustStore } from '@eudi-pcaf/validator';
 import { publishTlWp, TestWalletProvider, tlWpEntities } from '@eudi-pcaf/wallet-provider';
 
@@ -78,10 +79,11 @@ const EAA_RULEBOOK = 'default_credential_eaa';
  * Wallet Provider trust from `TL-WP` (catalogue section 3.2).
  */
 export async function startIssuerHarness(options: IssuerHarnessOptions): Promise<IssuerHarness> {
-  const pki = await createTestPki();
   const bind = options.bindHost ?? '0.0.0.0';
   const status = await new StatusProvider().start({ host: bind, port: 0, publicHost: options.harnessHost });
   const trust = await new TrustInfrastructure().start({ host: bind, port: 0, publicHost: options.harnessHost });
+  // The document signers the Test Registrar issues to the Provider name the served CRL of their CA.
+  const pki = await createServedTestPki(trust, options.namespace);
   // The harness reaches its own services on the loopback interface, whatever name the Provider uses for them.
   const local = (url: string) => {
     for (const service of [status.baseUrl, trust.baseUrl]) {

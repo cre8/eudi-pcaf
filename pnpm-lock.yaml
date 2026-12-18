@@ -127,6 +127,9 @@ importers:
       '@eudi-pcaf/core':
         specifier: workspace:*
         version: link:../core
+      '@owf/x509':
+        specifier: ^0.7.0
+        version: 0.7.0
       '@xmldom/xmldom':
         specifier: ^0.9.12
         version: 0.9.12
@@ -163,6 +166,9 @@ importers:
 
   packages/forge:
     dependencies:
+      '@eudi-pcaf/core':
+        specifier: workspace:*
+        version: link:../core
       '@owf/cose':
         specifier: 0.7.0
         version: 0.7.0
@@ -196,9 +202,6 @@ importers:
       '@owf/x509':
         specifier: ^0.7.0
         version: 0.7.0
-      '@eudi-pcaf/core':
-        specifier: workspace:*
-        version: link:../core
       '@sd-jwt/core':
         specifier: ^0.24.3
         version: 0.24.3
@@ -233,12 +236,6 @@ importers:
 
   packages/issuer-wallet:
     dependencies:
-      '@openid4vc/oauth2':
-        specifier: ^0.9.2
-        version: 0.9.2
-      '@openid4vc/openid4vci':
-        specifier: ^0.9.2
-        version: 0.9.2
       '@eudi-pcaf/core':
         specifier: workspace:*
         version: link:../core
@@ -248,10 +245,13 @@ importers:
       '@eudi-pcaf/wallet-provider':
         specifier: workspace:*
         version: link:../wallet-provider
+      '@openid4vc/oauth2':
+        specifier: ^0.9.2
+        version: 0.9.2
+      '@openid4vc/openid4vci':
+        specifier: ^0.9.2
+        version: 0.9.2
     devDependencies:
-      '@owf/x509':
-        specifier: ^0.7.0
-        version: 0.7.0
       '@eudi-pcaf/status-provider':
         specifier: workspace:*
         version: link:../status-provider
@@ -261,9 +261,21 @@ importers:
       '@eudi-pcaf/validator':
         specifier: workspace:*
         version: link:../validator
+      '@owf/x509':
+        specifier: ^0.7.0
+        version: 0.7.0
 
   packages/reference-rp:
     dependencies:
+      '@eudi-pcaf/core':
+        specifier: workspace:*
+        version: link:../core
+      '@eudi-pcaf/forge':
+        specifier: workspace:*
+        version: link:../forge
+      '@eudi-pcaf/validator':
+        specifier: workspace:*
+        version: link:../validator
       '@openid4vc/oauth2':
         specifier: ^0.9.2
         version: 0.9.2
@@ -276,15 +288,6 @@ importers:
       '@owf/x509':
         specifier: ^0.7.0
         version: 0.7.0
-      '@eudi-pcaf/core':
-        specifier: workspace:*
-        version: link:../core
-      '@eudi-pcaf/forge':
-        specifier: workspace:*
-        version: link:../forge
-      '@eudi-pcaf/validator':
-        specifier: workspace:*
-        version: link:../validator
       jose:
         specifier: ^6.2.15
         version: 6.2.15
@@ -303,6 +306,12 @@ importers:
 
   packages/validator:
     dependencies:
+      '@eudi-pcaf/core':
+        specifier: workspace:*
+        version: link:../core
+      '@eudi-pcaf/forge':
+        specifier: workspace:*
+        version: link:../forge
       '@owf/crypto':
         specifier: ^0.7.0
         version: 0.7.0
@@ -330,12 +339,6 @@ importers:
       '@owf/x509':
         specifier: ^0.7.0
         version: 0.7.0
-      '@eudi-pcaf/core':
-        specifier: workspace:*
-        version: link:../core
-      '@eudi-pcaf/forge':
-        specifier: workspace:*
-        version: link:../forge
       '@sd-jwt/core':
         specifier: ^0.24.3
         version: 0.24.3
@@ -346,9 +349,6 @@ importers:
         specifier: ^6.2.15
         version: 6.2.15
     devDependencies:
-      '@owf/mdoc':
-        specifier: 0.9.3
-        version: 0.9.3
       '@eudi-pcaf/definitions':
         specifier: workspace:*
         version: link:../definitions
@@ -358,12 +358,24 @@ importers:
       '@eudi-pcaf/trust-infrastructure':
         specifier: workspace:*
         version: link:../trust-infrastructure
+      '@owf/mdoc':
+        specifier: 0.9.3
+        version: 0.9.3
       '@xmldom/xmldom':
         specifier: ^0.9.12
         version: 0.9.12
 
   packages/wallet:
     dependencies:
+      '@eudi-pcaf/core':
+        specifier: workspace:*
+        version: link:../core
+      '@eudi-pcaf/forge':
+        specifier: workspace:*
+        version: link:../forge
+      '@eudi-pcaf/validator':
+        specifier: workspace:*
+        version: link:../validator
       '@openid4vc/oauth2':
         specifier: ^0.9.2
         version: 0.9.2
@@ -376,15 +388,6 @@ importers:
       '@owf/x509':
         specifier: ^0.7.0
         version: 0.7.0
-      '@eudi-pcaf/core':
-        specifier: workspace:*
-        version: link:../core
-      '@eudi-pcaf/forge':
-        specifier: workspace:*
-        version: link:../forge
-      '@eudi-pcaf/validator':
-        specifier: workspace:*
-        version: link:../validator
       '@sd-jwt/sd-jwt-vc':
         specifier: ^0.24.3
         version: 0.24.3
@@ -394,9 +397,6 @@ importers:
 
   packages/wallet-provider:
     dependencies:
-      '@owf/x509':
-        specifier: ^0.7.0
-        version: 0.7.0
       '@eudi-pcaf/forge':
         specifier: workspace:*
         version: link:../forge
@@ -406,13 +406,16 @@ importers:
       '@eudi-pcaf/trust-infrastructure':
         specifier: workspace:*
         version: link:../trust-infrastructure
-    devDependencies:
-      '@owf/token-status-list':
+      '@owf/x509':
         specifier: ^0.7.0
         version: 0.7.0
+    devDependencies:
       '@eudi-pcaf/validator':
         specifier: workspace:*
         version: link:../validator
+      '@owf/token-status-list':
+        specifier: ^0.7.0
+        version: 0.7.0
 
 packages:
 
