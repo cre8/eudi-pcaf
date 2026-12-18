@@ -25,8 +25,27 @@
 # bound the PID; an Attestation Provider that chains is tested by AP_WS_SM_Revocation_101, ISSU_12d).
 #
 # One known finding against the reference image, Deferred_001, already fixed on EUDIPLO's main (the nightly run passes
-# it, which a run only names). The AuthorizationCode_006_UF entries are a regression on EUDIPLO's main that the nightly
-# run shows (the reference image passes them); reported as EUDIPLO/eudiplo#1847 (issue text in upstream-findings/).
+# it, which a run only names). The AuthorizationCode_006_UF entries were found as a regression on EUDIPLO's main in the
+# nightly run and reported as EUDIPLO/eudiplo#1847 (issue text in upstream-findings/). Since the audit corrections of
+# 2026-12-17 (issuer catalogue section 8.4: a fault of the grant must leave no access token) the reference image fails
+# the step as well, for the cause the same issue names: PAR and the authorization endpoint do not check
+# authorization_details. It passed there only because the rejection of the later credential request was counted.
+#
+# Not listed, because it has no upstream issue yet: PP_WS_SH_Encoding_001_UF step 1 and its AP_* forms, which fail
+# against the reference image since the same corrections (README, "After the audit corrections of 2026-12-17").
+# The same holds for PP_WS_SH_Encoding_006_UF step 3 (the same answer, judged as an error response). Both were
+# confirmed by the run of 2026-12-18 against the reference image (HTTP 400 with the framework body
+# "error":"Bad Request" for a credential request with truncated JSON); the issue text is drafted in
+# upstream-findings/credential-request-malformed-json-framework-error-body.md and not reported yet. Until the issue
+# exists and its entries are added here, the issuer reference run fails on the two test cases and their AP_* forms.
+# PP_WS_MS_Metadata_014 was no finding: the adapter set no scope. It gives every configuration one since 2026-12-18.
+#
+# Also not listed, for the same reason (confirmed by the run of 2026-12-18 against the reference image, issue texts
+# drafted in upstream-findings/ and not reported): PP_WS_SM_ClientAttestation_020_UF steps 6 to 8
+# (attestation-chain-ca-constraints-not-checked.md, basis confirmed; to be offered to the security contact first),
+# PP_WS_SM_ClientAttestation_025_UF step 4 (client-attestation-pop-without-iss-accepted.md, basis confirmed) and
+# PP_WS_SM_ClientAttestation_027_UF step 1 (wallet-attestation-without-client-status-accepted.md, basis profile), each
+# with its AP_* form in Q, PB and E, in SD+PA and SD+AC. The issuer reference run fails on them until the issues exist.
 
 - testCase: PP_WS_IA_Deferred_001
   finding: >-
@@ -46,14 +65,16 @@
 - testCase: PP_WS_IA_AuthorizationCode_006_UF
   finding: >-
     An authorization request whose authorization_details name only an unknown credential_configuration_id is not
-    refused: the access token falls back to every configuration of the offer and the credential is issued (EUDIPLO main
-    since 5e3d99d, #1783).
+    refused: PAR, the authorization endpoint and the token endpoint accept it and an access token is issued (RFC 9396
+    section 5). The reference image then refuses the credential request (invalid_credential_request); on EUDIPLO main
+    since 5e3d99d (#1783) the access token falls back to every configuration of the offer and the credential is issued.
   reference: EUDIPLO/eudiplo#1847
   basis: confirmed
 - testCase: AP_WS_IA_AuthorizationCode_006_UF
   finding: >-
     An authorization request whose authorization_details name only an unknown credential_configuration_id is not
-    refused: the access token falls back to every configuration of the offer and the credential is issued (EUDIPLO main
-    since 5e3d99d, #1783).
+    refused: PAR, the authorization endpoint and the token endpoint accept it and an access token is issued (RFC 9396
+    section 5). The reference image then refuses the credential request (invalid_credential_request); on EUDIPLO main
+    since 5e3d99d (#1783) the access token falls back to every configuration of the offer and the credential is issued.
   reference: EUDIPLO/eudiplo#1847
   basis: confirmed
