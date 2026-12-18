@@ -31,6 +31,9 @@ function applyOverrides(target: Record<string, unknown>, overrides: Overrides | 
 /** The public members of an EC JWK, as a JOSE header carries it. */
 export const publicJwkOf = (jwk: JsonWebKey): JsonWebKey => ({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
 
+/** The JWK SHA-256 Thumbprint of an EC public key (RFC 7638 section 3.2: the required members in lexicographic order), as `dpop_jkt` and `jkt` carry it. */
+export const jwkThumbprintOf = (jwk: JsonWebKey): string => base64url.encode(sha256(JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y })));
+
 /** `htu` of RFC 9449 section 4.2: the target URI without query and fragment. */
 export function htuOf(url: string): string {
   const parsed = new URL(url);

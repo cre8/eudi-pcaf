@@ -32,12 +32,12 @@ EUDI_generic | EUDI_optional
 2. The Provider is configured as `default_configuration_PP_1` (section 3.5) and trusts `TL-WP` for Wallet Providers.
 3. Wallet Unit `CW-1` of `WP-A` (section 3.4): a valid WIA and a valid KA with `iso_18045_high`, neither revoked.
 4. The adapter can create an offer for `SUBJ-1` (ICS-17).
-5. The positive control `AP_WS_IA_MainInteraction_001` passed in the same variant.
+5. The positive control `AP_WS_SH_Encryption_001` passed in the same variant.
 
 ## Test Scenario
 
-1. `CW-1` runs `SCN-I` for `SUBJ-1` as in the positive control `AP_WS_IA_MainInteraction_001`, except that the `jwk` of its `credential_response_encryption` is an RSA key with `alg` `RSA-OAEP-256`, which the Credential Issuer does not advertise (fault `encryption.alg-unsupported`).
-2. `CW-1` runs `SCN-I` for `SUBJ-1` as in the positive control `AP_WS_IA_MainInteraction_001`, except that the `enc` of its `credential_response_encryption` is `A128CBC-HS256`, which the Credential Issuer does not advertise (fault `encryption.enc-unsupported`).
+1. `CW-1` runs `SCN-I` for `SUBJ-1` as in the positive control `AP_WS_SH_Encryption_001`, except that the `jwk` of its `credential_response_encryption` is an RSA key with `alg` `RSA-OAEP-256`, which the Credential Issuer does not advertise (fault `encryption.alg-unsupported`).
+2. `CW-1` runs `SCN-I` for `SUBJ-1` as in the positive control `AP_WS_SH_Encryption_001`, except that the `enc` of its `credential_response_encryption` is `A128CBC-HS256`, which the Credential Issuer does not advertise (fault `encryption.enc-unsupported`).
 
 ## Expected results
 
@@ -45,5 +45,7 @@ EUDI_generic | EUDI_optional
 2. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_encryption_parameters`; never HTTP 5xx.
 
 ## Comments
+
+The positive control is `AP_WS_SH_Encryption_001` in the same variant: it shows that the Provider reads `credential_response_encryption` and encrypts the response, so the rejection here is of the one changed parameter and not of encryption as such.
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA+Q` (`P-Q`, `P-SD`, `P-PA`, `P-ENC`), `SD+PA+PB` (`P-PB`, `P-SD`, `P-PA`, `P-ENC`), `SD+PA+E` (`P-E`, `P-SD`, `P-PA`, `P-ENC`).

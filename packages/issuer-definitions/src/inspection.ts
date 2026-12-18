@@ -54,7 +54,7 @@ export function unitIssuance(format: FormatVariant, unit: WalletUnit = 'CW-1', o
 export function trustListStep(change: string, action: Omit<IssuerTrustListAction, 'kind' | 'list'> = {}): IssuerStepDefinition {
   const [fault] = action.faults ?? [];
   return {
-    text: `The Test Trust Infrastructure publishes a new version of \`TL-WP\` under a higher \`LoTESequenceNumber\`${fault ? '' : ', sealed by its scheme operator'}: ${change}${fault ? `; ${faultInfo(fault).text}` : ''}. The adapter makes the Provider read \`TL-WP\` again (\`refreshTrust\`), or the harness waits \`T_refresh\` (ICS-15).`,
+    text: `The Test Trust Infrastructure publishes a new version of \`TL-WP\` under a higher \`LoTESequenceNumber\`${fault ? '' : ', sealed by its scheme operator'}: ${change}${fault ? `; ${faultInfo(fault).text.replace('the Relying Party is configured with', 'the Provider is configured with')}` : ''}. The adapter makes the Provider read \`TL-WP\` again (\`refreshTrust\`), or the harness waits \`T_refresh\` (ICS-15).`,
     run: { kind: 'trust-list', list: 'TL-WP', ...action },
     expect: { codes: ['INFO'], text: 'The version, its sequence number and the refresh are recorded.' },
   };

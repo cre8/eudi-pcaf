@@ -46,4 +46,12 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
+Step 1 is the positive control of the feature in the same flow: a deferred issuance that the Provider completes. `PP_WS_IA_Deferred_001` is not the gate, since it also requires the HTTP 202 of a pending poll (OpenID4VCI 1.0 section 9.2), which is a separate requirement: a Provider that defers and completes, but answers a pending poll otherwise, still shows here whether it refuses a wrong `transaction_id`.
+
+Step 2 is judged at the deferred credential endpoint, where `CW-2` presents the `transaction_id` of `CW-1`.
+
+The adapter completes the deferred issuance before the deferred credential request that carries the fault is sent, so "still pending" is no second reason to refuse it: a Provider that accepts the request answers with the credential, and the step fails. An answer that the issuance is still pending (HTTP 202, or the HTTP 400 `issuance_pending` of the drafts before OpenID4VCI 1.0) is not a rejection.
+
+Where the Provider answers the credential request of a step with the credential instead of deferring it, the deferred credential request that carries the fault is never sent, and the step is INCONCLUSIVE.
+
 Variant `SD+PA` (`P-PID`, `P-SD`, `P-PA`, `P-DEF`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.

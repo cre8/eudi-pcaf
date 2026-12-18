@@ -42,7 +42,7 @@ EUDI_specific | EUDI_required
 
 1. The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `PP-T` on `TL-PID`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks.
 2. The Test Status Provider serves the new version of `SL-WP-A`.
-3. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+3. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 
 ## Comments
 

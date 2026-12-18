@@ -2,11 +2,15 @@
 // signed by another attested key of one KA.
 import { defineIssuerTestCase, type FormatVariant, type GrantVariant, ICS_BATCH_SIZE, relevancy } from '@eudi-pcaf/core';
 import { iss, issuance, preconditions, rej, technologyOf } from '../../wording';
-import { both, conf, FORMAT, faultStep, GRANT, MAIN, profileOf, ufPreconditions } from '../session';
+import { both, conf, FORMAT, faultStep, GRANT, profileOf, ufPreconditionsOf } from '../session';
 
 const BATCH_SCN = '`CW-1` runs `SCN-I` for `SUBJ-1` without mutation, with a KA that attests `batch_size` keys (ICS-08) and a credential request with `batch_size` key proofs, each signed by another of these keys and carrying the KA.';
 const batch = (format: FormatVariant, grant: GrantVariant) => issuance(format, grant, { batchSize: ICS_BATCH_SIZE });
 const VCI = '[OpenID4VCI] section 8.2';
+/** The positive control of the batch negatives: it shows the Provider issues a batch of `batch_size` credentials. */
+const BATCH_CONTROL = 'PP_WS_IA_Batch_001';
+const CONTROL_COMMENT =
+  'The positive control is `PP_WS_IA_Batch_001` in the same variant: it shows that the Provider answers `batch_size` valid proofs of one KA with that many credentials, so what this test case observes follows from the one changed property and not from batch issuance as such.';
 
 const batch001 = (format: FormatVariant, grant: GrantVariant) =>
   defineIssuerTestCase({
@@ -53,20 +57,28 @@ const batch003 = (format: FormatVariant, grant: GrantVariant) =>
   defineIssuerTestCase({
     id: 'PP_WS_IA_Batch_003_UF',
     variants: [format, grant],
-    control: MAIN,
+    control: BATCH_CONTROL,
     objective: 'Record how the PID Provider answers a credential request with more `jwt` proofs than its `batch_size`.',
     references: ['[OpenID4VCI] section 12.2.4'],
     profile: profileOf(format, grant, 'P-BATCH'),
     relevancy: relevancy.genericOptional,
     technology: technologyOf(format),
-    preconditions: ufPreconditions(),
+    preconditions: ufPreconditionsOf(BATCH_CONTROL),
     steps: [
-      faultStep(format, grant, 'batch.over-size', {
-        codes: ['INFO'],
-        text: 'Whether the Provider rejects the request (`invalid_proof` or `invalid_credential_request`) or issues the credentials is recorded; HTTP 5xx fails. OpenID4VCI 1.0 section 12.2.4 defines `batch_size` as "the maximum array size for the proofs parameter in a Credential Request", which the request exceeds, but states no rejection the Credential Issuer MUST give.',
-      }),
+      faultStep(
+        format,
+        grant,
+        'batch.over-size',
+        {
+          codes: ['INFO'],
+          text: 'Whether the Provider rejects the request (`invalid_proof` or `invalid_credential_request`) or issues the credentials is recorded; HTTP 5xx fails. OpenID4VCI 1.0 section 12.2.4 defines `batch_size` as "the maximum array size for the proofs parameter in a Credential Request", which the request exceeds, but states no rejection the Credential Issuer MUST give.',
+        },
+        {},
+        BATCH_CONTROL,
+      ),
     ],
     comments: [
+      CONTROL_COMMENT,
       'Informational since the spec review of 2026-11-20 (issuer catalogue section 8.3): `batch_size` is defined in section 12.2.4, not section 8.2, and no MUST requires the Credential Issuer to reject a larger `proofs` array. Rejecting it is the hardened behaviour; EUDIPLO enforces it for `attestation` proofs (it counts `attested_keys`), not for `jwt` proofs.',
     ],
   });
@@ -75,33 +87,42 @@ const batch004 = (format: FormatVariant, grant: GrantVariant) =>
   defineIssuerTestCase({
     id: 'PP_WS_IA_Batch_004_UF',
     variants: [format, grant],
-    control: MAIN,
+    control: BATCH_CONTROL,
     objective: 'Verify that one invalid proof in a batch fails the whole request: no partial batch is issued.',
     references: [VCI],
     profile: profileOf(format, grant, 'P-BATCH'),
     relevancy: relevancy.genericRequired,
     technology: technologyOf(format),
-    preconditions: ufPreconditions(),
-    steps: [faultStep(format, grant, 'batch.one-bad-proof', rej('invalid_proof'))],
+    preconditions: ufPreconditionsOf(BATCH_CONTROL),
+    steps: [faultStep(format, grant, 'batch.one-bad-proof', rej('invalid_proof'), {}, BATCH_CONTROL)],
+    comments: [CONTROL_COMMENT],
   });
 
 const batch005 = (format: FormatVariant, grant: GrantVariant) =>
   defineIssuerTestCase({
     id: 'PP_WS_IA_Batch_005_UF',
     variants: [format, grant],
-    control: MAIN,
+    control: BATCH_CONTROL,
     objective: 'Verify that the same key twice in one batch does not give two credentials bound to the same key.',
     references: ['[ARF] Annex 2, ISSU_35 (d)'],
     profile: profileOf(format, grant, 'P-BATCH'),
     relevancy: relevancy.specificOptional,
     technology: technologyOf(format),
-    preconditions: ufPreconditions(),
+    preconditions: ufPreconditionsOf(BATCH_CONTROL),
     steps: [
-      faultStep(format, grant, 'batch.same-key-twice', {
-        codes: ['INFO'],
-        text: 'The Provider rejects the request (HTTP 4xx with an error object), or the report records how many credentials it issued and to how many distinct keys they are bound (catalogue: REJ or INFO).',
-      }),
+      faultStep(
+        format,
+        grant,
+        'batch.same-key-twice',
+        {
+          codes: ['INFO'],
+          text: 'The Provider rejects the request (HTTP 4xx with an error object), or the report records how many credentials it issued and to how many distinct keys they are bound (catalogue: REJ or INFO).',
+        },
+        {},
+        BATCH_CONTROL,
+      ),
     ],
+    comments: [CONTROL_COMMENT],
   });
 
 const batch006 = (format: FormatVariant) =>

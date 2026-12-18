@@ -2,7 +2,8 @@
 
 ## Objective
 
-Verify that the PID Provider rejects the WIA of a revoked Wallet Instance at the token endpoint in the pre-authorized code flow.
+- `SD+PA`: Verify that the PID Provider rejects the WIA of a revoked Wallet Instance at the token endpoint in the pre-authorized code flow.
+- `SD+AC`: Verify that the PID Provider rejects the WIA of a revoked Wallet Instance at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE.
 
 ## References
 
@@ -37,13 +38,15 @@ EUDI_specific | EUDI_required
 ## Test Scenario
 
 1. The Test Wallet Provider revokes the Wallet Instance of `CW-1`: the entry of its WIA in `SL-WP-A` is set to 1 (revoked), in a new version of the list signed under the revocation anchor of `WP-A` and served under a URL of this test case, to which the status reference of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`).
-2. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; its WIA refers to the revoked entry.
+2. Per variant:
+    - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; its WIA refers to the revoked entry.
+    - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; its WIA refers to the revoked entry.
 
 ## Expected results
 
 1. The Test Wallet Provider serves the list; recorded in the report.
-2. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+2. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 
 ## Comments
 
-Variant `SD+PA` (`P-PID`, `P-SD`, `P-PA`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.
+Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`), `SD+AC` (`P-PID`, `P-SD`, `P-AC`).

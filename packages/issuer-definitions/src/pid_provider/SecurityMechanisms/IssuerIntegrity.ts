@@ -4,7 +4,8 @@
 // in `PA` (`AC` follows with the authorization code flow).
 import { defineIssuerTestCase, type FormatVariant, type IssuerInspectionCheck, relevancy } from '@eudi-pcaf/core';
 import { inspected, inspectStep, unitIssuance } from '../../inspection';
-import { FORMAT_NAMES, pidProfile, preconditions, technologyOf } from '../../wording';
+import { conf, OUTPUT_COMMENTS } from '../../output';
+import { FORMAT_NAMES, issuance, pidProfile, preconditions, technologyOf } from '../../wording';
 
 interface Integrity {
   id: string;
@@ -107,5 +108,33 @@ export const definitions = [
     checks: () => ['algorithm-advertised'],
     what: () => 'The credential is signed with an algorithm of `credential_signing_alg_values_supported`.',
     relevancy: relevancy.genericRequired,
+  }),
+  // Issuer catalogue section 8.7: the `iss` claim. An output check of the issuance step itself (`CONF`), not an inspection.
+  defineIssuerTestCase({
+    id: 'PP_WS_SM_IssuerIntegrity_008',
+    variants: ['SD', 'PA'],
+    objective: 'Verify that the `iss` claim of the SD-JWT VC PID, where the PID carries one, is a StringOrURI, and record whether it names the signing certificate.',
+    references: ['[SD-JWT VC] section 2.2.2.2', '[SD-JWT VC] section 2.5', '[RFC 7519] sections 2 and 4.1.1', '[HAIP] section 6.1.1'],
+    profile: pidProfile('SD', 'PA'),
+    relevancy: relevancy.genericRequired,
+    technology: technologyOf('SD'),
+    preconditions: preconditions.base,
+    steps: [
+      {
+        text: 'The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format; `CW-1` runs `SCN-I` in the pre-authorized code flow without mutation.',
+        run: issuance('SD', 'PA'),
+        expect: conf(
+          ['issuer-identifier'],
+          '`iss`, where present, is a non-empty JSON string, and a URI where it contains ":"; a credential without `iss` passes; whether `iss` is a URI or the host among the subject alternative names of the signing certificate is recorded',
+          'SD',
+        ),
+      },
+    ],
+    comments: [
+      'SD-JWT VC section 2.2.2.2 makes `iss` OPTIONAL: it "explicitly indicates the Issuer of the Verifiable Digital Credential when it is not conveyed by other means (e.g., the subject of the end-entity certificate of an x5c header)". With `x5c`, which HAIP 1.0 section 6.1.1 requires, "the Issuer of the Verifiable Digital Credential is the subject of the end-entity certificate" (section 2.5). So neither an absent `iss` nor one that the certificate does not name fails.',
+      'RFC 7519 section 4.1.1: "The "iss" value is a case-sensitive string containing a StringOrURI value"; section 2: "any value containing a ":" character MUST be a URI". That `iss` is in no Disclosure is `disclosures` of `ISS`.',
+      'How a Relying Party compares `iss` with the certificate is its policy (`POLICY` in the RP catalogue): no sentence of SD-JWT VC says how the two are compared. The JWT VC Issuer Metadata of SD-JWT VC section 3 (`/.well-known/jwt-vc-issuer`) is not used in this profile and is not requested.',
+      ...OUTPUT_COMMENTS,
+    ],
   }),
 ];

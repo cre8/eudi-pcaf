@@ -1,6 +1,6 @@
 // Issue 27: the objectives specific to Attestation Providers, numbered from 100 (issuer catalogue section 5.4):
-// `AP_WS_MS_Metadata_100` to `_103`, `AP_WS_SM_KeyAttestation_100` to `_103`, `AP_WS_SM_Revocation_100` to `_103` and
-// `AP_WS_DM_Rulebook_100` to `_102`. One definition per test case and variant; every test case runs in the categories
+// `AP_WS_MS_Metadata_100` to `_103`, `AP_WS_SM_KeyAttestation_100` to `_105_UF`, `AP_WS_SM_Revocation_100` to `_103` and
+// `AP_WS_DM_Rulebook_100` to `_103`. One definition per test case and variant; every test case runs in the categories
 // its `Var` column allows, `Q`, `PB` and `E` unless it names some. The attestation is FCAF `default_credential_A`; a
 // configuration that is not device-bound is named in the ICS under `ICS-04.NDB.SD` (ICS-04, `P-NDB`), and the
 // configuration whose embedded disclosure policy `AP_WS_SM_Revocation_102` changes under `ICS-19.EDP.SD` (ICS-19, `P-EDP`).
@@ -43,7 +43,7 @@ export const apPreconditions = [
   'Wallet Unit `CW-1` of `WP-A` (section 3.4): a valid WIA and a valid KA with `iso_18045_high`, neither revoked.',
   'The adapter can create an offer for `SUBJ-1` (ICS-17).',
 ];
-const ufPreconditions = [...apPreconditions, `The positive control \`${CONTROL}\` passed in the same variant.`];
+const ufPreconditions = (control = CONTROL) => [...apPreconditions, `The positive control \`${control}\` passed in the same variant.`];
 
 const ISS_TEXT = (format: FormatVariant) =>
   `The Provider issues the attestation (HTTP 200) in ${FORMAT_NAMES[format]} format. It passes format, \`issuer-trust\` to the entity of the Provider's category, \`issuer-signature\`, \`disclosures\`, \`validity\`, \`holder-binding\` (bound to a proof key the KA attests) and \`status-reference\`, and the Status List Token it references passes the status list checks.`;
@@ -73,6 +73,8 @@ interface Options {
   steps: (category: AttestationCategory) => IssuerStepDefinition[];
   comments?: string[];
   preconditions?: string[];
+  /** The positive control of a `_UF` test case, where it is the positive test case of a feature and not the plain issuance. */
+  control?: string;
 }
 
 /** One definition per category of an `AP_*` test case, in the format variant (and `PA`) when it names one. */
@@ -92,8 +94,8 @@ function apTestCase(options: Options): IssuerTestCaseDefinition[] {
       ],
       relevancy: options.relevancy ?? relevancy.specificRequired,
       technology: options.technology ?? (options.format ? technologyOf(options.format) : ['OpenID4VCI', 'HAIP']),
-      preconditions: [...(uf ? ufPreconditions : apPreconditions), ...(options.preconditions ?? [])],
-      ...(uf ? { control: CONTROL } : {}),
+      preconditions: [...(uf ? ufPreconditions(options.control) : apPreconditions), ...(options.preconditions ?? [])],
+      ...(uf ? { control: options.control ?? CONTROL } : {}),
       steps: options.steps(category),
       ...(options.comments ? { comments: options.comments } : {}),
     }),
@@ -247,6 +249,47 @@ const keyAttestation = [
       'The stimuli concern the WIA and its PoP at the token endpoint, before any credential request; where the Provider\'s metadata lists proof types for the configuration, the Conformance Wallet sends a key proof as the metadata asks.',
     ],
   }),
+  ...apTestCase({
+    number: '104_UF',
+    layer: 'SM_KeyAttestation',
+    format: 'SD',
+    objective: (c) => `Verify that ${provider(c)} rejects a request for a device-bound attestation whose key proof carries no KA.`,
+    references: ['[ARF] Annex 2, WUA_09a, WUA_11a, ISSU_30', '[OpenID4VCI] section 12.2.4, section 8.3.1.2 and Appendix F.1'],
+    profile: ['P-DB'],
+    // The positive test case of the same feature and category: a device-bound attestation bound to a key the KA attests.
+    control: 'AP_WS_SM_KeyAttestation_100',
+    steps: () => [
+      {
+        text: `${scnI('SD')} with an \`openid4vci-proof+jwt\`, all valid except that ${issuerFaultInfo('ka.missing').text}.`,
+        run: issuance('SD', 'PA', { faults: ['ka.missing'] }),
+        expect: invalidProof,
+      },
+    ],
+    comments: [
+      'The counterpart of `PP_WS_SM_KeyAttestation_002_UF`, which is PID only. An Attestation Provider binds a device-bound attestation to "one of the public keys attested in the KA" (WUA_09a) and verifies that KA (WUA_11a): without a KA there is no attested key to bind to. A requirement of the EUDI profile; OpenID4VCI 1.0 section 12.2.4 has the Provider state the requirement in `key_attestations_required` (`AP_WS_MS_Metadata_101`), and section 8.3.1.2 names `invalid_proof` for an invalid key proof.',
+      'The key proof itself stays valid and is signed by the key it names in `jwk`: only the `key_attestation` header is absent. A configuration that is not device-bound needs no KA (`AP_WS_SM_KeyAttestation_102`).',
+    ],
+  }),
+  ...apTestCase({
+    number: '105_UF',
+    layer: 'SM_KeyAttestation',
+    format: 'SD',
+    objective: (c) => `Verify that ${provider(c)} rejects a KA sent as the \`attestation\` proof type whose \`key_storage\` or \`user_authentication\` is one level below what the configuration's metadata requires (\`key_attestations_required\`, declared in ICS-04).`,
+    references: ['[ARF] Annex 2, ISSU_27d, WUA_05a', '[OpenID4VCI] Appendix D and F.3'],
+    profile: ['P-DB'],
+    // The positive test case of the same feature and category: a valid KA accepted as the `attestation` proof type.
+    control: 'AP_WS_SM_KeyAttestation_001',
+    steps: () =>
+      LEVEL_FAULTS.map((fault) => ({
+        text: `${scnI('SD')} that carries the KA, with the \`c_nonce\` in its \`nonce\` claim, as the only proof of proof type \`attestation\` instead of a \`jwt\` proof, all valid except that ${issuerFaultInfo(fault).text}.`,
+        run: issuance('SD', 'PA', { faults: [fault], proofType: 'attestation' }),
+        expect: invalidProof,
+      })),
+    comments: [
+      '`AP_WS_SM_KeyAttestation_101_UF` with the `attestation` proof type, the counterpart of the PID only `PP_WS_SM_KeyAttestation_024_UF`. The positive control `AP_WS_SM_KeyAttestation_001` shows in its second step that the Provider accepts a valid KA as that proof type; without it, a Provider that does not support the proof type would pass by rejecting it.',
+      'A level the Provider accepts (ICS-04.key_storage, ICS-04.user_authentication) is not below what it requires: the step with that level is NOT APPLICABLE.',
+    ],
+  }),
 ];
 
 // ------------------------------------------------------------------------------------------ AP_WS_SM_Revocation
@@ -356,6 +399,66 @@ const revocation = [
 
 // -------------------------------------------------------------------------------------------- AP_WS_DM_Rulebook
 
+/** The Type Metadata objectives of an attestation (issuer catalogue section 8.7): one named check each. */
+const TYPE_METADATA_OBJECTIVES: {
+  number: string;
+  pid: string;
+  check: 'type-metadata-document' | 'type-metadata-extends' | 'type-metadata-claims' | 'type-metadata-rendering';
+  objective: (attestation: string, provider: string) => string;
+  references: string[];
+  rule: string;
+  comments: string[];
+}[] = [
+  {
+    number: '104',
+    pid: 'PP_WS_DM_PidSdJwt_007',
+    check: 'type-metadata-document',
+    objective: (attestation, provider) => `Verify that the Type Metadata ${provider} publishes for the type of the ${attestation} in SD-JWT VC format, and for every type it extends, is a document as SD-JWT VC defines it, served as \`application/json\`.`,
+    references: ['[SD-JWT VC] section 4.2', '[SD-JWT VC] section 4.3.1', '[SD-JWT VC] section 4.5', '[SD-JWT VC] section 4.6'],
+    rule: 'Every Type Metadata document retrieved is a JSON object with `vct`; `display`, where present, is an array of objects with `locale` and `name`, its `rendering` an object whose `simple` logo and background image have a `uri` and whose `svg_templates` is an array of objects with a `uri` (and `properties` where there is more than one); `claims`, where present, is an array of objects with a `path` that is a non-empty array of strings, null values and non-negative integers, a boolean `mandatory`, an `sd` of `always`, `allowed` or `never`, a `display` array of objects with `locale` and `label`, and an `svg_id` of letters, digits and underscores that is unique in the document; a document served at the URL of its type has the `application/json` content type, and another content type at a URL the ICS declares is recorded',
+    comments: ['Unknown members are no failure: SD-JWT VC section 4.2, "A Type Metadata document MAY contain additional top level or subordinate properties."'],
+  },
+  {
+    number: '105',
+    pid: 'PP_WS_DM_PidSdJwt_008',
+    check: 'type-metadata-extends',
+    objective: (attestation, provider) =>
+      `Verify that the \`extends\` chain of the Type Metadata ${provider} publishes for the ${attestation} in SD-JWT VC format ends without a cycle, that each document matches its \`extends#integrity\`, and that no extending type loosens \`sd\` or \`mandatory\` of a type it extends.`,
+    references: ['[SD-JWT VC] section 4.4', '[SD-JWT VC] section 4.6.5.1', '[SD-JWT VC] section 5', '[SD-JWT VC] section 6.3'],
+    rule: 'Each `extends` is a URI; the Type Metadata an https `extends` serves names that type as its `vct` and matches `extends#integrity`, which, where present, is an integrity metadata string; no type occurs twice in the chain; an extending type changes neither an `sd` of `always` or `never` nor a `mandatory` of `true`; a type that extends no other passes, and an `extends` whose Type Metadata cannot be retrieved is recorded',
+    comments: [
+      'SD-JWT VC section 6.3: "A type MUST NOT extend another type that extends (either directly or with steps in-between) the first type." Section 4.6.5.1: an extending type "MUST NOT change a claim that is marked as always or never in the extended type to a different value" and "MUST NOT change a claim that is mandatory in the extended type to false".',
+      'The suite follows a chain of at most 16 types; a longer one fails as a chain that does not end. The specification names no limit.',
+    ],
+  },
+  {
+    number: '106',
+    pid: 'PP_WS_DM_PidSdJwt_009',
+    check: 'type-metadata-claims',
+    objective: (attestation) =>
+      `Verify that the ${attestation} in SD-JWT VC format follows the claim metadata of its published Type Metadata, including what it inherits: every \`path\` fits the credential, every mandatory claim is present, and every claim is selectively disclosable as \`sd\` says.`,
+    references: ['[SD-JWT VC] section 4.6.1.2', '[SD-JWT VC] section 4.6.3', '[SD-JWT VC] section 4.6.4', '[SD-JWT VC] section 4.6.5'],
+    rule: 'With every Disclosure applied, each `path` of the claim metadata of the type and of the types it extends is processed as section 4.6.1.2 says, without a component that selects a key of a value that is no object or an element of a value that is no array; a claim with `mandatory` `true` selects at least one element; every element a claim with `sd` `always` selects has a Disclosure of its own, and no element a claim with `sd` `never` selects has one',
+    comments: [
+      'SD-JWT VC section 4.6.3: "if set to true, the claim MUST be included in the credential by the Issuer"; section 4.6.4: `always`, "The Issuer MUST make the claim selectively disclosable", and `never`, "The Issuer MUST NOT make the claim selectively disclosable". `AP_WS_DM_Rulebook_100` and `_101` check the same properties against the rulebook; this test case checks them against what the Provider itself publishes.',
+      'NOT APPLICABLE also where the published Type Metadata has no `claims`.',
+    ],
+  },
+  {
+    number: '107',
+    pid: 'PP_WS_DM_PidSdJwt_010',
+    check: 'type-metadata-rendering',
+    objective: (attestation, provider) =>
+      `Verify that every \`uri#integrity\` of a logo, background image or SVG template in the Type Metadata ${provider} publishes for the ${attestation} in SD-JWT VC format matches the resource, and that the placeholders of its SVG templates name claims of the Type Metadata.`,
+    references: ['[SD-JWT VC] section 4.5.1', '[SD-JWT VC] section 4.5.1.2.2', '[SD-JWT VC] section 5'],
+    rule: 'Each `uri#integrity` of `rendering.simple.logo`, `rendering.simple.background_image` and of an entry of `rendering.svg_templates` is an integrity metadata string and matches what its `uri` serves (an https or data URL); every `{{svg_id}}` placeholder of an SVG template retrieved names an `svg_id` of the claim metadata and stands in text content, not in a tag or a comment; a resource that cannot be retrieved is recorded',
+    comments: [
+      'SD-JWT VC section 5: "The value MUST be an "integrity metadata" string as defined in Section 3 of [W3C.SRI]", and the Consumer verifies the retrieved document against it, so a wallet does not show a logo or template whose value is wrong. Section 4.5.1.2.2: placeholders use "an identifier defined in the claim metadata" and "MUST only be used in the text content of the SVG template".',
+      'NOT APPLICABLE also where the published Type Metadata names no logo, background image or SVG template.',
+    ],
+  },
+];
+
 const rulebook = [
   ...(['SD', 'MD'] as const).flatMap((format) =>
     apTestCase({
@@ -381,14 +484,17 @@ const rulebook = [
     layer: 'DM_Rulebook',
     format: 'SD',
     objective: (c) => `Verify that the selective disclosure of the ${CATEGORY_WORDING[c].attestation} in SD-JWT VC format follows the rulebook of \`default_credential_A\`: each attribute can be disclosed on its own, and no claim SD-JWT VC forbids is selectively disclosable.`,
-    references: ['[ARF] Annex 2, ARB_30', '[SD-JWT VC] section 3.2.2.2'],
+    references: ['[ARF] Annex 2, ARB_30', '[SD-JWT VC] section 2.2.2.2'],
     steps: () => [
       {
         ...validIssuance('SD'),
-        expect: confIssued('SD', ['attestation-disclosure'], '`attribute_A`, `attribute_B` and `attribute_C` are each in a disclosure of their own, none in the clear, and `iss`, `nbf`, `exp`, `cnf`, `vct`, `status` and `iat` are not selectively disclosable (`attestation-disclosure`).'),
+        expect: confIssued('SD', ['attestation-disclosure'], '`attribute_A`, `attribute_B` and `attribute_C` are each in a disclosure of their own, none in the clear, and `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity` and `status` are not selectively disclosable (`attestation-disclosure`).'),
       },
     ],
-    comments: ['The FCAF defaults name no disclosure rule per attribute; the suite reads the rulebook as allowing each attribute to be disclosed on its own (MAY), which the Provider meets by making each one selectively disclosable.'],
+    comments: [
+      'The FCAF defaults name no disclosure rule per attribute; the suite reads the rulebook as allowing each attribute to be disclosed on its own (MAY), which the Provider meets by making each one selectively disclosable.',
+      '`iat` and `sub` may be selectively disclosable: SD-JWT VC section 2.2.2.2 lists them among the claims that "MAY be included in Disclosures" (section 3.2.2.2 in draft 13, the numbering the FCAF test cases of the same rule cite).',
+    ],
   }),
   ...(['SD', 'MD'] as const).flatMap((format) =>
     apTestCase({
@@ -405,6 +511,45 @@ const rulebook = [
         },
       ],
       comments: ['The qualified electronic seal itself (a QSCD-held key, ETSI EN 319 412-3) is a property of the signing key the test book covers (`PP_TB_002`); the protocol shows the qualified service the signer chains to.'],
+    }),
+  ),
+  ...apTestCase({
+    number: '103',
+    layer: 'DM_Rulebook',
+    format: 'SD',
+    objective: (c) => `Verify that the type of the ${CATEGORY_WORDING[c].attestation} in SD-JWT VC format is published consistently: \`vct#integrity\`, if present, is an integrity metadata string, and the Type Metadata an https \`vct\` serves names the same \`vct\` and matches \`vct#integrity\`.`,
+    references: ['[SD-JWT VC] section 4.3.1', '[SD-JWT VC] section 5'],
+    relevancy: relevancy.genericOptional,
+    steps: () => [
+      {
+        ...validIssuance('SD'),
+        expect: confIssued(
+          'SD',
+          ['type-metadata'],
+          '`vct#integrity`, if the attestation carries it, is a string of one or more `sha256-`, `sha384-` or `sha512-` hash expressions. For an https `vct`, what a GET of that URL answers with HTTP 200 is a JSON object whose `vct` is the one of the attestation and whose bytes match `vct#integrity`. An https `vct` that does not serve the document (the retrieval is a MAY of section 4.3.1), and a `vct` that is no https URL, for which the specification defines no retrieval, are recorded (`type-metadata`).',
+        ),
+      },
+    ],
+    comments: [
+      'The counterpart of `PP_WS_DM_PidSdJwt_006` for an Attestation Provider. `vct` of `default_credential_A` is the URN `urn:rp-conformance:credential_a:1`, so against the suite\'s own attestation the check is of the form of `vct#integrity` only; the retrieval applies to a Provider whose type is an https URL.',
+    ],
+  }),
+  // Issuer catalogue section 8.7: the Type Metadata an Attestation Provider publishes for the type of its attestation
+  // (candidate C17), the counterparts of `PP_WS_DM_PidSdJwt_007` to `_010`.
+  ...TYPE_METADATA_OBJECTIVES.flatMap((objective) =>
+    apTestCase({
+      number: objective.number,
+      layer: 'DM_Rulebook',
+      format: 'SD',
+      objective: (c) => objective.objective(CATEGORY_WORDING[c].attestation, provider(c)),
+      references: objective.references,
+      relevancy: relevancy.genericOptional,
+      steps: () => [{ ...validIssuance('SD'), expect: confIssued('SD', [objective.check], `${objective.rule} (\`${objective.check}\`).`) }],
+      comments: [
+        `The counterpart of \`${objective.pid}\` for an Attestation Provider.`,
+        'NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 4.3.1 makes the retrieval from the `vct` URL a MAY. `vct` of `default_credential_A` is the URN `urn:rp-conformance:credential_a:1`, so the test case applies to a Provider that declares where it publishes the Type Metadata of that type, or whose type is an https URL.',
+        ...objective.comments,
+      ],
     }),
   ),
 ];

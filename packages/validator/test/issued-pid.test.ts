@@ -67,9 +67,10 @@ const age = (now: Date) => now.getUTCFullYear() - 1964 - (now.getUTCMonth() < 7 
 
 /** Every output check except `pid-portrait`, which applies after a portrait opt-out only, and `pid-formats`, a step check. */
 // Issue 27: the checks of an attestation (`default_credential_A`) have their own tests (issued-attestation.test.ts).
-const OUTPUT_CHECKS = ISSUER_OUTPUT_CHECKS.filter((c) => c !== 'pid-portrait' && c !== 'pid-formats' && !ATTESTATION_OUTPUT_CHECKS.includes(c));
+// Catalogue section 8.7: the checks of a published Type Metadata do not apply to the URN type of the PID (type-metadata.test.ts).
+const OUTPUT_CHECKS = ISSUER_OUTPUT_CHECKS.filter((c) => c !== 'pid-portrait' && c !== 'pid-formats' && !ATTESTATION_OUTPUT_CHECKS.includes(c) && !/^type-metadata-/.test(c));
 const SD_OUTPUT = OUTPUT_CHECKS.filter((c) => c !== 'pid-unique');
-const MD_OUTPUT = OUTPUT_CHECKS.filter((c) => c !== 'type-metadata' && c !== 'pid-extension');
+const MD_OUTPUT = OUTPUT_CHECKS.filter((c) => c !== 'type-metadata' && c !== 'pid-extension' && c !== 'issuer-identifier');
 
 const output = (checks: readonly string[], overrides: Partial<IssuedOutputOptions> = {}): IssuedOutputOptions => ({
   checks: [...checks] as IssuedOutputOptions['checks'],
@@ -92,17 +93,21 @@ const sdClaims = (now = new Date()) => ({
   date_of_expiry: day(new Date(now.getTime() + 30 * DAY * 1000)),
 });
 
-const issueSd = async (options: { claims?: Record<string, unknown>; vct?: string; validitySeconds?: number; bind?: EcKeyPair } = {}) =>
-  (
+/** `omit`: registered claims the forge would set that the credential is to lack (`iat`). */
+const issueSd = async (options: { claims?: Record<string, unknown>; vct?: string; validitySeconds?: number; bind?: EcKeyPair; omit?: string[] } = {}) => {
+  const claims = options.claims ?? sdClaims();
+  return (
     await issueSdJwtVc({
       signer: pki.entities['PP-T'].signers.issuance,
       issuer: 'https://pp-t.rp-test',
       holderPublicJwk: (options.bind ?? holder).publicJwk,
       vct: options.vct ?? PID_VCT,
-      claims: options.claims ?? sdClaims(),
+      claims: { ...claims, ...Object.fromEntries((options.omit ?? []).map((name) => [name, undefined])) },
       ...(options.validitySeconds ? { validitySeconds: options.validitySeconds } : {}),
+      ...(options.omit ? { disclosureFrame: { _sd: Object.keys(claims) } } : {}),
     })
   ).compact;
+};
 
 const validateSd = (credential: string, out: IssuedOutputOptions = output(SD_OUTPUT), vct = PID_VCT) =>
   validateIssuedSdJwtVc(credential, {
@@ -151,7 +156,7 @@ describe('issued PID in SD-JWT VC: output checks', () => {
     ],
     ['a claim outside the Rulebook under urn:eudi:pid:1', async () => ({ credential: await issueSd({ claims: { ...sdClaims(), shoe_size: 42 } }) }), 'pid-extension'],
     ['a validity period of 10 days where 30 are declared', async () => ({ credential: await issueSd({ validitySeconds: 10 * DAY, claims: sdClaims() }) }), 'validity-declared'],
-    ['iat only as a disclosure, not in the payload', async () => ({ credential: await issueSd({ claims: { ...sdClaims(), iat: Math.floor(Date.now() / 1000) } }) }), 'validity-period'],
+    ['no iat, neither in the payload nor in a disclosure', async () => ({ credential: await issueSd({ claims: sdClaims(), omit: ['iat'] }) }), 'validity-period'],
     ['bound to a key the Conformance Wallet did not prove', async () => ({ credential: await issueSd({ bind: otherKey }) }), 'holder-binding'],
   ];
   for (const [name, build, check] of faults) {
@@ -160,6 +165,23 @@ describe('issued PID in SD-JWT VC: output checks', () => {
       expect((await validateSd(credential, out, vct)).failures).toEqual([check]);
     });
   }
+
+  // SD-JWT VC section 2.2.2.2 (3.2.2.2 in draft 13): `iat` "MAY be included in Disclosures".
+  it('a selectively disclosable iat passes: the validity checks read it from its disclosure', async () => {
+    const credential = await issueSd({ claims: { ...sdClaims(), iat: Math.floor(Date.now() / 1000) } });
+    expect(JSON.parse(Buffer.from(credential.split('~')[0].split('.')[1], 'base64url').toString()).iat).toBeUndefined();
+    const result = await validateSd(credential);
+    expect(result.failures).toEqual([]);
+    for (const check of ['validity-period', 'validity-declared'] as const) expect(result.checks.find((c) => c.check === check)?.status, check).toBe('pass');
+  });
+
+  // SD-JWT VC section 2.2.2.1: "The vct value MUST be a case-sensitive string".
+  it('a vct that is an array of the requested value fails exactly format', async () => {
+    const credential = await issueSd({ vct: [PID_VCT] as unknown as string });
+    const result = await validateSd(credential, output([]));
+    expect(result.failures).toEqual(['format']);
+    expect(result.checks.find((c) => c.check === 'format')?.detail).toMatch(/not a JSON string/);
+  });
 
   it('pid-portrait: an empty picture passes, a missing one fails', async () => {
     const out = output(['pid-portrait']);
@@ -173,15 +195,34 @@ describe('type-metadata', () => {
     expect(await checkTypeMetadata({ vct: PID_VCT })).toMatch(/not an https URL/);
   });
 
+  it('checks that vct#integrity is an integrity metadata string, for a URN vct too', async () => {
+    expect(await checkTypeMetadata({ vct: PID_VCT, 'vct#integrity': 'sha256-1odmyxoVQCuQx8SAym8rWHXba41fM/Iv/V1H8VHGN00=' })).toMatch(/integrity metadata string \(sha256\) and cannot be matched/);
+    expect(await checkTypeMetadata({ vct: PID_VCT, 'vct#integrity': 'sha256-AAAA sha384-BBBB?opt' })).toMatch(/sha256, sha384/);
+    for (const value of [42, '', 'md5-AAAA', 'sha256', 'sha256-not base64!', '1odmyxoVQCuQx8SAym8rWHXba41fM/Iv/V1H8VHGN00=']) {
+      await expect(checkTypeMetadata({ vct: PID_VCT, 'vct#integrity': value }), JSON.stringify(value)).rejects.toThrow(/vct#integrity/);
+    }
+    await expect(checkTypeMetadata({ vct: 'https://issuer.rp-test/pid/1', 'vct#integrity': 'md5-AAAA' }, async () => ({ status: 200, body: new Uint8Array() }))).rejects.toThrow(/no integrity metadata string/);
+  });
+
   it('retrieves the Type Metadata of an https vct and matches vct#integrity', async () => {
     const vct = 'https://issuer.rp-test/pid/1';
     const body = new TextEncoder().encode(JSON.stringify({ vct }));
     const integrity = `sha256-${Buffer.from(await crypto.subtle.digest('SHA-256', body)).toString('base64')}`;
     const fetchTypeMetadata = async (url: string) => (url === typeMetadataUrl(vct) ? { status: 200, body } : { status: 404, body: new Uint8Array() });
-    expect(typeMetadataUrl(vct)).toBe('https://issuer.rp-test/.well-known/vct/pid/1');
+    // SD-JWT VC section 4.3.1: the Type Metadata is retrieved from the `vct` URL itself, not from a `/.well-known/vct` path.
+    expect(typeMetadataUrl(vct)).toBe(vct);
     expect(await checkTypeMetadata({ vct, 'vct#integrity': integrity }, fetchTypeMetadata)).toMatch(/vct#integrity matches/);
+    expect(await checkTypeMetadata({ vct }, fetchTypeMetadata)).toBe(`Type Metadata retrieved from ${vct}`);
     await expect(checkTypeMetadata({ vct, 'vct#integrity': 'sha256-AAAA' }, fetchTypeMetadata)).rejects.toThrow(/does not match/);
-    await expect(checkTypeMetadata({ vct: 'https://issuer.rp-test/other' }, fetchTypeMetadata)).rejects.toThrow(/HTTP 404/);
+    // Only the strongest algorithm named counts (W3C SRI): a matching sha256 beside a wrong sha512 does not match.
+    await expect(checkTypeMetadata({ vct, 'vct#integrity': `${integrity} sha512-AAAA` }, fetchTypeMetadata)).rejects.toThrow(/does not match/);
+    // Section 4.3.1: the Type Metadata "MAY be retrieved" from an https vct; a URL that does not serve it is recorded,
+    // also for an issuer that serves the document only under the `/.well-known/vct` path of earlier drafts.
+    expect(await checkTypeMetadata({ vct: 'https://issuer.rp-test/other' }, fetchTypeMetadata)).toMatch(/not retrievable from https:\/\/issuer.rp-test\/other \(HTTP 404\).*\(recorded\)$/);
+    const wellKnownOnly = async (url: string) => (url === 'https://issuer.rp-test/.well-known/vct/pid/1' ? { status: 200, body } : { status: 404, body: new Uint8Array() });
+    expect(await checkTypeMetadata({ vct, 'vct#integrity': integrity }, wellKnownOnly)).toMatch(/not retrievable.*HTTP 404.*cannot be matched \(recorded\)$/);
+    expect(await checkTypeMetadata({ vct }, async () => Promise.reject(new Error('getaddrinfo ENOTFOUND')))).toMatch(/not retrievable.*ENOTFOUND.*\(recorded\)$/);
+    await expect(checkTypeMetadata({ vct }, async () => ({ status: 200, body: new TextEncoder().encode('[]') }))).rejects.toThrow(/not a JSON object/);
   });
 });
 

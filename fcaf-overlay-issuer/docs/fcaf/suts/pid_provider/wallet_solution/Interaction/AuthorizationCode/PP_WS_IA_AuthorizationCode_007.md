@@ -2,13 +2,14 @@
 
 ## Objective
 
-Verify that the PID Provider returns the `state` of the authorization request unaltered, and its issuer identifier as `iss`, in the authorization response.
+Verify that the PID Provider returns the `state` of the authorization request unaltered, and its issuer identifier as `iss`, in the authorization response, and that the redirect carries no token.
 
 ## References
 
 - [RFC 6749] section 4.1.2
 - [RFC 9207] section 2
 - [HAIP] section 4
+- [FAPI 2.0 Security Profile] section 5.3.2.2
 
 ## Profile applicability
 
@@ -40,10 +41,12 @@ EUDI_generic | EUDI_required
 
 ## Expected results
 
-1. The redirect to the `redirect_uri` of `CW-1` carries `state` equal to the `state` of the pushed authorization request, and `iss` equal to the `issuer` of the Authorization Server metadata.
+1. The redirect to the `redirect_uri` of `CW-1` carries `state` equal to the `state` of the pushed authorization request, and `iss` equal to the `issuer` of the Authorization Server metadata. Neither its query nor its fragment carries `access_token`, `refresh_token`, `id_token` or `token`.
 
 ## Comments
 
 OIDF `fapi2-…-happy-flow`. A positive check: it is gated on the positive control like the `_UF` test cases of the area, since it needs the same working flow.
+
+`authorization-response-no-token` (issuer catalogue section 8.7): the Conformance Wallet asks with `response_type` `code`, to which RFC 6749 section 4.1.2 answers with `code` and `state`; the FAPI 2.0 Security Profile section 5.3.2.2, which HAIP 1.0 section 4 applies, says the Authorization Server "shall require the value of `response_type` described in [RFC6749] to be `code`". A token in the redirect would be issued without the token request, its client authentication and its DPoP proof, and would appear in the URL.
 
 Variant `SD+AC` (`P-PID`, `P-SD`, `P-AC`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.

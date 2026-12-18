@@ -14,12 +14,15 @@ import {
   applyIssuerFault,
   type HttpExchange,
   type IssuanceEvidence,
+  jsonOf,
   KEY_ATTESTATION_HEADER,
   type MessageHooks,
+  nonceRequest,
+  send,
   type WalletUnitBinding,
 } from '@eudi-pcaf/issuer-wallet';
 import type { StatusProvider } from '@eudi-pcaf/status-provider';
-import { CLIENT_ATTESTATION_HEADER, CLIENT_ATTESTATION_POP_HEADER, REVOKED, signerFor, type TestWalletProvider, type WalletUnitId } from '@eudi-pcaf/wallet-provider';
+import { CLIENT_ATTESTATION_HEADER, CLIENT_ATTESTATION_POP_HEADER, REVOKED, SUSPENDED, signerFor, type TestWalletProvider, type WalletUnitId } from '@eudi-pcaf/wallet-provider';
 
 type StatusReference = { idx: number; uri: string };
 
@@ -51,12 +54,26 @@ const header = (headers: Record<string, string>, name: string) => Object.entries
  * issuance client, with the replay values of earlier steps of the same test case; the status references a
  * `wallet-event` step moved; the KA with the `c_nonce`, and the `attestation` proof type, if the step asks for them.
  */
-export async function prepareIssuance(action: IssuanceAction, twp: TestWalletProvider, state: AttestationState): Promise<PreparedIssuance> {
+export async function prepareIssuance(
+  action: IssuanceAction,
+  twp: TestWalletProvider,
+  state: AttestationState,
+  /** `T_skew` the Provider declares (ICS-14), seconds: the time faults are placed relative to it. */
+  options: {
+    skewSeconds?: number;
+    /**
+     * A `c_nonce` fetched for another session that no request has presented (`fetchUnusedNonce`), for
+     * `ka.nonce-other-session`. Without it the fault falls back to the `c_nonce` an answered credential request of another
+     * Wallet Unit presented, which is also a used one.
+     */
+    otherSessionCNonce?: string;
+  } = {},
+): Promise<PreparedIssuance> {
   const [fault] = action.faults;
   if (fault !== undefined && !isIssuerRequestFault(fault)) throw new Error(`${fault} is not an issuer request fault`);
   const id = (action.walletUnit ?? 'CW-1') as WalletUnitId;
   const own = state.last.get(id);
-  const other = [...state.last.entries()].find(([unit, values]) => unit !== id && values.cNonce)?.[1].cNonce;
+  const other = options.otherSessionCNonce ?? [...state.last.entries()].find(([unit, values]) => unit !== id && values.cNonce)?.[1].cNonce;
   const attestation = action.proofType === 'attestation';
   const applied = await applyIssuerFault(fault, {
     twp,
@@ -64,6 +81,7 @@ export async function prepareIssuance(action: IssuanceAction, twp: TestWalletPro
     replay: { ...(own?.cNonce ? { cNonce: own.cNonce } : {}), ...(own?.popJti ? { popJti: own.popJti } : {}) },
     ...(other ? { otherSessionCNonce: other } : {}),
     keyAttestationNonce: Boolean(action.keyAttestationNonce || attestation),
+    ...(options.skewSeconds !== undefined ? { skewSeconds: options.skewSeconds } : {}),
   });
   const moved = state.status.get(id);
   // Issue 26: a fault of the proof, DPoP or PoP leaves the moved WIA and KA as they are; one of the WIA or KA does not.
@@ -108,17 +126,53 @@ export function asAttestationProof<M extends { body?: string }>(message: M): M {
   return { ...message, body: JSON.stringify(body) };
 }
 
+/** The `c_nonce` a credential request presented: the `nonce` of its first key proof, or of the KA sent as the `attestation` proof type. */
+export function presentedNonce(exchange: HttpExchange): string | undefined {
+  try {
+    const proofs = (JSON.parse(exchange.request.body ?? '{}') as { proofs?: { jwt?: unknown[]; attestation?: unknown[] } }).proofs;
+    const proof = proofs?.jwt?.[0] ?? proofs?.attestation?.[0];
+    const nonce = typeof proof === 'string' ? decodeJws(proof).payload.nonce : undefined;
+    return typeof nonce === 'string' ? nonce : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Remembers what a later step of the test case may replay: the `jti` of a PoP the Provider accepted (token issued), and
  * the `c_nonce` of a credential request it answered with a credential. Values of refused requests are not kept, so a
  * replay always repeats a value the Provider has already accepted once.
+ *
+ * The `c_nonce` kept is the one the answered request presented, and only where that is the one the step fetched from
+ * the Nonce Endpoint: a step whose fault put another value into the request (a random nonce, the nonce of another
+ * session) and that the Provider answered with a credential all the same leaves the `c_nonce` it fetched unused, and a
+ * later "replay" of that value would repeat nothing.
  */
 export function rememberIssuance(state: AttestationState, unit: WalletUnitId, evidence: IssuanceEvidence) {
   const values = { ...state.last.get(unit) };
   const pop = [...evidence.exchanges].reverse().find((e) => e.step === 'token' && e.response?.status === 200 && header(e.request.headers, CLIENT_ATTESTATION_POP_HEADER));
   if (pop) values.popJti = decodeJws(header(pop.request.headers, CLIENT_ATTESTATION_POP_HEADER)!).payload.jti as string;
-  if (evidence.cNonce && evidence.credentials.length) values.cNonce = evidence.cNonce;
+  const answered = [...evidence.exchanges].reverse().find((e) => e.step === 'credential' && e.response?.status === 200);
+  if (evidence.cNonce && evidence.credentials.length && answered && presentedNonce(answered) === evidence.cNonce) values.cNonce = evidence.cNonce;
   state.last.set(unit, values);
+}
+
+/**
+ * A `c_nonce` for `ka.nonce-other-session`: fetched from the Nonce Endpoint outside the issuance of the step, as another
+ * Wallet Unit would for a session of its own, and presented in no request before. The Nonce Endpoint binds a `c_nonce`
+ * to no client (OpenID4VCI 1.0 section 7), so "another session" is all that tells it from the one the step fetches; a
+ * value an earlier request of another unit had used would be a replayed one as well. Returns undefined, with the
+ * exchange, where the endpoint does not answer with a `c_nonce`.
+ */
+export async function fetchUnusedNonce(nonceEndpoint: string): Promise<{ cNonce?: string; exchanges: HttpExchange[] }> {
+  const exchanges: HttpExchange[] = [];
+  try {
+    const response = await send('nonce', nonceRequest(nonceEndpoint), exchanges);
+    const cNonce = jsonOf(response)?.c_nonce;
+    return { ...(response.status === 200 && typeof cNonce === 'string' ? { cNonce } : {}), exchanges };
+  } catch {
+    return { exchanges };
+  }
 }
 
 export interface WalletEventContext {
@@ -141,17 +195,20 @@ export async function applyWalletEvent(action: WalletEventAction, ctx: WalletEve
   const unit = twp.units[id];
   const entity = twp.entityOf(unit.provider);
   const list = twp.statusLists[unit.provider];
-  const of = action.event === 'revoke-wscd' ? 'ka' : action.event === 'revoke-instance' ? 'wia' : (action.statusList?.of ?? 'wia');
+  const suspends = action.event === 'suspend-instance' || action.event === 'suspend-wscd';
+  const of = action.event === 'revoke-wscd' || action.event === 'suspend-wscd' ? 'ka' : action.event === 'revoke-instance' || action.event === 'suspend-instance' ? 'wia' : (action.statusList?.of ?? 'wia');
   const reference = of === 'wia' ? unit.wiaStatus : unit.kaStatus;
   // Issue 26: a list this test case already moved the attestation to is changed in place (revocation chaining: the
   // Provider must see the change at the URL the credential's WIA or KA referenced); otherwise a new URL of the test case.
   const moved = ctx.state.status.get(id)?.[of];
   const uri = moved?.uri ?? ctx.statusProvider.allocate(ctx.namespace);
   const statuses = [...(ctx.state.served?.get(uri) ?? list.statuses)];
-  if (action.event !== 'status-list') statuses[reference.idx] = REVOKED;
+  if (action.event !== 'status-list') statuses[reference.idx] = suspends ? SUSPENDED : REVOKED;
   const now = new Date();
   const signer = signerFor(entity, 'status');
-  const token = await buildStatusListTokenJwt({ signer, issuer: entity.issuerUri, uri, statuses, now });
+  // 0x02 (SUSPENDED) needs two bits per entry (Token Status List section 7.1); every other version keeps one.
+  const bits = statuses.some((value) => value > 1) ? 2 : 1;
+  const token = await buildStatusListTokenJwt({ signer, issuer: entity.issuerUri, uri, statuses, bits, now });
   const [fault] = action.statusList?.faults ?? [];
   let served: string;
   if (action.event === 'status-list' && action.statusList?.httpStatus !== undefined) {
@@ -171,7 +228,10 @@ export async function applyWalletEvent(action: WalletEventAction, ctx: WalletEve
     served = `the token with fault ${fault}`;
   } else {
     ctx.statusProvider.register(uri, token);
-    served = action.event === 'status-list' ? 'a valid token' : `a valid token with the ${of === 'wia' ? 'Wallet Instance' : 'WSCD'} entry ${reference.idx} revoked`;
+    served =
+      action.event === 'status-list'
+        ? 'a valid token'
+        : `a valid token${bits === 2 ? ' of two bits per entry' : ''} with the ${of === 'wia' ? 'Wallet Instance' : 'WSCD'} entry ${reference.idx} ${suspends ? 'suspended (0x02)' : 'revoked'}`;
   }
   ctx.state.served?.set(uri, statuses);
   ctx.state.status.set(id, { ...ctx.state.status.get(id), [of]: { idx: reference.idx, uri } });

@@ -7,7 +7,7 @@
 
 ## References
 
-- [SD-JWT VC] section 3.2.2
+- [SD-JWT VC] section 2.2.2
 - [ISO/IEC 18013-5] section 9.1.2.4
 
 ## Profile applicability
@@ -44,7 +44,7 @@ EUDI_generic | EUDI_required
 ## Expected results
 
 1. Per variant:
-    - `SD+PA`, `SD+AC`: The Provider issues the credential (HTTP 200) in SD-JWT VC format, it passes every check of the reference validator, and `iat` and `exp` are present as NumericDate, `nbf` if present too, `exp` lies after `nbf` (or `iat`), and the credential is valid at the time of issuance within `T_skew` (`validity-period`).
+    - `SD+PA`, `SD+AC`: The Provider issues the credential (HTTP 200) in SD-JWT VC format, it passes every check of the reference validator, and `iat` and `exp` are present as NumericDate, `nbf` if present too, `exp` lies after `nbf` (or `iat`), and the credential is valid at the time of issuance within `T_skew`; `iat` is read from the issuer-signed payload or, where the Provider makes it selectively disclosable, from its Disclosure (`validity-period`).
     - `MD+PA`, `MD+AC`: The Provider issues the credential (HTTP 200) in mdoc format, it passes every check of the reference validator, and `validityInfo` carries `signed`, `validFrom` and `validUntil`, `validUntil` lies after `validFrom`, and the mdoc is valid at the time of issuance within `T_skew` (`validity-period`).
 
 ## Comments

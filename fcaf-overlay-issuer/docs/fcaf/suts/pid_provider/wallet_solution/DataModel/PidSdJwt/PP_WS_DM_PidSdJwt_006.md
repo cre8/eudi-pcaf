@@ -2,11 +2,12 @@
 
 ## Objective
 
-Verify that the Type Metadata for the `vct` of the PID in SD-JWT VC format is retrievable and, if `vct#integrity` is present, matches it.
+Verify that `vct#integrity` of the PID in SD-JWT VC format, if present, is an integrity metadata string, and that the Type Metadata an https `vct` serves names that `vct` and matches it.
 
 ## References
 
-- [SD-JWT VC] section 6
+- [SD-JWT VC] section 4.3.1
+- [SD-JWT VC] section 5
 
 ## Profile applicability
 
@@ -38,9 +39,13 @@ EUDI_generic | EUDI_optional
 
 ## Expected results
 
-1. The Provider issues the credential (HTTP 200) in SD-JWT VC format, it passes every check of the reference validator, and for an https `vct` the Type Metadata is retrieved from its well-known URL, names the same `vct`, and matches `vct#integrity` when present; for a URN `vct`, for which SD-JWT VC defines no retrieval, that is recorded (`type-metadata`).
+1. The Provider issues the credential (HTTP 200) in SD-JWT VC format, it passes every check of the reference validator, and `vct#integrity`, when present, is a string of one or more `sha256-`, `sha384-` or `sha512-` hash expressions; for an https `vct`, what a GET of that URL answers with HTTP 200 is a JSON object that names the same `vct` and matches `vct#integrity`; an https `vct` that does not serve the document, and a URN `vct`, for which SD-JWT VC defines no retrieval, are recorded (`type-metadata`).
 
 ## Comments
+
+SD-JWT VC section 4.3.1: "If the type is a URL using the HTTPS scheme, Type Metadata MAY be retrieved from it" (section 6.3.1 in draft 13). The earlier drafts' `/.well-known/vct` path is gone from the specification, and the suite no longer requests it.
+
+The retrieval from the `vct` URL is a MAY, beside a registry, a defined retrieval method and a local cache (sections 4.3.2 to 4.3.4): a URL that does not answer HTTP 200 is recorded, not failed. What it serves must be right: "A successful response MUST use an HTTP 200 status code and return a JSON object", and section 5 has the Consumer verify the document against `vct#integrity`.
 
 The named check runs in this test case only; the other checks of the reference validator run as in `PP_WS_IA_MainInteraction_001` and must pass too.
 

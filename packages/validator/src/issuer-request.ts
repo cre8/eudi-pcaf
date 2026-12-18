@@ -54,6 +54,11 @@ export interface IssuerRequestInput {
   proof?: string;
   /** The KA; default the `key_attestation` header of the proof. */
   keyAttestation?: string;
+  /**
+   * The `proofs` member of the credential request as sent (OpenID4VCI 1.0 section 8.2), for the `proofs` check. Left out
+   * (the property absent), it is taken to be `{ jwt: [proof] }`, or `{ attestation: [keyAttestation] }` without a proof.
+   */
+  proofs?: unknown;
 }
 
 export interface IssuerRequestOptions {
@@ -67,10 +72,14 @@ export interface IssuerRequestOptions {
   cNonce: string;
   /** `c_nonce` values of earlier, answered credential requests. */
   usedNonces?: string[];
+  /** When the `c_nonce` of this request expires (the lifetime the SUT declares, ICS-14.c_nonce); unbounded without it. */
+  cNonceExpiresAt?: Date;
   /** `jti` values of earlier PoPs. */
   usedPopJtis?: string[];
   /** Fetches a status list; default `fetch`. Returns the body, or undefined when it cannot be obtained. */
   fetchStatusList?: (uri: string) => Promise<string | undefined>;
+  /** The proof types the credential configuration lists in `proof_types_supported`; default `jwt` and `attestation`. */
+  proofTypesSupported?: string[];
   /** `proof_signing_alg_values_supported` of the credential configuration; default `ES256`. */
   proofSigningAlgorithms?: string[];
   /** The level `key_storage` and `user_authentication` must reach; default `iso_18045_high` (PID). */
@@ -114,16 +123,43 @@ function decodeJwt(compact: unknown, what: string): DecodedJwt {
   return { compact, header: object(parts[0], 'header'), payload: object(parts[1], 'payload'), input: `${parts[0]}.${parts[1]}`, signature: base64url.decode(parts[2]) };
 }
 
-/** Decodes without failing a check: for the checks that only read a value of another artifact. */
-const tryDecode = (compact: unknown): DecodedJwt | undefined => {
+const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * The header of a JWT whose first part decodes, whatever its other parts are: a key proof that is no compact JWS (two
+ * parts, four parts) still shows which KA it carries, so the checks of that KA are not failed for the proof's defect.
+ */
+const headerOf = (compact: unknown): Record<string, unknown> | undefined => {
+  if (typeof compact !== 'string') return undefined;
   try {
-    return decodeJwt(compact, 'JWT');
+    const header = base64url.decodeJson(compact.split('.')[0] ?? '');
+    return isObject(header) ? header : undefined;
   } catch {
     return undefined;
   }
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+/** The proof types of OpenID4VCI 1.0 Appendix F whose proofs are JWTs, sent as strings. */
+const JWT_PROOF_TYPES = ['jwt', 'attestation'];
+
+/**
+ * The `proofs` member of a credential request (OpenID4VCI 1.0 section 8.2): "exactly one parameter named as the proof
+ * type", whose value "is a non-empty array"; the proof type is one the configuration lists (section 12.2.4), and a
+ * `jwt` or `attestation` proof is a string. Returns the proof type and its proofs.
+ */
+function proofsOf(proofs: unknown, supported: string[]): { type: string; values: string[] } {
+  if (proofs === undefined) return fail('the credential request has no proofs');
+  if (!isObject(proofs)) return fail(`proofs is ${Array.isArray(proofs) ? 'an array' : `a ${typeof proofs}`}, not a JSON object`);
+  const types = Object.keys(proofs);
+  if (types.length !== 1) return fail(`proofs carries ${types.length ? `the proof types ${types.join(' and ')}` : 'no proof type'}; exactly one is allowed`);
+  const [type] = types;
+  if (!supported.includes(type)) return fail(`proofs names the proof type ${type}, which is not one of ${supported.join(', ')}`);
+  const values = proofs[type];
+  if (!Array.isArray(values)) return fail(`proofs.${type} is not an array`);
+  if (values.length === 0) return fail(`proofs.${type} is an empty array`);
+  if (JWT_PROOF_TYPES.includes(type) && values.some((value) => typeof value !== 'string')) return fail(`proofs.${type} has an element that is not a string`);
+  return { type, values: values as string[] };
+}
 
 /** The public key of a JWK, or a failure when it is not one (wrong type, private members, not a point on its curve). */
 function publicKeyOf(jwk: unknown, what: string) {
@@ -232,7 +268,12 @@ async function checkStatus(reference: { idx: number; uri: string }, options: Iss
   await trustedUnder(x5cOf(token, 'status list'), anchors, now, `${what} status list`);
   const leaf = parseCertificate(x5cOf(token, 'status list')[0]);
   verifySignature(token, leaf.publicKey.jwk as JsonWebKey, Object.keys(TS3_ALGORITHMS), `${what} status list`);
+  // `exp` is optional (Token Status List section 5.1), but where it exists it is a NumericDate (RFC 7519 sections 2 and 4.1.4).
+  if (token.payload.exp !== undefined && typeof token.payload.exp !== 'number') fail(`${what} status list exp is not a number`);
   if (typeof token.payload.exp === 'number' && seconds(now) > token.payload.exp + (options.skewSeconds ?? 300)) fail(`${what} status list has expired`);
+  // No specification has a Provider refuse a list issued in the future; the reference validator, as strict as a hardened
+  // Provider, does (the issuer test cases record the Provider's outcome, `status-list.iat-future`).
+  if (typeof token.payload.iat === 'number' && token.payload.iat > seconds(now) + (options.skewSeconds ?? 300)) fail(`${what} status list iat lies in the future`);
   const list = token.payload.status_list as { bits?: number; lst?: string } | undefined;
   if (!list || typeof list.lst !== 'string' || ![1, 2, 4, 8].includes(list.bits ?? 0)) return fail(`${what} status list has no valid status_list`);
   const bits = list.bits as number;
@@ -285,6 +326,8 @@ export async function validateIssuerRequest(input: IssuerRequestInput, options: 
       const cnf = wia.payload.cnf;
       if (!isObject(cnf) || !isObject(cnf.jwk)) fail('WIA has no cnf.jwk');
       wiaStatus = statusObjectOf(wia.payload, 'client_status', 'WIA');
+      // TS3 section 2.2.1.2 and HAIP 1.0 section 4.4.1: the signing certificate travels in `x5c`.
+      x5cOf(wia, 'WIA');
     });
     await recorder.run('wia-signature', ['wia-format'], () => verifyAttestationSignature(wia!, 'WIA'));
     await recorder.run('wia-trust', ['wia-format'], async () => {
@@ -323,8 +366,20 @@ export async function validateIssuerRequest(input: IssuerRequestInput, options: 
     });
 
     // ------------------------------------------------------------------------------------------------- KA
-    const kaCompact = input.keyAttestation ?? tryDecode(input.proof)?.header.key_attestation;
-    await recorder.run('ka-format', [], () => {
+    // --------------------------------------------------------------------------------------------- proofs
+    const sentProofs = 'proofs' in input ? input.proofs : input.proof !== undefined ? { jwt: [input.proof] } : input.keyAttestation !== undefined ? { attestation: [input.keyAttestation] } : undefined;
+    let proofType: string | undefined;
+    let keyProof = input.proof;
+    let attestationProof: string | undefined;
+    await recorder.run('proofs', [], () => {
+      const { type, values } = proofsOf(sentProofs, options.proofTypesSupported ?? JWT_PROOF_TYPES);
+      proofType = type;
+      if (type === 'jwt') keyProof = keyProof ?? values[0];
+      if (type === 'attestation') attestationProof = values[0];
+      return `${values.length} proof(s) of proof type ${type}`;
+    });
+    const kaCompact = input.keyAttestation ?? attestationProof ?? headerOf(keyProof)?.key_attestation;
+    await recorder.run('ka-format', ['proofs'], () => {
       ka = decodeJwt(kaCompact, 'KA (key_attestation)');
       if (ka.header.typ !== TYP.keyAttestation) fail(`KA typ is ${String(ka.header.typ)}, not ${TYP.keyAttestation}`);
       for (const claim of ['iat', 'exp']) if (typeof ka.payload[claim] !== 'number') fail(`KA has no numeric ${claim}`);
@@ -332,6 +387,8 @@ export async function validateIssuerRequest(input: IssuerRequestInput, options: 
       if (!Array.isArray(keys) || keys.length === 0) fail('KA has no attested_keys');
       (keys as unknown[]).forEach((key, i) => publicKeyOf(key, `KA attested_keys[${i}]`));
       kaStatus = statusObjectOf(ka.payload, 'key_storage_status', 'KA');
+      // TS3 section 2.2.2.2 and HAIP 1.0 section 4.5.1: the signing certificate travels in `x5c`.
+      x5cOf(ka, 'KA');
     });
     await recorder.run('ka-signature', ['ka-format'], () => verifyAttestationSignature(ka!, 'KA'));
     await recorder.run('ka-trust', ['ka-format'], async () => {
@@ -364,8 +421,10 @@ export async function validateIssuerRequest(input: IssuerRequestInput, options: 
     await recorder.run('ka-status', ['ka-format', 'ka-signature', 'ka-trust'], () => checkStatus(kaStatus!, options, now, 'KA'));
 
     // ---------------------------------------------------------------------------------------------- proof
-    await recorder.run('proof-format', [], () => {
-      proof = decodeJwt(input.proof, 'key proof');
+    await recorder.run('proof-format', ['proofs'], () => {
+      // The `attestation` proof type (Appendix F.3) has no `jwt` proof: the KA is the key proof, and its checks are the KA's.
+      if (proofType === 'attestation' && keyProof === undefined) return new NotApplicable('the request uses the attestation proof type, which has no jwt proof');
+      proof = decodeJwt(keyProof, 'key proof');
       if (proof.header.typ !== TYP.proof) fail(`proof typ is ${String(proof.header.typ)}, not ${TYP.proof}`);
     });
     await recorder.run('proof-key', ['proof-format'], () => {
@@ -392,6 +451,8 @@ export async function validateIssuerRequest(input: IssuerRequestInput, options: 
       if (nonce === undefined) fail('proof has no nonce');
       if (options.usedNonces?.includes(nonce as string)) fail(`proof nonce ${String(nonce)} is a c_nonce already used`);
       if (nonce !== options.cNonce) fail(`proof nonce ${String(nonce)} is not the c_nonce of this request`);
+      // OpenID4VCI 1.0 section 13.8: "The Credential Issuer determines for how long a particular nonce can be used".
+      if (options.cNonceExpiresAt && seconds(now) > seconds(options.cNonceExpiresAt) + skew) fail(`the c_nonce of the proof expired at ${seconds(options.cNonceExpiresAt)} (T_skew ${skew})`);
     });
     await recorder.run('proof-key-attested', ['proof-key', 'ka-format'], () => {
       const same = (key: JsonWebKey) => key.crv === proofJwk!.crv && key.x === proofJwk!.x && key.y === proofJwk!.y;

@@ -39,7 +39,7 @@ EUDI_generic | EUDI_required
 ## Expected results
 
 1. The Test Status Provider serves the new version of `SL-WP-A`.
-2. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+2. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 
 ## Comments
 

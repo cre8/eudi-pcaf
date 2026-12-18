@@ -1,0 +1,51 @@
+# PP_WS_SM_KeyAttestation_025_UF
+
+## Objective
+
+Verify that the PID Provider rejects at the credential endpoint in the pre-authorized code flow a KA that has expired by one minute more than the clock tolerance `T_skew` it declares, and record how it treats one that has expired by half of that tolerance.
+
+## References
+
+- [OpenID4VCI] Appendix D.1
+- [RFC7519] section 4.1.4
+
+## Profile applicability
+
+- Category: PID Provider, QEAA, PuB-EAA, non-qualified EAA Provider (which rulebooks)
+- Formats issued per credential configuration: SD-JWT VC, mdoc. A PID Provider issues both (PID_02).
+- Grants: pre-authorized code (with or without `tx_code`), authorization code. How the adapter authenticates the test subject.
+
+## EUDI-wallet relevancy
+
+EUDI_generic | EUDI_required
+
+## Technology
+
+- OpenID4VCI
+- SD-JWT VC
+
+## Preconditions
+
+1. The Provider is enrolled by the Test Registrar (issuer catalogue section 3.3): its credential signer under `PP-T` on `TL-PID`, its status list signer under the revocation anchor of `PP-T`, its access and registration certificates.
+2. The Provider is configured as `default_configuration_PP_1` (section 3.5) and trusts `TL-WP` for Wallet Providers.
+3. Wallet Unit `CW-1` of `WP-A` (section 3.4): a valid WIA and a valid KA with `iso_18045_high`, neither revoked.
+4. The adapter can create an offer for `SUBJ-1` (ICS-17).
+5. The positive control `PP_WS_IA_MainInteraction_001` passed in the same variant.
+
+## Test Scenario
+
+1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid, and the `exp` claim of its KA is the current time minus half of the `T_skew` the Provider declares (ICS-14), so the KA has expired by less than the declared clock tolerance.
+2. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the `exp` claim of its KA is the current time minus the `T_skew` the Provider declares (ICS-14) minus one minute.
+
+## Expected results
+
+1. Whether the Provider rejects the request or issues the PID is recorded; HTTP 5xx fails. RFC 7519 section 4.1.4 lets an implementation "provide for some small leeway"; how much of the tolerance it declares the Provider applies is its own choice.
+2. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_proof`; never HTTP 5xx.
+
+## Comments
+
+`PP_WS_SM_KeyAttestation_005_UF` places `exp` one hour beyond `T_skew`; this test case places it at the boundary.
+
+Step 1 needs a declared `T_skew` of at least four seconds (ICS-14) and is NOT APPLICABLE below that; `T_skew` is capped at 5 minutes (issuer catalogue section 3.5).
+
+Variant `SD+PA` (`P-PID`, `P-SD`, `P-PA`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.

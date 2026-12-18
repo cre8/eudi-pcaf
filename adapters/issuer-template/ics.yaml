@@ -25,8 +25,11 @@ items:
   ICS-02.SD: pid-sd-jwt-vc           # your configuration ID of the PID in SD-JWT VC; the test cases name it ICS-02.SD
   ICS-02.MD: pid-mso-mdoc            # your configuration ID of the PID in mdoc
   ICS-02.second: pid-sd-jwt-vc-2     # a second SD-JWT VC configuration that no PID offer names
+  # ICS-02.type_metadata.SD: https://issuer.example/type-metadata/pid   # only for a vct that is no https URL: where you publish its SD-JWT VC Type Metadata
   ICS-03: pre-authorized code
   ICS-03.tx_code: with and without   # whether offers can carry a transaction code
+  ICS-03.scope: "Yes"                # with the authorization code grant: a request by the scope of a configuration alone is served (HAIP 4.3)
+  ICS-03.authorization_code_lifetime: PT60S  # with the authorization code grant: lifetime of an authorization code (at most 60 s, FAPI 2.0)
   ICS-04: device-bound
   ICS-04.key_storage: [iso_18045_high]          # key attestation levels it requires
   ICS-04.user_authentication: [iso_18045_high]
@@ -54,6 +57,7 @@ items:
   ICS-14.pre_authorized_code: PT10M  # lifetime of a pre-authorized code
   ICS-14.c_nonce: PT5M               # lifetime of a c_nonce
   ICS-14.access_token: PT5M          # lifetime of an access token
+  ICS-14.refresh_token: P30D         # with re-issuance (ICS-09): lifetime of a refresh token
   ICS-15.T_refresh: PT5M             # refresh interval of TL-WP
   ICS-15.invalid_version: keep       # after a TL-WP whose seal fails: keep the last valid one, or discard
   ICS-15.next_update_grace: PT0S     # grace period after the NextUpdate of TL-WP

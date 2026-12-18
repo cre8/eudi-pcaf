@@ -99,7 +99,7 @@ export const ISSUER_ICS_ITEMS = {
   'ICS-12': { question: 'Credential request and response encryption', profiles: ['P-ENC'] },
   'ICS-13': { question: 'DPoP server nonce used; nonce endpoint offered', profiles: ['P-DPN'] },
   'ICS-14': {
-    question: '`T_proof`, `T_skew` (each at most 5 minutes), lifetime of pre-authorized codes, `c_nonce` and access tokens',
+    question: '`T_proof`, `T_skew` (each at most 5 minutes), lifetime of pre-authorized codes, `c_nonce`, access tokens and refresh tokens',
     profiles: [],
   },
   'ICS-15': {

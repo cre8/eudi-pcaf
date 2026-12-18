@@ -39,8 +39,12 @@ EUDI_generic | EUDI_optional
 
 ## Expected results
 
-1. The Provider answers with a JWE (`application/jwt`) that `CW-1` decrypts with its ephemeral key. The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `PP-T` on `TL-PID`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks.
+1. The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `PP-T` on `TL-PID`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is a compact JWE with media type `application/jwt`; its `alg` is the `alg` of the `jwk` of the request (`ECDH-ES`), its `enc` the `enc` of the request and its `kid` the `kid` of that `jwk`; it has no `zip` header, since the request named none; and `CW-1` decrypts it with its ephemeral key (`response-encrypted`).
 
 ## Comments
+
+A response in the clear fails the test case, although the credential in it may be valid: OpenID4VCI 1.0 section 8.3 has the Credential Issuer encode the response as section 10 says when the request carries `credential_response_encryption`, and section 10 fixes the media type, the `alg` of the chosen JWK, and its `kid`.
+
+The positive control of `PP_WS_SH_Encryption_002_UF` and `_003_UF`.
 
 Variant `SD+PA` (`P-PID`, `P-SD`, `P-PA`, `P-ENC`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.

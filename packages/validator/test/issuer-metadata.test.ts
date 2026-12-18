@@ -1,10 +1,11 @@
 // The metadata and offer checks of the issuer suite (issue 24, `OBS-META`): metadata as the Test Registrar enrols a
 // Provider passes every check, and each faulty artifact fails exactly its check and no other (issuer harness design
 // section 7, level 1). The signed metadata is signed with the enrolled access certificate's key.
+import { randomBytes } from 'node:crypto';
 import { createTestPki, enrolSut, type Enrolment, PID_DOCTYPE, PID_VCT, type TestPki } from '@eudi-pcaf/forge';
 import { CompactSign, importJWK } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type FetchedArtifact, type MetadataObservation, validateCredentialOffer, validateIssuerMetadata, wellKnownMetadataUrl } from '../src/index';
+import { assessNonces, type FetchedArtifact, type MetadataObservation, NONCE_ORDER_MIN, NONCE_ORDER_SPAN_BITS, validateCredentialOffer, validateIssuerMetadata, wellKnownMetadataUrl } from '../src/index';
 
 const ISSUER = 'https://pp-t.rp-test/issuers/t1';
 type Json = Record<string, unknown>;
@@ -25,6 +26,7 @@ function validMetadata(registrationCertificate: string): Json {
     credential_configurations_supported: {
       'pid-sd-jwt-vc': {
         format: 'dc+sd-jwt',
+        scope: 'pid_sd_jwt_vc',
         vct: PID_VCT,
         cryptographic_binding_methods_supported: ['jwk'],
         credential_signing_alg_values_supported: ['ES256'],
@@ -33,6 +35,7 @@ function validMetadata(registrationCertificate: string): Json {
       },
       'pid-mso-mdoc': {
         format: 'mso_mdoc',
+        scope: 'pid_mso_mdoc',
         doctype: PID_DOCTYPE,
         cryptographic_binding_methods_supported: ['cose_key'],
         credential_signing_alg_values_supported: [-7],
@@ -128,7 +131,7 @@ describe('issuer metadata checks', () => {
     // Issue 27: the checks of configurations that are not device-bound and of embedded disclosure policies do not
     // apply to a Provider without either.
     expect(result.checks.filter((c) => c.status !== 'pass').map((c) => `${c.check} ${c.status}`)).toEqual(['metadata-no-key-binding skip', 'metadata-disclosure-policy skip']);
-    expect(result.checks).toHaveLength(17);
+    expect(result.checks).toHaveLength(18);
   });
 
   const faults: [string, Variation][] = [
@@ -161,7 +164,8 @@ describe('issuer metadata checks', () => {
     ['metadata-key-attestation', { metadata: (m) => Object.assign(sdJwtConfiguration(m), { proof_types_supported: { jwt: { proof_signing_alg_values_supported: ['ES256'] } } }) }],
     ['metadata-reuse-policy', { metadata: (m) => Object.assign(sdJwtConfiguration(m), { credential_metadata: {} }) }],
     ['metadata-reuse-policy', { metadata: (m) => Object.assign(m, { batch_credential_issuance: { batch_size: 1 } }) }],
-    ['metadata-nonce-endpoint', { observation: (o) => Object.assign(o, { nonces: [nonce('same'), nonce('same')] }) }],
+    // OpenID4VCI 1.0 section 7.2: "New challenge values MUST be unpredictable": ten values that differ in a counter.
+    ['metadata-nonce-endpoint', { observation: (o) => Object.assign(o, { nonces: Array.from({ length: 10 }, (_, i) => nonce(`nonce-${1000 + i}`)) }) }],
     ['metadata-nonce-endpoint', { observation: (o) => Object.assign(o, { nonces: [nonce('n-1'), nonce('n-2', 'max-age=60')] }) }],
     ['metadata-authorization-server', { authorizationServer: (as) => Object.assign(as, { code_challenge_methods_supported: ['plain', 'S256'] }) }],
     ['metadata-authorization-server', { authorizationServer: (as) => Object.assign(as, { require_pushed_authorization_requests: false }) }],
@@ -169,11 +173,82 @@ describe('issuer metadata checks', () => {
     ['metadata-authorization-server', { authorizationServer: (as) => Object.assign(as, { 'pre-authorized_grant_anonymous_access_supported': true }) }],
     ['metadata-display', { metadata: (m) => Object.assign(m, { display: [{ name: 'Another Provider', locale: 'en-US' }] }) }],
     ['metadata-no-server-retrieval', { authorizationServer: (as) => Object.assign(as, { userinfo_endpoint: `${ISSUER}/userinfo` }) }],
+    // HAIP 1.0 section 4.1: a scope for every credential configuration.
+    ['metadata-scope', { metadata: (m) => void delete sdJwtConfiguration(m).scope }],
+    ['metadata-scope', { metadata: (m) => Object.assign(sdJwtConfiguration(m), { scope: 'two values' }) }],
   ];
 
   it.each(faults)('fails exactly %s', async (check, variation) => {
     const result = await validateIssuerMetadata(await observe(variation), options());
     expect(result.failures).toEqual([check]);
+  });
+
+  // Catalogue section 8.7 (PP_WS_MS_Metadata_010): what a series of `c_nonce` values shows.
+  describe('c_nonce values (assessNonces)', () => {
+    const random = (n: number, bytes = 32) => Array.from({ length: n }, () => randomBytes(bytes).toString('base64url'));
+    const withNonces = async (values: string[]) => validateIssuerMetadata(await observe({ observation: (o) => Object.assign(o, { nonces: values.map((v) => nonce(v)) }) }), options());
+    const detailOf = (result: Awaited<ReturnType<typeof withNonces>>) => result.checks.find((c) => c.check === 'metadata-nonce-endpoint')?.detail ?? '';
+
+    it('passes ten random values, and records nothing about their size', async () => {
+      const result = await withNonces(random(10));
+      expect(result.failures).toEqual([]);
+      expect(detailOf(result)).toMatch(/10 distinct c_nonce values in 10 answers; .*can hold at most 258 bits; no order among them/);
+    });
+
+    it('passes a value returned again, which section 7.2 leaves to the Credential Issuer, and counts it', async () => {
+      const [a, b] = random(2);
+      const result = await withNonces([a, a, a, b, b]);
+      expect(result.failures).toEqual([]);
+      expect(detailOf(result)).toMatch(/2 distinct c_nonce values in 5 answers, 3 of them a value returned before/);
+      const one = await withNonces(Array.from({ length: 10 }, () => a));
+      expect(one.failures).toEqual([]);
+      expect(detailOf(one)).toMatch(/1 distinct c_nonce value\(s\) in 10 answers.*nothing shows whether new values are unpredictable \(recorded\)/);
+    });
+
+    it('fails values that differ in a number in ascending or descending order: decimal, hexadecimal, with a shared prefix and suffix', () => {
+      const counter = (format: (i: number) => string) => Array.from({ length: 10 }, (_, i) => format(i));
+      expect(assessNonces(counter((i) => String(1765000000000 + 37 * i))).predictable).toMatch(/ascending order/);
+      expect(assessNonces(counter((i) => `n-${(4096 + i * 3).toString(16)}-x`)).predictable).toMatch(/ascending order/);
+      expect(assessNonces(counter((i) => `nonce.${900 - i}`)).predictable).toMatch(/descending order/);
+      // A value returned twice does not hide the order of the distinct ones.
+      expect(assessNonces([...counter((i) => String(500 + i)), '509']).predictable).toMatch(/ascending/);
+    });
+
+    it('does not judge an order from fewer than eight distinct values, and finds none in random numbers', () => {
+      expect(assessNonces(['1', '2', '3', '4', '5', '6', '7']).predictable).toBeUndefined();
+      expect(NONCE_ORDER_MIN).toBe(8);
+      // Random hexadecimal and decimal values: an order by chance has a probability of 2/10!.
+      for (let run = 0; run < 200; run++) {
+        expect(assessNonces(Array.from({ length: 10 }, () => randomBytes(16).toString('hex'))).predictable).toBeUndefined();
+        expect(assessNonces(Array.from({ length: 10 }, () => String(randomBytes(6).readUIntBE(0, 6)))).predictable).toBeUndefined();
+      }
+      // Numbers that are not in order, and values that are no numbers, show none.
+      expect(assessNonces(['10', '30', '20', '50', '40', '70', '60', '80', '90', '85']).predictable).toBeUndefined();
+      expect(assessNonces(random(10)).predictable).toBeUndefined();
+    });
+
+    it('records, and does not fail, time-ordered values with a random part: the order alone does not make them predictable', () => {
+      // A timestamp followed by a MAC, and a UUID version 7 without hyphens: in ascending order, over a wide range.
+      const stamped = Array.from({ length: 10 }, (_, i) => `${(0x6760_0000 + i).toString(16)}${randomBytes(16).toString('hex')}`);
+      const uuid7 = Array.from({ length: 10 }, (_, i) => `${(0x0193_d000_0000 + i * 5).toString(16).padStart(12, '0')}7${randomBytes(10).toString('hex').slice(0, 19)}`);
+      for (const values of [stamped, uuid7]) {
+        const assessed = assessNonces(values);
+        expect(assessed.predictable).toBeUndefined();
+        expect(assessed.detail).toMatch(/ascending order where they differ .* over a range of 2\^32 or more, as time-ordered values with a random part are \(recorded/);
+      }
+      expect(NONCE_ORDER_SPAN_BITS).toBe(32);
+      // A clock read ten times within a second, down to nanoseconds, stays within the range and fails.
+      expect(assessNonces(Array.from({ length: 10 }, (_, i) => String(1765000000000000000n + BigInt(i) * 90_000_017n))).predictable).toMatch(/within a range of 810000153, as a counter or a clock/);
+    });
+
+    it('notes a differing part that can hold fewer than 128 bits', () => {
+      expect(assessNonces(['a1b2c3d4', 'e5f6a7b8', '0c9d8e7f']).detail).toMatch(/can hold at most 32 bits \(below 128 bits; recorded/);
+    });
+
+    it('fails an answer that is not application/json', async () => {
+      const result = await validateIssuerMetadata(await observe({ observation: (o) => Object.assign(o, { nonces: [nonce('n-1'), { ...nonce('n-2'), contentType: 'text/plain' }] }) }), options());
+      expect(result.failures).toEqual(['metadata-nonce-endpoint']);
+    });
   });
 
   it('skips the PID configuration check for an Attestation Provider', async () => {
@@ -214,6 +289,33 @@ describe('credential offer checks', () => {
 
   it.each(cases)('fails exactly %s', async (check, observation) => {
     expect((await validateCredentialOffer(observation)).failures).toEqual([check]);
+  });
+
+  // OpenID4VCI 1.0 section 4.1: one of `credential_offer` and `credential_offer_uri`, the latter an https URL.
+  describe('offer-link', () => {
+    const value = encodeURIComponent(JSON.stringify(offerOf()));
+    const uri = encodeURIComponent(`${ISSUER}/offers/1`);
+    const linkOf = (link: string) => validateCredentialOffer({ offer: offerOf(), byReference: false, metadata, txCodeExpected: true, link });
+    const detail = async (link: string) => (await linkOf(link)).checks.find((c) => c.check === 'offer-link');
+
+    it('passes a link with one offer parameter and records its scheme', async () => {
+      expect(await detail(`openid-credential-offer://?credential_offer=${value}`)).toMatchObject({ status: 'pass', detail: expect.stringContaining('scheme openid-credential-offer:// recorded (registered by OpenID4VCI 1.0 Appendix G.7.1)') });
+      expect(await detail(`haip-vci://?credential_offer_uri=${uri}`)).toMatchObject({ status: 'pass', detail: expect.stringContaining('credential_offer_uri (https) only; scheme haip-vci:// recorded (HAIP 1.0 section 4.2') });
+      expect(await detail(`eu-eaa-offer://?credential_offer_uri=${uri}`)).toMatchObject({ status: 'pass', detail: expect.stringContaining('named by neither OpenID4VCI 1.0 nor HAIP 1.0') });
+      expect(await detail(`${ISSUER}/offers/1`)).toMatchObject({ status: 'pass', detail: expect.stringContaining('no offer link') });
+      // Not captured: the check does not run.
+      expect((await validateCredentialOffer({ offer: offerOf(), byReference: false, metadata, txCodeExpected: true })).checks.find((c) => c.check === 'offer-link')?.status).toBe('skip');
+    });
+
+    it.each([
+      ['both parameters', `openid-credential-offer://?credential_offer=${value}&credential_offer_uri=${uri}`],
+      ['neither parameter', 'openid-credential-offer://?offer=1'],
+      ['a credential_offer_uri over http', `openid-credential-offer://?credential_offer_uri=${encodeURIComponent('http://pp-t.rp-test/offers/1')}`],
+      ['a credential_offer that is no JSON object', 'openid-credential-offer://?credential_offer=%5B1%5D'],
+      ['two credential_offer_uri parameters', `openid-credential-offer://?credential_offer_uri=${uri}&credential_offer_uri=${uri}`],
+    ])('fails exactly offer-link for %s', async (_name, link) => {
+      expect((await linkOf(link)).failures).toEqual(['offer-link']);
+    });
   });
 });
 

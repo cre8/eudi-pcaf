@@ -81,10 +81,10 @@ afterAll(async () => {
 });
 
 describe('TL-WP', () => {
-  it('is sealed, served, and lists WP-A, WP-B and WP-W, not WP-C', async () => {
+  it('is sealed, served, and lists WP-A, WP-B, WP-W and WP-I, not WP-C', async () => {
     const { list } = await servedTlWp();
     expect(list.sequenceNumber).toBe(1);
-    expect(list.entities.map((e) => e.name)).toEqual(['WP-A', 'WP-B', 'WP-W']);
+    expect(list.entities.map((e) => e.name)).toEqual(['WP-A', 'WP-B', 'WP-W', 'WP-I']);
   });
 
   it('gives WP-A separate anchors for WIAs, KAs and status lists', () => {
@@ -109,7 +109,7 @@ describe('TL-WP', () => {
       expect(version).toBe(2);
       const list = await verifyLote(await fetchText(url), { ...source, url });
       expect(list.sequenceNumber).toBe(TL_WP_VERSION_WITH_WP_C);
-      expect(list.entities.map((e) => e.name)).toEqual(['WP-A', 'WP-B', 'WP-W', 'WP-C']);
+      expect(list.entities.map((e) => e.name)).toEqual(['WP-A', 'WP-B', 'WP-W', 'WP-I', 'WP-C']);
     } finally {
       await other.stop();
     }

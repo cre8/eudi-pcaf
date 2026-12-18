@@ -4,6 +4,10 @@ import { defineIssuerTestCase, type FormatVariant, type GrantVariant, type Issue
 import { conf, expand, OUTPUT_COMMENTS } from '../../output';
 import { GRANT_NAMES, issuance, pidProfile, preconditions, technologyOf } from '../../wording';
 
+/** When the Type Metadata test cases apply (issuer catalogue section 8.7). */
+const TYPE_METADATA_APPLICABILITY =
+  'NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 4.3.1 makes the retrieval from the `vct` URL a MAY. A URL the ICS declares must serve the document.';
+
 interface Rule {
   number: number;
   objective: string;
@@ -61,11 +65,68 @@ const RULES: Rule[] = [
   },
   {
     number: 6,
-    objective: 'Verify that the Type Metadata for the `vct` of the PID in SD-JWT VC format is retrievable and, if `vct#integrity` is present, matches it.',
-    references: ['[SD-JWT VC] section 6'],
+    objective: 'Verify that `vct#integrity` of the PID in SD-JWT VC format, if present, is an integrity metadata string, and that the Type Metadata an https `vct` serves names that `vct` and matches it.',
+    references: ['[SD-JWT VC] section 4.3.1', '[SD-JWT VC] section 5'],
     relevancy: relevancy.genericOptional,
     check: 'type-metadata',
-    rule: 'for an https `vct` the Type Metadata is retrieved from its well-known URL, names the same `vct`, and matches `vct#integrity` when present; for a URN `vct`, for which SD-JWT VC defines no retrieval, that is recorded',
+    rule: '`vct#integrity`, when present, is a string of one or more `sha256-`, `sha384-` or `sha512-` hash expressions; for an https `vct`, what a GET of that URL answers with HTTP 200 is a JSON object that names the same `vct` and matches `vct#integrity`; an https `vct` that does not serve the document, and a URN `vct`, for which SD-JWT VC defines no retrieval, are recorded',
+    comments: [
+      'SD-JWT VC section 4.3.1: "If the type is a URL using the HTTPS scheme, Type Metadata MAY be retrieved from it" (section 6.3.1 in draft 13). The earlier drafts\' `/.well-known/vct` path is gone from the specification, and the suite no longer requests it.',
+      'The retrieval from the `vct` URL is a MAY, beside a registry, a defined retrieval method and a local cache (sections 4.3.2 to 4.3.4): a URL that does not answer HTTP 200 is recorded, not failed. What it serves must be right: "A successful response MUST use an HTTP 200 status code and return a JSON object", and section 5 has the Consumer verify the document against `vct#integrity`.',
+    ],
+  },
+  // Issuer catalogue section 8.7: the Type Metadata a Provider publishes for the type of its PID (candidate C17).
+  {
+    number: 7,
+    objective:
+      'Verify that the Type Metadata the PID Provider publishes for the type of the PID in SD-JWT VC format, and for every type it extends, is a document as SD-JWT VC defines it, served as `application/json`.',
+    references: ['[SD-JWT VC] section 4.2', '[SD-JWT VC] section 4.3.1', '[SD-JWT VC] section 4.5', '[SD-JWT VC] section 4.6'],
+    relevancy: relevancy.genericOptional,
+    check: 'type-metadata-document',
+    rule: 'every Type Metadata document retrieved is a JSON object with `vct`; `display`, where present, is an array of objects with `locale` and `name`, its `rendering` an object whose `simple` logo and background image have a `uri` and whose `svg_templates` is an array of objects with a `uri` (and `properties` where there is more than one); `claims`, where present, is an array of objects with a `path` that is a non-empty array of strings, null values and non-negative integers, a boolean `mandatory`, an `sd` of `always`, `allowed` or `never`, a `display` array of objects with `locale` and `label`, and an `svg_id` of letters, digits and underscores that is unique in the document; a document served at the URL of its type has the `application/json` content type, and another content type at a URL the ICS declares is recorded',
+    comments: [TYPE_METADATA_APPLICABILITY, 'Unknown members are no failure: SD-JWT VC section 4.2, "A Type Metadata document MAY contain additional top level or subordinate properties."'],
+  },
+  {
+    number: 8,
+    objective:
+      'Verify that the `extends` chain of the Type Metadata the PID Provider publishes for the PID in SD-JWT VC format ends without a cycle, that each document matches its `extends#integrity`, and that no extending type loosens `sd` or `mandatory` of a type it extends.',
+    references: ['[SD-JWT VC] section 4.4', '[SD-JWT VC] section 4.6.5.1', '[SD-JWT VC] section 5', '[SD-JWT VC] section 6.3'],
+    relevancy: relevancy.genericOptional,
+    check: 'type-metadata-extends',
+    rule: 'each `extends` is a URI; the Type Metadata an https `extends` serves names that type as its `vct` and matches `extends#integrity`, which, where present, is an integrity metadata string; no type occurs twice in the chain; an extending type changes neither an `sd` of `always` or `never` nor a `mandatory` of `true`; a type that extends no other passes, and an `extends` whose Type Metadata cannot be retrieved is recorded',
+    comments: [
+      TYPE_METADATA_APPLICABILITY,
+      'SD-JWT VC section 6.3: "A type MUST NOT extend another type that extends (either directly or with steps in-between) the first type." Section 4.6.5.1: an extending type "MUST NOT change a claim that is marked as always or never in the extended type to a different value" and "MUST NOT change a claim that is mandatory in the extended type to false".',
+      'The suite follows a chain of at most 16 types; a longer one fails as a chain that does not end. The specification names no limit.',
+    ],
+  },
+  {
+    number: 9,
+    objective:
+      'Verify that the PID in SD-JWT VC format follows the claim metadata of its published Type Metadata, including what it inherits: every `path` fits the credential, every mandatory claim is present, and every claim is selectively disclosable as `sd` says.',
+    references: ['[SD-JWT VC] section 4.6.1.2', '[SD-JWT VC] section 4.6.3', '[SD-JWT VC] section 4.6.4', '[SD-JWT VC] section 4.6.5'],
+    relevancy: relevancy.genericOptional,
+    check: 'type-metadata-claims',
+    rule: 'with every Disclosure applied, each `path` of the claim metadata of the type and of the types it extends is processed as section 4.6.1.2 says, without a component that selects a key of a value that is no object or an element of a value that is no array; a claim with `mandatory` `true` selects at least one element; every element a claim with `sd` `always` selects has a Disclosure of its own, and no element a claim with `sd` `never` selects has one',
+    comments: [
+      TYPE_METADATA_APPLICABILITY,
+      'SD-JWT VC section 4.6.3: "if set to true, the claim MUST be included in the credential by the Issuer"; section 4.6.4: `always`, "The Issuer MUST make the claim selectively disclosable", and `never`, "The Issuer MUST NOT make the claim selectively disclosable". `PP_WS_DM_PidSdJwt_002` and `PP_WS_SM_IssuerIntegrity_005` check the same properties against the PID Rulebook; this test case checks them against what the Provider itself publishes.',
+      'NOT APPLICABLE also where the published Type Metadata has no `claims`.',
+    ],
+  },
+  {
+    number: 10,
+    objective:
+      'Verify that every `uri#integrity` of a logo, background image or SVG template in the Type Metadata the PID Provider publishes for the PID in SD-JWT VC format matches the resource, and that the placeholders of its SVG templates name claims of the Type Metadata.',
+    references: ['[SD-JWT VC] section 4.5.1', '[SD-JWT VC] section 4.5.1.2.2', '[SD-JWT VC] section 5'],
+    relevancy: relevancy.genericOptional,
+    check: 'type-metadata-rendering',
+    rule: 'each `uri#integrity` of `rendering.simple.logo`, `rendering.simple.background_image` and of an entry of `rendering.svg_templates` is an integrity metadata string and matches what its `uri` serves (an https or data URL); every `{{svg_id}}` placeholder of an SVG template retrieved names an `svg_id` of the claim metadata and stands in text content, not in a tag or a comment; a resource that cannot be retrieved is recorded',
+    comments: [
+      TYPE_METADATA_APPLICABILITY,
+      'SD-JWT VC section 5: "The value MUST be an "integrity metadata" string as defined in Section 3 of [W3C.SRI]", and the Consumer verifies the retrieved document against it, so a wallet does not show a logo or template whose value is wrong. Section 4.5.1.2.2: placeholders use "an identifier defined in the claim metadata" and "MUST only be used in the text content of the SVG template".',
+      'NOT APPLICABLE also where the published Type Metadata names no logo, background image or SVG template.',
+    ],
   },
 ];
 

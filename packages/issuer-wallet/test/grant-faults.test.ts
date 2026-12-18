@@ -31,10 +31,11 @@ const LIFETIME = 86_400;
 async function startCaptureIssuer() {
   let base = '';
   const pushed = new Map<string, Record<string, string>>();
+  const switches = { scopeless: false };
   const configuration = (scope: string) => ({
     format: 'dc+sd-jwt',
     vct: `urn:test:${scope}`,
-    scope,
+    ...(switches.scopeless ? {} : { scope }),
     cryptographic_binding_methods_supported: ['jwk'],
     credential_signing_alg_values_supported: ['ES256'],
     proof_types_supported: { jwt: { proof_signing_alg_values_supported: ['ES256'] } },
@@ -91,7 +92,19 @@ async function startCaptureIssuer() {
             : { authorization_code: { issuer_state: randomUUID() } },
       }),
     )}`;
-  return { url: () => base, offer, authenticate, stop: () => server.close() };
+  return {
+    url: () => base,
+    offer,
+    authenticate,
+    stop: () => server.close(),
+    /** The metadata gives no `scope` for its configurations. */
+    get scopeless() {
+      return switches.scopeless;
+    },
+    set scopeless(value: boolean) {
+      switches.scopeless = value;
+    },
+  };
 }
 
 /** What the validator needs, from the evidence of one issuance. */
@@ -109,6 +122,7 @@ function inputOf(evidence: IssuanceEvidence): GrantFlowInput {
           ...(authorization.expiresIn !== undefined ? { expiresIn: authorization.expiresIn } : {}),
           ...(authorization.url ? { authorizationRequest: Object.fromEntries(new URL(authorization.url).searchParams) } : {}),
           secondsAfterPar: authorization.waitedSeconds ?? 0,
+          secondsAfterAuthorization: authorization.codeWaitedSeconds ?? 0,
           ...(authorization.response?.code ? { issuedCode: authorization.response.code } : {}),
         }
       : {}),
@@ -147,7 +161,7 @@ afterAll(async () => {
 const client = (unit: 'CW-1' | 'CW-2' = 'CW-1') => IssuanceClient.create(walletUnitOf(twp, unit), { allowInsecureUrls: true });
 const noWait = { maxWaitSeconds: Number.MAX_SAFE_INTEGER, sleep: async () => {}, preAuthorizedCodeLifetimeSeconds: LIFETIME };
 
-async function issue(grant: 'pre-authorized_code' | 'authorization_code', fault?: GrantFaultId, extra: { stopAfterAuthorization?: boolean } = {}) {
+async function issue(grant: 'pre-authorized_code' | 'authorization_code', fault?: GrantFaultId, extra: { stopAfterAuthorization?: boolean; authorizationBy?: 'scope'; credentialConfigurationId?: string } = {}) {
   const cw = await client();
   return cw.issue({
     offer: issuer.offer(grant),
@@ -156,6 +170,7 @@ async function issue(grant: 'pre-authorized_code' | 'authorization_code', fault?
     ...(grant === 'pre-authorized_code' ? { txCode: TX_CODE } : { authenticate: issuer.authenticate }),
     ...(fault ? { grantFault: fault } : {}),
     ...(fault && grantFaultInfo(fault).otherOffer ? { otherOffer: { offer: issuer.offer('pre-authorized_code', SECOND_CONFIGURATION_ID), txCode: '111111' } } : {}),
+    ...(fault === 'authorization.client-id-other' ? { otherClientId: walletUnitOf(twp, 'CW-2').clientId } : {}),
     ...noWait,
     ...extra,
   });
@@ -186,6 +201,45 @@ describe('grant checks: valid flows', () => {
     expect(result.checks.filter((c) => c.status === 'pass').map((c) => c.check)).toEqual(['pre-authorized-code', 'tx-code']);
   });
 
+  // Catalogue section 8.6 (PP_WS_IA_AuthorizationCode_010): what a wallet of HAIP 1.0 section 4.3 sends.
+  it('the valid authorization code flow requested by scope alone passes every grant check', async () => {
+    const evidence = await issue('authorization_code', undefined, { authorizationBy: 'scope' });
+    expect(evidence.error).toBeUndefined();
+    expect(evidence.credentials).toHaveLength(1);
+    const parameters = evidence.grant?.authorization?.parameters;
+    expect(parameters?.scope).toBe('test');
+    expect(parameters?.authorization_details).toBeUndefined();
+    expect(evidence.grant?.authorization?.requestedBy).toBe('scope');
+    const pushed = new URLSearchParams(evidence.exchanges.find((e) => e.step === 'par')?.request.body);
+    expect([pushed.get('scope'), pushed.get('authorization_details')]).toEqual(['test', null]);
+    const { failures, result } = await failuresOf(inputOf(evidence));
+    expect(failures).toEqual([]);
+    expect(result.checks.find((c) => c.check === 'authorization-details')).toMatchObject({ status: 'pass', detail: 'test' });
+  });
+
+  it('a configuration without a scope in the metadata cannot be requested by scope: nothing is sent', async () => {
+    const original = issuer.scopeless;
+    issuer.scopeless = true;
+    try {
+      const evidence = await issue('authorization_code', undefined, { authorizationBy: 'scope' });
+      expect(evidence.scopeNotAdvertised).toBe(CONFIGURATION_ID);
+      expect(evidence.exchanges.some((e) => e.step === 'par')).toBe(false);
+    } finally {
+      issuer.scopeless = original;
+    }
+  });
+
+  it('reads an offer link of another scheme, and a bare credential_offer_uri', async () => {
+    const cw = await client();
+    const link = issuer.offer('pre-authorized_code');
+    for (const scheme of ['haip-vci://', 'eu-eaa-offer://', 'https://wallet.example/offer']) {
+      const evidence: IssuanceEvidence = { walletUnit: 'CW-1', exchanges: [], credentials: [] };
+      const resolved = await cw.resolveOffer(link.replace('openid-credential-offer://', scheme), evidence);
+      expect(resolved.offer.credential_issuer, scheme).toBe(issuer.url());
+      expect(resolved.byReference).toBe(false);
+    }
+  });
+
   it('flags an authorization response with an altered state or without iss', () => {
     const checks = checkAuthorizationResponse({ code: 'c', state: 'other' }, { state: 's', issuer: 'https://as.example' });
     expect(checks.filter((c) => c.status === 'fail').map((c) => c.check)).toEqual(['authorization-response-state', 'authorization-response-iss']);
@@ -204,7 +258,7 @@ describe('grant checks: each fault fails exactly its target check', () => {
     });
   }
 
-  it('waits the lifetime plus one hour, and refuses to above the run limit', async () => {
+  it('waits the lifetime, the declared T_skew and one minute, and refuses to above the run limit', async () => {
     let slept = 0;
     const cw = await client();
     const evidence = await cw.issue({
@@ -213,15 +267,36 @@ describe('grant checks: each fault fails exactly its target check', () => {
       grantFault: 'authorization.request-uri-expired',
       signedMetadata: false,
       maxWaitSeconds: 4000,
+      // ICS-14.T_skew of the Provider.
+      skewSeconds: 5,
       sleep: async (ms) => {
         slept = ms;
       },
     });
-    expect(slept).toBe((60 + 3600) * 1000);
-    expect(evidence.grant?.authorization?.waitedSeconds).toBe(3660);
+    expect(slept).toBe((60 + 5 + 60) * 1000);
+    expect(evidence.grant?.authorization?.waitedSeconds).toBe(125);
     const limited = await (await client()).issue({ offer: issuer.offer('pre-authorized_code'), txCode: TX_CODE, grantFault: 'token-request.pre-authorized-code-expired', preAuthorizedCodeLifetimeSeconds: LIFETIME, signedMetadata: false });
-    expect(limited.waitExceeded).toEqual({ waitsFor: 'pre-authorized-code', seconds: LIFETIME + 3600, limit: 0 });
+    // Without a declared T_skew the catalogue's cap of 5 minutes is added.
+    expect(limited.waitExceeded).toEqual({ waitsFor: 'pre-authorized-code', seconds: LIFETIME + 300 + 60, limit: 0 });
+    expect(limited.error).toMatch(/the pre-authorized code expires in 86400 s; waiting 86760 s/);
     expect(limited.exchanges.some((e) => e.step === 'token')).toBe(false);
+    // The authorization code: 60 s at most (FAPI 2.0 Security Profile section 5.3.2.1) unless the ICS declares less.
+    let waited = 0;
+    const expired = await (await client()).issue({
+      offer: issuer.offer('authorization_code'),
+      authenticate: issuer.authenticate,
+      grantFault: 'token-request.authorization-code-expired',
+      signedMetadata: false,
+      maxWaitSeconds: 600,
+      skewSeconds: 5,
+      authorizationCodeLifetimeSeconds: 30,
+      sleep: async (ms) => {
+        waited = ms;
+      },
+    });
+    expect(waited).toBe((30 + 5 + 60) * 1000);
+    expect(expired.grant?.authorization?.codeWaitedSeconds).toBe(95);
+    expect(expired.exchanges.map((e) => e.step)).toEqual(['metadata', 'metadata', 'par', 'authorization', 'token', 'nonce', 'credential']);
   });
 
   it('sends ten wrong tx_code values before the right one', async () => {

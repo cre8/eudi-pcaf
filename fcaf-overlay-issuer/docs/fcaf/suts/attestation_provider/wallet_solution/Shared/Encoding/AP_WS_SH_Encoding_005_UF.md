@@ -41,7 +41,7 @@ EUDI_generic | EUDI_required
 ## Expected results
 
 1. The Test Status Provider serves the new version of `SL-WP-A`.
-2. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+2. The outcome follows the policy the Provider declares in ICS-18 for a WIA or KA whose status cannot be obtained: with `reject` it issues no credential and answers with HTTP 4xx and an OAuth or OpenID4VCI error object (never HTTP 5xx); with `accept` it issues the attestation and it passes every check of `ISS`.
 
 ## Comments
 

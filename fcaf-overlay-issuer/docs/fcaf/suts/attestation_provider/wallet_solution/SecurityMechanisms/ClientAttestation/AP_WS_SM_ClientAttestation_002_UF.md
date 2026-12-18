@@ -2,9 +2,12 @@
 
 ## Objective
 
-- `SD+PA+Q`: Verify that the QEAA Provider rejects a token request without WIA, or with a WIA but without its PoP, at the token endpoint in the pre-authorized code flow.
-- `SD+PA+PB`: Verify that the PuB-EAA Provider rejects a token request without WIA, or with a WIA but without its PoP, at the token endpoint in the pre-authorized code flow.
-- `SD+PA+E`: Verify that the non-qualified EAA Provider rejects a token request without WIA, or with a WIA but without its PoP, at the token endpoint in the pre-authorized code flow.
+- `SD+PA+Q`: Verify that the QEAA Provider rejects a request without WIA, or with a WIA but without its PoP, at the token endpoint in the pre-authorized code flow.
+- `SD+AC+Q`: Verify that the QEAA Provider rejects a request without WIA, or with a WIA but without its PoP, at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE.
+- `SD+PA+PB`: Verify that the PuB-EAA Provider rejects a request without WIA, or with a WIA but without its PoP, at the token endpoint in the pre-authorized code flow.
+- `SD+AC+PB`: Verify that the PuB-EAA Provider rejects a request without WIA, or with a WIA but without its PoP, at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE.
+- `SD+PA+E`: Verify that the non-qualified EAA Provider rejects a request without WIA, or with a WIA but without its PoP, at the token endpoint in the pre-authorized code flow.
+- `SD+AC+E`: Verify that the non-qualified EAA Provider rejects a request without WIA, or with a WIA but without its PoP, at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE.
 
 ## References
 
@@ -37,14 +40,22 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the token request carries neither an `OAuth-Client-Attestation` nor an `OAuth-Client-Attestation-PoP` header.
-2. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the token request carries the WIA but no `OAuth-Client-Attestation-PoP` header.
+1. Per variant:
+    - `SD+PA+Q`, `SD+PA+PB`, `SD+PA+E`: The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the requests that authenticate the client (the token request, and in the authorization code flow first the pushed authorization request) carry neither an `OAuth-Client-Attestation` nor an `OAuth-Client-Attestation-PoP` header.
+    - `SD+AC+Q`, `SD+AC+PB`, `SD+AC+E`: The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the requests that authenticate the client (the token request, and in the authorization code flow first the pushed authorization request) carry neither an `OAuth-Client-Attestation` nor an `OAuth-Client-Attestation-PoP` header.
+2. Per variant:
+    - `SD+PA+Q`, `SD+PA+PB`, `SD+PA+E`: The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the requests that authenticate the client (the token request, and in the authorization code flow first the pushed authorization request) carry the WIA but no `OAuth-Client-Attestation-PoP` header.
+    - `SD+AC+Q`, `SD+AC+PB`, `SD+AC+E`: The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the requests that authenticate the client (the token request, and in the authorization code flow first the pushed authorization request) carry the WIA but no `OAuth-Client-Attestation-PoP` header.
 
 ## Expected results
 
-1. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
-2. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
+1. Per variant:
+    - `SD+PA+Q`, `SD+PA+PB`, `SD+PA+E`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
+    - `SD+AC+Q`, `SD+AC+PB`, `SD+AC+E`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
+2. Per variant:
+    - `SD+PA+Q`, `SD+PA+PB`, `SD+PA+E`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
+    - `SD+AC+Q`, `SD+AC+PB`, `SD+AC+E`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
 
 ## Comments
 
-Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA+Q` (`P-Q`, `P-SD`, `P-PA`), `SD+PA+PB` (`P-PB`, `P-SD`, `P-PA`), `SD+PA+E` (`P-E`, `P-SD`, `P-PA`).
+Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA+Q` (`P-Q`, `P-SD`, `P-PA`), `SD+AC+Q` (`P-Q`, `P-SD`, `P-AC`), `SD+PA+PB` (`P-PB`, `P-SD`, `P-PA`), `SD+AC+PB` (`P-PB`, `P-SD`, `P-AC`), `SD+PA+E` (`P-E`, `P-SD`, `P-PA`), `SD+AC+E` (`P-E`, `P-SD`, `P-AC`).

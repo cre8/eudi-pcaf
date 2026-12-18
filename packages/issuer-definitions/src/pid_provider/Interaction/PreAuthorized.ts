@@ -70,8 +70,8 @@ const preAuthorized003 = (format: FormatVariant) =>
     relevancy: relevancy.genericRequired,
     steps: [faultStep(format, 'token-request.pre-authorized-code-expired', 'invalid_grant')],
     comments: [
-      'The lifetime is the one the Provider declares (ICS-14.pre_authorized_code); the token request is sent one hour after it (issuer catalogue section 3.5).',
-      'The step waits that long only when the run allows it (`--max-wait`), and then runs last; otherwise it is NOT APPLICABLE in the run. Against EUDIPLO (ICS-14.pre_authorized_code PT24H) it waits 25 hours, so the reference run does not execute it.',
+      'The lifetime is the one the Provider declares (ICS-14.pre_authorized_code); the token request is sent once it has passed, plus the `T_skew` the Provider declares (ICS-14, at most 5 minutes), plus one minute (issuer catalogue sections 3.5 and 8.6).',
+      'The step waits that long only when the run allows it (`--max-wait`), and then runs last; otherwise it is NOT APPLICABLE in the run. Against EUDIPLO (ICS-14.pre_authorized_code PT24H) it waits a day, so the reference run does not execute it.',
     ],
   });
 
@@ -99,4 +99,19 @@ const preAuthorized004 = (format: FormatVariant) =>
     ],
   });
 
-export const definitions = (['SD'] as const).flatMap((format) => [preAuthorized001(format), preAuthorized002(format), preAuthorized003(format), preAuthorized004(format)]);
+// Catalogue section 8.6.
+const preAuthorized005 = (format: FormatVariant) =>
+  defineIssuerTestCase({
+    id: 'PP_WS_IA_PreAuthorized_005_UF',
+    ...base(format),
+    objective: 'Verify that the PID Provider rejects a token request with a pre-authorized code it never issued with `invalid_grant`.',
+    references: ['[OpenID4VCI] sections 4.1.1 and 6.3'],
+    relevancy: relevancy.genericRequired,
+    steps: [faultStep(format, 'token-request.pre-authorized-code-unknown', 'invalid_grant')],
+    comments: [
+      'OpenID4VCI 1.0 section 6.3 defines `invalid_grant` for the token request of this flow where "The End-User provides the wrong Pre-Authorized Code or the Pre-Authorized Code has expired."',
+      'The client authentication, the DPoP proof and the `tx_code` are those of the valid flow; the code is the only property that differs. `PP_WS_IA_PreAuthorized_001_UF` sends a code a second time, `_003_UF` after its lifetime, `_004_UF` the code of another offer.',
+    ],
+  });
+
+export const definitions = (['SD'] as const).flatMap((format) => [preAuthorized001(format), preAuthorized002(format), preAuthorized003(format), preAuthorized004(format), preAuthorized005(format)]);

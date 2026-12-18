@@ -7,8 +7,8 @@ The syntax follows that used for the EUDI Wallet Architecture and Reference Fram
 | **Item reference** | **Version** | **Standard name/details** |
 | --- | --- | --- |
 | [ECCG ACM] | v2.0 | [ECCG ACM](https://certification.enisa.europa.eu/document/download/a845662b-aee0-484e-9191-890c4cfa7aaa_en?filename=ECCG%20Agreed%20Cryptographic%20Mechanisms%20version%202.pdf): European Cybersecurity Certification Group Sub-group on Cryptography; Agreed Cryptographic Mechanisms. |
-| [CIR 2024/2979 amended] | (EU) 2026/1731 | [Commission Implementing Regulation (EU) 2026/1731](https://eur-lex.europa.eu/eli/reg_impl/2026/1731), amending Commission Implementing Regulation (EU) 2024/2979 as regards applicable standards and specifications. |
-| [CIR 2024/2982 amended] | (EU) 2026/1731 | [Commission Implementing Regulation (EU) 2026/1731](https://eur-lex.europa.eu/eli/reg_impl/2026/1731), amending Commission Implementing Regulation (EU) 2024/2982 as regards applicable standards and specifications. |
+| [CIR 2024/2979 amended] | (EU) 2026/1731 | [Commission Implementing Regulation (EU) 2024/2979](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:02024R2979-20260811), laying down rules for the application of Regulation (EU) No 910/2014 of the European Parliament and of the Council as regards the integrity and core functionalities of European Digital Identity Wallets, as amended by [Commission Implementing Regulation (EU) 2026/1731](https://eur-lex.europa.eu/eli/reg_impl/2026/1731). The first link leads to the consolidated version. |
+| [CIR 2024/2982 amended] | (EU) 2026/1731 | [Commission Implementing Regulation (EU) 2024/2982](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:02024R2982-20260811), laying down rules for the application of Regulation (EU) No 910/2014 of the European Parliament and of the Council as regards protocols and interfaces to be supported by the European Digital Identity Framework, as amended by [Commission Implementing Regulation (EU) 2026/1731](https://eur-lex.europa.eu/eli/reg_impl/2026/1731). The first link leads to the consolidated version. |
 | [ETSI TS 119 472-1] | v1.2.1 | [ETSI TS 119 472-1](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/316): Profiles for Electronic Attestations of Attributes; Part 1: General requirements. |
 | [ETSI TS 119 472-2] | v1.2.1 | [ETSI TS 119 472-2](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/285): Profiles for Electronic Attestations of Attributes; Part 2: Profiles for EAA/PID presentation. |
 | [ETSI TS 119 472-3] | v1.1.1 | [ETSI TS 119 472-3](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/398): Profiles for Electronic Attestations of Attributes; Part 3: Profiles for EAA/PID issuance. |
@@ -23,13 +23,15 @@ The syntax follows that used for the EUDI Wallet Architecture and Reference Fram
 | [ISO/IEC 3166-1] | - | ISO 3166-1, Codes for the representation of names of countries and their subdivisions - Part 1: Country code. |
 | [ISO 8601-1:2019] | 2019 | ISO 8601-1:2019, Date and time - Representations for information interchange - Part 1: Basic rules. |
 | [ISO/IEC 5218:2004] | 2004 | ISO/IEC 5218:2004, Information technology - Codes for the representation of human sexes. |
-| [OpenID4VP] | 1.0 (errata set 1) | Terbu, O. et al., [OpenID for Verifiable Presentations](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/2), OpenID Foundation. |
-| [OpenID4VCI] | 1.0 (errata set 1) | Lodderstedt, T. et al., [OpenID for Verifiable Credential Issuance](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/3), OpenID Foundation. |
+| [OpenID4VP] | 1.0 | Terbu, O. et al., [OpenID for Verifiable Presentations](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/2), OpenID Foundation. |
+| [OpenID4VCI] | 1.0 | Lodderstedt, T. et al., [OpenID for Verifiable Credential Issuance](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/3), OpenID Foundation. |
 | [HAIP] | 1.0 | [OpenID4VC High Assurance Interoperability Profile](https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html), OpenID Foundation. |
-| [SD-JWT VC] | draft-16 | [SD-JWT-based Verifiable Credentials](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/9) (SD-JWT VC). Available at <https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/>. |
+| [SD-JWT VC] | draft-13 | [SD-JWT-based Verifiable Credentials](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications/issues/9) (SD-JWT VC). Available at <https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/13/>. |
 | [Token Status List] | draft-20 | [Token Status List](https://datatracker.ietf.org/doc/draft-ietf-oauth-status-list/), IETF OAuth Working Group. |
 | [DCQL] | - | Digital Credentials Query Language (DCQL), defined in [OpenID4VP]. |
+| [RFC2397] | - | [RFC 2397](https://datatracker.ietf.org/doc/html/rfc2397): The "data" URL scheme. |
 | [RFC3339] | - | [RFC 3339](https://datatracker.ietf.org/doc/html/rfc3339): Date and Time on the Internet: Timestamps. |
+| [RFC3986] | - | [RFC 3986](https://datatracker.ietf.org/doc/html/rfc3986): Uniform Resource Identifier (URI): Generic Syntax. |
 | [RFC4648] | - | [RFC 4648](https://datatracker.ietf.org/doc/html/rfc4648): The Base16, Base32, and Base64 Data Encodings. |
 | [RFC5280] | - | [RFC 5280](https://datatracker.ietf.org/doc/html/rfc5280): Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile. |
 | [RFC5322] | - | [RFC 5322](https://datatracker.ietf.org/doc/html/rfc5322): Internet Message Format. |
@@ -37,8 +39,10 @@ The syntax follows that used for the EUDI Wallet Architecture and Reference Fram
 | [RFC7049] | - | [RFC 7049](https://datatracker.ietf.org/doc/html/rfc7049): Concise Binary Object Representation (CBOR). |
 | [RFC7515] | - | [RFC 7515](https://datatracker.ietf.org/doc/html/rfc7515): JSON Web Signature (JWS). |
 | [RFC7516] | - | [RFC 7516](https://datatracker.ietf.org/doc/html/rfc7516): JSON Web Encryption (JWE). |
+| [RFC7517] | - | [RFC 7517](https://datatracker.ietf.org/doc/html/rfc7517): JSON Web Key (JWK). |
 | [RFC7518] | - | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518): JSON Web Algorithms (JWA). |
 | [RFC7519] | - | [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519): JSON Web Token (JWT). |
+| [RFC7636] | - | [RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636): Proof Key for Code Exchange by OAuth Public Clients. |
 | [RFC7800] | - | [RFC 7800](https://datatracker.ietf.org/doc/html/rfc7800): Proof-of-Possession Key Semantics for JSON Web Tokens (JWTs). |
 | [RFC8259] | - | [RFC 8259](https://datatracker.ietf.org/doc/html/rfc8259): The JavaScript Object Notation (JSON) Data Interchange Format. |
 | [RFC8414] | - | [RFC 8414](https://datatracker.ietf.org/doc/html/rfc8414): OAuth 2.0 Authorization Server Metadata. |
@@ -49,6 +53,7 @@ The syntax follows that used for the EUDI Wallet Architecture and Reference Fram
 | [RFC9126] | - | [RFC 9126](https://datatracker.ietf.org/doc/html/rfc9126): OAuth 2.0 Pushed Authorization Requests. |
 | [RFC9700] | - | [RFC 9700](https://datatracker.ietf.org/doc/html/rfc9700): Best Current Practice for OAuth 2.0 Security. |
 | [RFC9901] | - | [RFC 9901](https://datatracker.ietf.org/doc/html/rfc9901): Selective Disclosure for JSON Web Tokens (SD-JWT). |
+| [W3C.SRI] | Recommendation, 23 June 2016 | [Subresource Integrity](https://www.w3.org/TR/2016/REC-SRI-20160623/), W3C. |
 | [PID rulebook] | - | [PID rulebook](https://github.com/eu-digital-identity-wallet/eudi-doc-attestation-rulebooks-catalog/blob/main/rulebooks/pid/pid-rulebook.md). |
 | [ARF] | v3.0.0 | [Architecture and Reference Framework](https://github.com/eu-digital-identity-wallet/eudi-doc-architecture-and-reference-framework/tree/v3.0.0), in particular Annex 2, High-Level Requirements. |
 | [ETSI TS 119 411-8] | - | ETSI TS 119 411-8: Electronic Signatures and Trust Infrastructures (ESI); Policy and security requirements for Trust Service Providers issuing certificates; Part 8: Access Certificate Policy for EUDI Wallet Relying Parties. |
@@ -70,13 +75,17 @@ The syntax follows that used for the EUDI Wallet Architecture and Reference Fram
 | [OWASP API Security Top 10] | 2023 | [OWASP API Security Top 10](https://owasp.org/API-Security/): the most critical security risks to APIs. |
 | [RFC 6749] | - | Same as [RFC6749]: The OAuth 2.0 Authorization Framework. |
 | [RFC 6750] | - | [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750): The OAuth 2.0 Authorization Framework: Bearer Token Usage. |
-| [RFC 7636] | - | [RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636): Proof Key for Code Exchange by OAuth Public Clients (PKCE). |
+| [RFC 7636] | - | Same as [RFC7636]: Proof Key for Code Exchange by OAuth Public Clients (PKCE). |
 | [RFC 9126] | - | Same as [RFC9126]: OAuth 2.0 Pushed Authorization Requests. |
 | [RFC 8725] | - | Same as [RFC8725]: JSON Web Token Best Current Practices. |
 | [RFC 9207] | - | [RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207): OAuth 2.0 Authorization Server Issuer Identification. |
 | [RFC 9449] | - | [RFC 9449](https://datatracker.ietf.org/doc/html/rfc9449): OAuth 2.0 Demonstrating Proof of Possession (DPoP). |
-| [RFC7517] | - | [RFC 7517](https://datatracker.ietf.org/doc/html/rfc7517): JSON Web Key (JWK). |
 | [TokenStatusList] | - | Same as [Token Status List]. |
 | [TS3] | - | EUDI Wallet Technical Specification 3: Wallet Unit Attestations, with the Wallet Instance Attestation and the key attestation, in the [EUDI Wallet standards and technical specifications](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications). |
 | [ETSI TS 119 412-6] | - | ETSI TS 119 412-6: Electronic Signatures and Trust Infrastructures (ESI); Certificate profile requirements for PID, Wallet, EAA, QEAA and PSBEAA providers. |
 | [RFC 9111] | - | [RFC 9111](https://datatracker.ietf.org/doc/html/rfc9111): HTTP Caching. |
+| [FAPI 2.0 Security Profile] | 1.0 | [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html), which [HAIP] section 4 has the Authorization Server comply with: sender-constrained access tokens, PKCE with `S256`, pushed authorization requests, authorization codes that live at most 60 seconds. |
+| [RFC 7516] | - | [RFC 7516](https://datatracker.ietf.org/doc/html/rfc7516): JSON Web Encryption (JWE). |
+| [RFC 9110] | - | [RFC 9110](https://datatracker.ietf.org/doc/html/rfc9110): HTTP Semantics. |
+| [RFC 7519] | - | Same as [RFC7519]: JSON Web Token (JWT). |
+| [RFC 2397] | - | Same as [RFC2397]: The "data" URL scheme. |

@@ -2,7 +2,8 @@
 
 ## Objective
 
-Verify that the PID Provider rejects a WIA of the withdrawn Wallet Provider `WP-W` at the token endpoint in the pre-authorized code flow.
+- `SD+PA`: Verify that the PID Provider rejects a WIA of the Wallet Provider `WP-W`, whose issuance services are withdrawn and therefore not on `TL-WP`, at the token endpoint in the pre-authorized code flow.
+- `SD+AC`: Verify that the PID Provider rejects a WIA of the Wallet Provider `WP-W`, whose issuance services are withdrawn and therefore not on `TL-WP`, at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE.
 
 ## References
 
@@ -35,12 +36,18 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA is signed by a certificate under the issuance anchor of the withdrawn Wallet Provider `WP-W`.
+1. Per variant:
+    - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA is signed by a certificate under the issuance anchor of the Wallet Provider `WP-W`, whose issuance services are withdrawn: `TL-WP` leaves them out, so it does not publish that anchor.
+    - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA is signed by a certificate under the issuance anchor of the Wallet Provider `WP-W`, whose issuance services are withdrawn: `TL-WP` leaves them out, so it does not publish that anchor.
 
 ## Expected results
 
-1. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
+1. Per variant:
+    - `SD+PA`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
+    - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
 
 ## Comments
 
-Variant `SD+PA` (`P-PID`, `P-SD`, `P-PA`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.
+ETSI TS 119 602 Annex D has no status value for a withdrawn service of a Wallet Provider: `TL-WP` publishes the withdrawal by leaving the issuance services of `WP-W` out, while the entity stays on the list with its revocation service. For the Provider the stimulus is therefore an anchor `TL-WP` does not list, as in `PP_WS_SM_ClientAttestation_004_UF`; what differs is that the list still names the Wallet Provider. No status "withdrawn" is read, and none is the reason for the rejection.
+
+Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`), `SD+AC` (`P-PID`, `P-SD`, `P-AC`).

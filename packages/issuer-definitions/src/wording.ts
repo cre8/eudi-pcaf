@@ -52,11 +52,27 @@ export function iss(format: FormatVariant): IssuerExpectation {
   };
 }
 
-/** `REJ` (issuer catalogue section 2.5): no credential and no token for the request, a 4xx with an error object. */
+/**
+ * `REJ` (issuer catalogue section 2.5): no credential and no token for the request, a 4xx with an error object. "The
+ * request" is the one that carries the fault of the step: the rejection is judged there, and a fault of the grant
+ * (pushed authorization, authorization or token request) must leave the step without an access token.
+ */
 export function rej(code?: string): IssuerExpectation {
   return {
     codes: [code ? `REJ:${code}` : 'REJ'],
     text: `The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object${code ? ` with \`error\` \`${code}\`` : ''}; never HTTP 5xx.`,
+  };
+}
+
+/**
+ * `REJ` of a step whose requests are all valid, refused for the state of the Wallet Unit: a revoked Wallet Instance or
+ * WSCD, or a status the Provider cannot obtain. The Provider must not issue (ISSU_21, ISSU_30); no specification names
+ * the request at which it refuses, so the rejection counts at any request of the step, and the report records which.
+ */
+export function rejForState(): IssuerExpectation {
+  return {
+    codes: ['REJ'],
+    text: 'The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.',
   };
 }
 
