@@ -2,7 +2,7 @@
 // as a DeviceResponse with a device signature over the SessionTranscript of OpenID4VP Appendix B.2.6.1.
 import { randomBytes } from 'node:crypto';
 import { DateOnly, Issuer, SessionTranscript, SignatureAlgorithm } from '@owf/mdoc';
-import { type CborMap, COSE, COSE_ALG, coseValue, decodeCbor, decodeEmbedded, embedded, encodeCbor, readCose, sigStructure, signCoseSign1, type Tagged } from './cbor';
+import { type CborMap, COSE, COSE_ALG, coseValue, decodeCbor, decodeEmbedded, embedded, encodeCbor, sigStructure, signCoseSign1, type Tagged, Tagged as TaggedValue } from './cbor';
 import { base64url } from './crypto';
 import { coseSigningKey, deviceKeyOf, mdocContext } from './mdoc-context';
 import type { CertifiedKey } from './pki';
@@ -158,9 +158,10 @@ export async function oid4vpSessionTranscript(options: Pick<MdocPresentOptions, 
  */
 export async function presentMdoc(issuerSignedBytes: Uint8Array, options: MdocPresentOptions): Promise<Uint8Array> {
   const issuerSigned = decodeCbor<CborMap>(issuerSignedBytes);
-  const issuerAuth = readCose(issuerSigned.get('issuerAuth'));
-  // The MSO is read only for the docType, which the caller gives where the MSO cannot (`mdoc.mso-not-tag24`).
-  const docType = options.docType ?? String(decodeEmbedded<CborMap>(decodeCbor(issuerAuth.payload ?? new Uint8Array())).get('docType'));
+  // The MSO is read only for the docType, which the caller gives where the MSO cannot (`mdoc.mso-not-tag24`). The
+  // payload is taken from the IssuerAuth array as it is, so an IssuerAuth that is no COSE_Sign1 (`mdoc.signature-nil`)
+  // is presented as the fault layer left it.
+  const docType = options.docType ?? String(decodeEmbedded<CborMap>(decodeCbor(issuerAuthPayload(issuerSigned.get('issuerAuth')))).get('docType'));
   const namespaces = new Map<string, Tagged[]>();
   for (const [namespace, items] of (issuerSigned.get('nameSpaces') as Map<string, Tagged[]>) ?? new Map()) {
     const requested = options.elements[namespace] ?? [];
@@ -184,6 +185,14 @@ export async function presentMdoc(issuerSignedBytes: Uint8Array, options: MdocPr
     ['deviceSigned', new Map<string, unknown>([['nameSpaces', deviceNameSpaces], ['deviceAuth', new Map([['deviceSignature', deviceSignature]])]])],
   ]);
   return encodeCbor(new Map<string, unknown>([['version', '1.0'], ['documents', [document]], ['status', 0]]));
+}
+
+/** The payload of an IssuerAuth array (tagged or not), without requiring the rest of it to be a COSE_Sign1. */
+function issuerAuthPayload(issuerAuth: unknown): Uint8Array {
+  const array = issuerAuth instanceof TaggedValue ? issuerAuth.value : issuerAuth;
+  const payload = Array.isArray(array) ? array[2] : undefined;
+  if (!(payload instanceof Uint8Array)) throw new Error('the IssuerAuth has no payload');
+  return payload;
 }
 
 /** A detached COSE_Sign1 over `detached`, signed by `signer` under its algorithm. */

@@ -29,7 +29,7 @@ EUDI_specific | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_001a` passed in the same environment.
+3. Test case `RP_WS_IA_MainInteraction_004a` passed in the same environment.
 
 ## Test Scenario
 

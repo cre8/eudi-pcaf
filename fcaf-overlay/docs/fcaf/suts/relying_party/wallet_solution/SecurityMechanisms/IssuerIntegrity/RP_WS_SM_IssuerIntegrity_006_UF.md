@@ -31,7 +31,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is signed by a self-signed certificate, which is the only certificate in its `x5c` header.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is signed by a self-signed certificate with the subject alternative names of the signing certificate of `PP-A`, which is the only certificate in its `x5c` header.
 
 ## Expected results
 

@@ -1,6 +1,11 @@
 // RP_PP_SM_Revocation_014 and _031: optional checks of a Status List Token. `_014` presents a token issued in the
 // future or 30 days ago, whose handling the freshness policy the Relying Party declares decides (ICS RP.R.7, RP.R.8);
 // `_031` an mdoc whose MSO status element names the certificate that signs its Status List Token.
+// `_032` is the positive test case of the identifier list in this class, and so the positive control of `_030_UF`. Its
+// stimulus is that of `RP_WS_SM_Revocation_010`; it is defined here as well because the `RP_AP` test cases are derived
+// from the `RP_PP` ones, so each attestation category gets the positive control of its identifier list
+// (`RP_AP_SM_Revocation_032Q`, `PB`, `E`). `_020_UF` to `_024_UF` are defined in Revocation.ts next to the other Status
+// List Token test cases and listed here, beyond the baseline.
 import {
   acc,
   all,
@@ -8,6 +13,7 @@ import {
   defineTestCase,
   type Expectation,
   fetched,
+  fetchedIdentifierList,
   type FormatWording,
   formats,
   ics,
@@ -17,8 +23,10 @@ import {
   presentationStep,
   relevancy,
   step,
+  technology,
   testCaseId,
 } from '@eudi-pcaf/core';
+import { auditStatusListToken, IDENTIFIER_LIST_CONTROL, IDENTIFIER_LIST_REFERENCES } from './Revocation';
 
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
@@ -28,7 +36,7 @@ const REJECTS =
 /** The age of the old Status List Token, seconds (packages/forge/src/policy-faults.ts). */
 const OLD_TOKEN_AGE = 30 * 24 * 3600;
 
-const futureIat = (): Expectation => ({
+export const futureIat = (): Expectation => ({
   codes: ['POLICY'],
   policy: { item: 'RP.R.8' },
   text: `If the Relying Party declares in its ICS that it refuses a Status List Token whose \`iat\` lies in the future (RP.R.8 Yes), ${REJECTS}. Otherwise it accepts the presentation and releases exactly the attributes requested in \`default_query_pid\`, with the values of ${PID}.`,
@@ -84,4 +92,23 @@ export const definitions = [
       comments.flow,
     ],
   }),
+  defineTestCase({
+    id: IDENTIFIER_LIST_CONTROL,
+    relevancy: relevancy.specificRequired,
+    objective:
+      'Verify that the Relying Party uses a valid identifier list in CWT format signed under the revocation anchor of the issuing entity: it retrieves the list and accepts a credential in mdoc format whose identifier the list does not contain.',
+    references: IDENTIFIER_LIST_REFERENCES,
+    profile: [mdoc.profile, ics.checksPidRevocation],
+    technology: [mdoc.technology, technology.identifierListCwt],
+    preconditions: [...preconditions.base, preconditions.control(positiveControlOf(mdoc)), preconditions.freshStatusList, preconditions.identifierList],
+    control: positiveControlOf(mdoc),
+    steps: [step({ ...presentationStep.identifierList(false), expect: all(acc({ credential: PID }), fetchedIdentifierList()) })],
+    comments: [
+      'This test case is the positive control of `RP_PP_SM_Revocation_030_UF`: a Relying Party that cannot process an identifier list makes no positive status statement for any of them, and would pass that test case without validating the list.',
+      comments.flow,
+    ],
+  }),
+  // `_020_UF` to `_024_UF`: the certificate and signature variations of the Status List Token (coverage audit of 2026-12-17).
+  ...auditStatusListToken(sdJwtVc),
+  ...auditStatusListToken(mdoc),
 ];

@@ -18,6 +18,7 @@ import {
   step,
   testCaseId,
 } from '@eudi-pcaf/core';
+import { expiryDateControl } from './ValidityBoundary';
 
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
@@ -47,10 +48,12 @@ const administrativeExpiry = (format: FormatWording) =>
     technology: [format.technology],
     preconditions: [
       ...preconditions.base,
-      preconditions.control(positiveControlOf(format)),
+      // The positive test case of the same query (`RP_WS_SM_Validity_036`), not the positive control of the format:
+      // a Relying Party that cannot process the query or the attribute rejects whatever policy it declares.
+      preconditions.control(expiryDateControl(format)),
       `The Relying Party is configured to request, with ${item('default_query_pid')} in ${format.name} format, also the administrative expiry date of the PID, ${expiryClaim(format)}.`,
     ],
-    control: positiveControlOf(format),
+    control: expiryDateControl(format),
     steps: [
       step({
         text: scenario.credentialVariant(

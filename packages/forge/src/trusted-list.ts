@@ -33,6 +33,18 @@ export const EAA_SERVICE_TYPE = {
   notQualified: 'http://uri.etsi.org/TrstSvc/Svctype/EAA',
 } as const;
 
+/** A qualified service type other than the issuance of QEAAs: the issuance of qualified certificates (clause 5.5.1.1 a). */
+export const QUALIFIED_CERTIFICATE_SERVICE_TYPE = 'http://uri.etsi.org/TrstSvc/Svctype/CA/QC';
+
+/**
+ * How a version of `TL-QEAA` lists the service of a QTSP instead of the way `default_trust_configuration_rp` defines
+ * it: `granted`, a granted qualified service for the issuance of QEAAs; `other-type`, a granted qualified service of
+ * another type (the issuance of qualified certificates); `from-future`, a granted qualified service for the issuance of
+ * QEAAs whose status starts one day from now; `withdrawn-now`, that service withdrawn from now on, with the granted
+ * status in its history.
+ */
+export type QeaaServiceChange = 'granted' | 'other-type' | 'from-future' | 'withdrawn-now';
+
 /** Service statuses (clause 5.5.4): granted or withdrawn for a qualified service, recognised at national level otherwise. */
 export const SERVICE_STATUS = {
   granted: 'http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted',
@@ -103,15 +115,19 @@ function pointer(target: TrustedListPointer): string {
  * qualified service withdrawn ten days ago, with its granted status in the service history. The current status starts
  * before the attestations the harness issues (an mdoc is signed two days in the past).
  */
-function qeaaService(entity: TestEntity, now: Date, granted = false): string {
-  const service = granted ? 'granted' : (entity.spec.qeaaService ?? 'granted');
+function qeaaService(entity: TestEntity, now: Date, change?: QeaaServiceChange): string {
+  const service = change === 'withdrawn-now' ? 'withdrawn' : change ? 'granted' : (entity.spec.qeaaService ?? 'granted');
   const anchor = entity.anchors.issuance;
   const since = new Date(now.getTime() - 30 * DAY);
-  const type = service === 'not-qualified' ? EAA_SERVICE_TYPE.notQualified : EAA_SERVICE_TYPE.qualified;
-  const serviceName = `${entity.spec.id} ${service === 'not-qualified' ? 'issuance of electronic attestations of attributes' : 'issuance of qualified electronic attestations of attributes'}`;
+  const type = change === 'other-type' ? QUALIFIED_CERTIFICATE_SERVICE_TYPE : service === 'not-qualified' ? EAA_SERVICE_TYPE.notQualified : EAA_SERVICE_TYPE.qualified;
+  const serviceName =
+    change === 'other-type'
+      ? `${entity.spec.id} issuance of qualified certificates for electronic signatures`
+      : `${entity.spec.id} ${service === 'not-qualified' ? 'issuance of electronic attestations of attributes' : 'issuance of qualified electronic attestations of attributes'}`;
   const status =
     service === 'withdrawn' ? SERVICE_STATUS.withdrawn : service === 'not-qualified' ? SERVICE_STATUS.recognisedAtNationalLevel : SERVICE_STATUS.granted;
-  const statusSince = service === 'withdrawn' ? new Date(now.getTime() - 10 * DAY) : since;
+  const statusSince =
+    change === 'withdrawn-now' ? now : change === 'from-future' ? new Date(now.getTime() + DAY) : service === 'withdrawn' ? new Date(now.getTime() - 10 * DAY) : since;
   const history =
     service === 'withdrawn'
       ? `<ServiceHistory><ServiceHistoryInstance><ServiceTypeIdentifier>${type}</ServiceTypeIdentifier>${name('ServiceName', serviceName)}` +
@@ -126,14 +142,14 @@ function qeaaService(entity: TestEntity, now: Date, granted = false): string {
 }
 
 /** A `TrustServiceProvider` (clause 5.4). */
-function provider(entity: TestEntity, index: number, now: Date, granted = false): string {
+function provider(entity: TestEntity, index: number, now: Date, change?: QeaaServiceChange): string {
   const territory = TRUSTED_LIST_OPERATORS['TL-QEAA'].territory;
   return (
     `<TrustServiceProvider><TSPInformation>${name('TSPName', entity.spec.id)}` +
     // The trade name carries an official registration identifier (clause 5.4.2); these are made up for the test.
     `${name('TSPTradeName', `VAT${territory}-${String(100000001 + index)}`)}${address('TSPAddress', entity.spec.host, territory)}` +
     `${uris('TSPInformationURI', [`https://${entity.spec.host}/`])}</TSPInformation>` +
-    `<TSPServices>${qeaaService(entity, now, granted)}</TSPServices></TrustServiceProvider>`
+    `<TSPServices>${qeaaService(entity, now, change)}</TSPServices></TrustServiceProvider>`
   );
 }
 
@@ -148,8 +164,18 @@ export interface TrustedListBuildOptions {
   entities?: string[];
   /** For `TL-QEAA`: QTSPs whose service the list carries as a granted qualified service (`QP-N`, RP_Inf_SM_TrustMechanisms_009). */
   grantQualified?: string[];
+  /** For `TL-QEAA`: how the list carries the service of a QTSP, by entity, instead of its own (`QeaaServiceChange`). */
+  services?: Record<string, QeaaServiceChange>;
   sequenceNumber?: number;
   now?: Date;
+  /** `ListIssueDateTime`; default `now`. */
+  issued?: Date;
+  /** `NextUpdate`; default one month after `ListIssueDateTime`. `null` gives an empty element, which marks a closed list (clause 5.3.15). */
+  nextUpdate?: Date | null;
+  /** The `Id` attribute of the list element; default a new one. */
+  id?: string;
+  /** An `Id` attribute for the `SchemeInformation` element, which has none by default (`trusted-list.reference-partial`). */
+  schemeInformationId?: string;
 }
 
 /** The entities of `default_trust_configuration_rp` on `TL-QEAA`. */
@@ -166,6 +192,8 @@ export const trustedListEntitiesOf = (pki: TestPki): string[] =>
 export function buildTrustedListXml(options: TrustedListBuildOptions): string {
   const now = options.now ?? new Date();
   const lotl = options.list === 'LOTL';
+  const issued = options.issued ?? now;
+  const nextUpdate = options.nextUpdate === undefined ? new Date(issued.getTime() + 30 * DAY) : options.nextUpdate;
   const operator = TRUSTED_LIST_OPERATORS[options.list];
   const entities = lotl ? [] : (options.entities ?? trustedListEntitiesOf(options.pki));
   const rules = lotl ? [SCHEME_RULES.listOfTheLists] : [SCHEME_RULES.common, SCHEME_RULES.territory(operator.territory)];
@@ -174,8 +202,8 @@ export function buildTrustedListXml(options: TrustedListBuildOptions): string {
     : `${operator.territory}:Test trusted list ${options.list} of the RP conformance harness, not for production use`;
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    `<TrustServiceStatusList xmlns="${TSL_NAMESPACE}" xmlns:tslx="${TSLX_NAMESPACE}" TSLTag="${TSL_TAG}" Id="tsl-${randomUUID()}">` +
-    '<SchemeInformation><TSLVersionIdentifier>6</TSLVersionIdentifier>' +
+    `<TrustServiceStatusList xmlns="${TSL_NAMESPACE}" xmlns:tslx="${TSLX_NAMESPACE}" TSLTag="${TSL_TAG}" Id="${options.id ?? `tsl-${randomUUID()}`}">` +
+    `<SchemeInformation${options.schemeInformationId ? ` Id="${options.schemeInformationId}"` : ''}><TSLVersionIdentifier>6</TSLVersionIdentifier>` +
     `<TSLSequenceNumber>${options.sequenceNumber ?? 1}</TSLSequenceNumber><TSLType>${lotl ? TSL_TYPE.EUlistofthelists : TSL_TYPE.EUgeneric}</TSLType>` +
     `${name('SchemeOperatorName', operator.name)}${address('SchemeOperatorAddress', 'trust.rp-test', operator.territory)}` +
     `${name('SchemeName', schemeName)}${uris('SchemeInformationURI', ['https://trust.rp-test/scheme'])}` +
@@ -184,10 +212,10 @@ export function buildTrustedListXml(options: TrustedListBuildOptions): string {
     '<PolicyOrLegalNotice><TSLLegalNotice xml:lang="en">Test list of the RP conformance harness. Not for production use.</TSLLegalNotice></PolicyOrLegalNotice>' +
     '<HistoricalInformationPeriod>65535</HistoricalInformationPeriod>' +
     `<PointersToOtherTSL>${options.pointers.map(pointer).join('')}</PointersToOtherTSL>` +
-    `<ListIssueDateTime>${dateTime(now)}</ListIssueDateTime><NextUpdate><dateTime>${dateTime(new Date(now.getTime() + 30 * DAY))}</dateTime></NextUpdate>` +
+    `<ListIssueDateTime>${dateTime(issued)}</ListIssueDateTime>${nextUpdate ? `<NextUpdate><dateTime>${dateTime(nextUpdate)}</dateTime></NextUpdate>` : '<NextUpdate/>'}` +
     `<DistributionPoints><URI>${escape(options.location)}</URI></DistributionPoints></SchemeInformation>` +
     (entities.length
-      ? `<TrustServiceProviderList>${entities.map((id, i) => provider(options.pki.entities[id], i, now, options.grantQualified?.includes(id))).join('')}</TrustServiceProviderList>`
+      ? `<TrustServiceProviderList>${entities.map((id, i) => provider(options.pki.entities[id], i, now, options.services?.[id] ?? (options.grantQualified?.includes(id) ? 'granted' : undefined))).join('')}</TrustServiceProviderList>`
       : '') +
     '</TrustServiceStatusList>\n'
   );
@@ -211,7 +239,13 @@ const EXCLUSIVE_C14N = 'http://www.w3.org/2001/10/xml-exc-c14n#';
  * canonicalization of `SignedInfo`, ECDSA with SHA-256, the signer certificate alone in `KeyInfo`, and the signed
  * properties `SigningTime`, `SigningCertificateV2` and `DataObjectFormat` (`text/xml`).
  */
-export async function signTrustedList(xml: string, signer: CertifiedKey, now = new Date()): Promise<string> {
+export async function signTrustedList(
+  xml: string,
+  signer: CertifiedKey,
+  now = new Date(),
+  /** `reference`: the `Id` of an element the data reference names instead of the whole list (`trusted-list.reference-partial`). */
+  options: { reference?: string } = {},
+): Promise<string> {
   ensureXades();
   const document = new DOMParser().parseFromString(xml, 'application/xml');
   const signedXml = new xadesjs.SignedXml();
@@ -223,7 +257,11 @@ export async function signTrustedList(xml: string, signer: CertifiedKey, now = n
   signedXml.SignedProperties.SignedDataObjectProperties.DataObjectFormats.Add(format);
   const certificate = Buffer.from(signer.certificate.der).toString('base64');
   const signature = await signedXml.Sign({ name: 'ECDSA', hash: 'SHA-256' } as Algorithm, signer.key.privateKey, document as never, {
-    references: [{ id: referenceId, uri: '', hash: 'SHA-256', transforms: ['enveloped', 'exc-c14n'] }],
+    references: [
+      options.reference
+        ? { id: referenceId, uri: `#${options.reference}`, hash: 'SHA-256', transforms: ['exc-c14n'] }
+        : { id: referenceId, uri: '', hash: 'SHA-256', transforms: ['enveloped', 'exc-c14n'] },
+    ],
     x509: [certificate],
     signingCertificateV2: certificate,
     signingTime: { value: now },
@@ -246,6 +284,7 @@ export async function buildTrustedLists(options: {
   locations: Record<TrustedListId, string>;
   entities?: string[];
   grantQualified?: string[];
+  services?: Record<string, QeaaServiceChange>;
   /** The certificate that signs `TL-QEAA`; default its scheme operator's, which the LOTL pointer names. */
   qeaaSigner?: CertifiedKey;
   sequenceNumber?: number;
@@ -265,6 +304,7 @@ export async function buildTrustedLists(options: {
         pointers: [lotlPointer],
         entities: options.entities,
         grantQualified: options.grantQualified,
+        services: options.services,
       }),
       options.qeaaSigner ?? pki.trustedListOperators['TL-QEAA'],
       options.now,

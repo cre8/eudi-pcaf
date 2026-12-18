@@ -6,8 +6,8 @@ Verify that the Relying Party sends a signed request with response mode `dc_api.
 
 ## References
 
-- [OpenID4VP] section A.2, A.3.2
-- [HAIP] section 5.2
+- [OpenID4VP] section A.2, A.3.2, A.3.2.2
+- [HAIP] section 5, 5.2
 - [ARF] Annex 2, OIA_08, OIA_08a
 - [CIR 2024/2982 amended] Annex II
 
@@ -34,8 +34,10 @@ EUDI_generic | EUDI_required
 
 ## Expected results
 
-1. The request uses the protocol `openid4vp-v1-signed` or `openid4vp-v1-multisigned`, and carries `response_mode` `dc_api.jwt` and `expected_origins`. A `response_uri` is recorded in the check detail, not failed: OpenID4VP 1.0 Appendix A.2 allows additional parameters, which the Wallet MUST ignore (spec review 2026-11-20, catalogue section 8.3).
+1. The request uses the protocol `openid4vp-v1-signed` or `openid4vp-v1-multisigned`, and carries `response_type` `vp_token`, `response_mode` `dc_api.jwt` and `expected_origins`. In a multi-signed request `client_id` and `verifier_info` are in the protected header of a signature and not in the payload, the protected header of every signature carries a `client_id`, and no protected header carries a request parameter that belongs in the payload. A `response_uri` is recorded in the check detail, not failed: OpenID4VP 1.0 Appendix A.2 allows additional parameters, which the Wallet MUST ignore (spec review 2026-11-20, catalogue section 8.3).
 
 ## Comments
+
+[HAIP] section 5: "The Response type MUST be `vp_token`." [OpenID4VP] Appendix A.3.2.2, for a request in JWS JSON Serialization: `client_id`, `verifier_info` and the parameters of a Client Identifier Prefix "MUST be present only in the protected header of the respective signature object", and "All other request parameters MUST be present in the payload element of the JWS object."
 
 The Conformance Wallet does not answer the requests; the test case checks only what the Relying Party sends.

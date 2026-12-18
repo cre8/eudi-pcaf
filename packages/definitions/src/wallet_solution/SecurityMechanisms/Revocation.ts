@@ -156,8 +156,14 @@ const revocation = (format: FormatWording) => {
   ];
 };
 
-const identifierList = (number: number, listed: boolean) =>
-  defineTestCase({
+/** The positive test case of the identifier list, which gates its negative test cases (`_009_UF`, `RP_PP_SM_Revocation_030_UF`). */
+export const IDENTIFIER_LIST_CONTROL = testCaseId('WS', 'SM', 'Revocation', 10);
+
+const identifierList = (number: number, listed: boolean) => {
+  // `_010` is itself gated by the positive control of the format; `_009_UF` by `_010`: a Relying Party that cannot
+  // process an identifier list rejects (or reports no status) and would otherwise pass `_009_UF`.
+  const control = listed ? IDENTIFIER_LIST_CONTROL : positiveControlOf(mdoc);
+  return defineTestCase({
     id: testCaseId('WS', 'SM', 'Revocation', number, '', listed),
     relevancy: relevancy.specificRequired,
     objective: listed
@@ -166,17 +172,13 @@ const identifierList = (number: number, listed: boolean) =>
     references: MDOC_REVOCATION_REFERENCES,
     profile: [mdoc.profile, ics.checksPidRevocation],
     technology: [mdoc.technology, technology.identifierListCwt],
-    preconditions: [
-      ...preconditions.base,
-      preconditions.control(positiveControlOf(mdoc)),
-      preconditions.freshStatusList,
-      preconditions.identifierList,
-    ],
-    control: positiveControlOf(mdoc),
+    preconditions: [...preconditions.base, preconditions.control(control), preconditions.freshStatusList, preconditions.identifierList],
+    control,
     steps: [step({ ...presentationStep.identifierList(listed), expect: listed ? rej() : all(acc({ credential: PID }), fetchedIdentifierList()) })],
     comments: listed
       ? [comments.oidf('oid4vp-1final-verifier-present-credential-on-identifier-list'), comments.flow]
-      : [comments.flow],
+      : [comments.identifierListControl, comments.flow],
   });
+};
 
 export const definitions = [...revocation(sdJwtVc), ...revocation(mdoc), identifierList(9, true), identifierList(10, false)];

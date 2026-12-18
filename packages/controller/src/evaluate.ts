@@ -1,4 +1,5 @@
 import {
+  boundaryBudgetSeconds,
   type CredentialCategory,
   type DcqlQuery,
   durationMs,
@@ -22,11 +23,22 @@ const TECHNICAL_CLAIMS = new Set(['iss', 'sub', 'iat', 'nbf', 'exp', 'jti', 'vct
 // An empty object is a value of its own, not nothing: an RP that releases an mdoc CBOR map as `{}` must show up as a
 // wrong or extra attribute, not vanish (RP_WS_DM_IdentifyingData_001b, spec review 2026-11-20).
 const flatten = (value: unknown, prefix = ''): Record<string, unknown> => {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return prefix ? { [prefix]: value } : {};
+  if (value === null || typeof value !== 'object' || Array.isArray(value) || value instanceof Uint8Array) return prefix ? { [prefix]: value } : {};
   if (prefix && Object.keys(value as Record<string, unknown>).length === 0) return { [prefix]: value };
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => Object.entries(flatten(v, prefix ? `${prefix}.${k}` : k))),
   );
+};
+
+/**
+ * Whether a released value is the issued one. A byte string of an mdoc (`portrait`) has no JSON form of its own: it is
+ * released as its base64url or base64 encoding, with or without padding, or as an array of its octets.
+ */
+const sameValue = (released: unknown, issued: unknown): boolean => {
+  if (!(issued instanceof Uint8Array)) return JSON.stringify(released) === JSON.stringify(issued);
+  if (Array.isArray(released)) return released.length === issued.length && released.every((octet, index) => octet === issued[index]);
+  if (typeof released !== 'string' || !/^[A-Za-z0-9+/_-]*={0,2}$/.test(released)) return false;
+  return Buffer.from(released, released.includes('-') || released.includes('_') ? 'base64url' : 'base64').equals(Buffer.from(issued));
 };
 
 /**
@@ -47,12 +59,25 @@ export function evaluateAccept(
   if (!delivered) return { verdict: 'FAIL', reason: 'the Authorization Response was not delivered' };
   if (responseStatus !== undefined && responseStatus >= 400) return { verdict: 'FAIL', reason: `the Relying Party answered the Authorization Response with HTTP ${responseStatus}` };
   if (result.outcome !== 'success') return { verdict: 'FAIL', reason: `verification result is ${result.outcome}` };
-  const requested = query.credentials.flatMap((c) => (c.claims ?? []).map((claim) => claim.path.map(String)));
+  // A `null` of a claims path selects every element of an array: the array is released under the path before it.
+  const requested = query.credentials.flatMap((c) => (c.claims ?? []).map((claim) => claim.path.filter((segment) => segment !== null).map(String)));
   const requestedTop = new Set(requested.map((path) => path[0]));
   const plain = new Set(alwaysDisclosed.filter((claim) => !requestedTop.has(claim)));
   const released = Object.fromEntries(
     Object.entries(flatten(result.releasedAttributes ?? {})).filter(([key]) => !TECHNICAL_CLAIMS.has(key.split('.')[0]) && !plain.has(key.split('.')[0])),
   );
+  // An element a claims path selects by its index is named with the index (`nationalities.0`). A Relying Party that
+  // releases the array itself under the path before the index (`nationalities: ["DE"]`) is read element by element,
+  // so an element that was not requested still shows up as one.
+  for (const claim of query.credentials.flatMap((c) => c.claims ?? [])) {
+    const at = claim.path.findIndex((segment) => typeof segment === 'number');
+    if (at < 1 || claim.path.includes(null)) continue;
+    const prefix = claim.path.slice(0, at).map(String).join('.');
+    const array = released[prefix];
+    if (!Array.isArray(array)) continue;
+    delete released[prefix];
+    for (const [index, element] of array.entries()) Object.assign(released, flatten(element, `${prefix}.${index}`));
+  }
   const expected: Record<string, unknown> = {};
   for (const path of requested) {
     let value: unknown = issuedClaims;
@@ -60,7 +85,7 @@ export function evaluateAccept(
     Object.assign(expected, flatten(value, path.join('.')));
   }
   const missing = Object.keys(expected).filter((key) => !(key in released));
-  const wrong = Object.keys(expected).filter((key) => key in released && JSON.stringify(released[key]) !== JSON.stringify(expected[key]));
+  const wrong = Object.keys(expected).filter((key) => key in released && !sameValue(released[key], expected[key]));
   const extra = Object.keys(released).filter((key) => !(key in expected));
   if (missing.length || wrong.length || extra.length) {
     return {
@@ -165,6 +190,8 @@ export interface EvaluationInput {
   category: CredentialCategory;
   /** Requests the Test Status Provider logged for the step's status list URI, from the step's start to the verdict. */
   statusRequests: number;
+  /** A step with a remote key reference: its URL and the number of requests the Test Status Provider logged for it. */
+  keyReference?: { url: string; requests: number };
   /** Where the Authorization Response was delivered: `response_uri` (redirects) or the page's forwarding (DC API). */
   responseEndpoint?: 'response_uri' | 'dc-api-forward';
   /** The body of the answer to the Authorization Response, if the harness saw it. */
@@ -225,6 +252,8 @@ export function evaluate(expectation: Expectation, args: EvaluationInput): Evalu
         return evaluateStatusRequest(args);
       case 'INFO':
         return evaluateInfo(args);
+      case 'KEY_FETCH':
+        return evaluateKeyFetch(args);
       default:
         return { verdict: 'INCONCLUSIVE', reason: `expected result ${code} does not apply to a presentation step` };
     }
@@ -349,6 +378,20 @@ export function evaluateDeclaredPolicy(policy: Exclude<PolicyReference, { item: 
 }
 
 /**
+ * `KEY_FETCH` (catalogue section 8.6): whether the Relying Party requested the URL of a remote key reference is recorded
+ * without a verdict, since the specifications only advise against following such references. A step that offered no
+ * such URL (the credential has no status list URI to derive it from) leaves it inconclusive.
+ */
+export function evaluateKeyFetch(args: EvaluationInput): Evaluation {
+  if (!args.keyReference) return { verdict: 'INCONCLUSIVE', reason: 'the step offered no key reference URL' };
+  const { url, requests } = args.keyReference;
+  return {
+    verdict: 'PASS',
+    reason: requests === 0 ? `recorded: the Relying Party sent no request to the key reference ${url}` : `recorded: the Relying Party sent ${requests} request(s) to the key reference ${url}`,
+  };
+}
+
+/**
  * `INFO` (RP_WS_SM_Validity_004): the outcome is recorded without a verdict on it. The step passes whenever the Relying
  * Party decided without an HTTP 5xx; an answer that never arrived leaves it inconclusive.
  */
@@ -357,4 +400,19 @@ export function evaluateInfo(args: EvaluationInput): Evaluation {
   if (args.responseStatus !== undefined && args.responseStatus >= 500) return { verdict: 'FAIL', reason: `the Relying Party answered HTTP ${args.responseStatus}` };
   const outcome = args.result.outcome === 'success' ? 'accepted' : args.result.outcome === 'failure' ? 'rejected' : 'left pending';
   return { verdict: 'PASS', reason: `recorded: the Relying Party ${outcome} the presentation${args.responseStatus !== undefined ? ` (HTTP ${args.responseStatus})` : ''}` };
+}
+
+/**
+ * A step with a time value at the boundary of a window says something about that boundary only while the value is on
+ * the side of it the step was built for (`boundaryBudgetSeconds`, catalogue section 8.7). Returns the reason why a
+ * FAIL of the step is no verdict on the Relying Party: its result came `elapsedSeconds` after the artifacts were
+ * built, later than the time the value keeps its side. A step that passed, or one without such a value, is left as it is.
+ */
+export function boundaryVerdict(verdict: Verdict | undefined, faults: readonly string[], elapsedSeconds: number, times: { skewSeconds: number }): string | undefined {
+  if (verdict !== 'FAIL') return undefined;
+  const budgets = faults.map((fault) => boundaryBudgetSeconds(fault, times)).filter((budget): budget is number => budget !== undefined);
+  if (budgets.length === 0) return undefined;
+  const budget = Math.min(...budgets);
+  if (elapsedSeconds <= budget) return undefined;
+  return `the result of the Relying Party came ${Math.round(elapsedSeconds)} s after the test environment built the artifacts, and the time value of ${faults.join(', ')} keeps its side of the boundary for ${budget} s only`;
 }

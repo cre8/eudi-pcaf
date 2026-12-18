@@ -30,7 +30,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is signed by a document signer certificate issued by `CA-X`, and the `x5chain` of its `IssuerAuth` carries that certificate followed by the self-signed certificate of `CA-X`.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is signed by a document signer certificate issued by `CA-X` for `PP-A`, and the `x5chain` of its `IssuerAuth` carries that certificate followed by the self-signed certificate of `CA-X`.
 
 ## Expected results
 

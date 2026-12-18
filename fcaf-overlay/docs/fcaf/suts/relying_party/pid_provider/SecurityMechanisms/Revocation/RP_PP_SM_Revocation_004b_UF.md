@@ -35,7 +35,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents `default_credential_pid` in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that its expiration time (4) is set to the current time minus `T_skew` minus one hour.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents `default_credential_pid` in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that its issued at claim (6) lies one hour before its expiration time (4), and its expiration time is the current time minus `T_skew` minus one hour.
 
 ## Expected results
 

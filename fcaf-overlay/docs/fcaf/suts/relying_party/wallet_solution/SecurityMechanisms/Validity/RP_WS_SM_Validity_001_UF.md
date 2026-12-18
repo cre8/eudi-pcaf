@@ -32,7 +32,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its Issuer-signed JWT carries an `exp` claim set to the current time minus `T_skew` minus one hour.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that the validity period of its Issuer-signed JWT has ended: `iat` and `nbf` lie one hour before `exp`, and its `exp` claim is the current time minus `T_skew` minus one hour.
 
 ## Expected results
 

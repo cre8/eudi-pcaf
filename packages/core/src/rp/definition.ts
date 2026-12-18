@@ -26,6 +26,11 @@ export const ics = {
   supportsDcApi: { item: 'RP.P.2', text: 'Relying Party supports presentations via the W3C Digital Credentials API.', equals: 'Yes' },
   usesTrustedAuthorities: { item: 'RP.P.3', text: 'Relying Party uses `trusted_authorities` in DCQL queries.', equals: 'Yes' },
   appliesClockTolerance: { item: 'RP.P.5', text: 'Relying Party applies a clock tolerance greater than zero.', equals: 'Yes' },
+  appliesClockToleranceBeyondJwt: {
+    item: 'RP.P.21',
+    text: 'Relying Party applies its clock tolerance also to time values that are not claims of a JWT.',
+    equals: 'Yes',
+  },
   checksPidRevocation: { item: 'RP.R.1', text: 'Relying Party checks the revocation status of PIDs.', equals: 'Yes' },
   checksAttestationRevocation: {
     item: 'RP.R.9',
@@ -47,6 +52,41 @@ export const ics = {
   bindsByAttributes: {
     item: 'RP.P.10',
     text: 'Relying Party binds the credentials of a combined presentation by comparing their identifying attributes (attribute-based binding).',
+    equals: 'Yes',
+  },
+  acceptsSha384And512: {
+    item: 'RP.P.15',
+    text: 'Relying Party accepts credentials whose digests are computed with SHA-384 or SHA-512.',
+    equals: 'Yes',
+  },
+  acceptsEsp256: {
+    item: 'RP.P.16',
+    text: 'Relying Party accepts credentials in ISO/IEC 18013-5 mdoc format signed with the COSE algorithm -9 (`ESP256`).',
+    equals: 'Yes',
+  },
+  usesMultiple: {
+    item: 'RP.P.17',
+    text: 'Relying Party sets `multiple` to `true` in a credential query of a DCQL query.',
+    equals: 'Yes',
+  },
+  usesClaimSets: {
+    item: 'RP.P.18',
+    text: 'Relying Party uses `claim_sets` in the credential queries of a DCQL query.',
+    equals: 'Yes',
+  },
+  usesNullClaimsPath: {
+    item: 'RP.P.22',
+    text: 'Relying Party uses `null` in a claims path of a DCQL query.',
+    equals: 'Yes',
+  },
+  usesTransactionData: {
+    item: 'RP.P.19',
+    text: 'Relying Party sends `transaction_data` of a type that returns its hashes in the KB-JWT of an SD-JWT VC.',
+    equals: 'Yes',
+  },
+  encryptsRequestObject: {
+    item: 'RP.P.20',
+    text: 'Relying Party encrypts the request object for a wallet that posts an encryption key to `request_uri`.',
     equals: 'Yes',
   },
 } as const satisfies Record<string, IcsCondition>;
@@ -152,6 +192,8 @@ export interface IdentifierListSpec {
   contains: boolean;
   /** Named faults (at most one); empty for a valid list. */
   faults: FaultId[];
+  /** How the Test Status Provider answers for the identifier list (RP_PP_IA_Supportive_007); default: it serves the list. */
+  endpoint?: StatusEndpoint;
 }
 
 /**
@@ -167,6 +209,8 @@ export interface ResponseSpec {
   keyOfStep?: number;
   /** For `presentation.replay`: the step (1-based) whose presentation the `vp_token` carries again. */
   presentationOfStep?: number;
+  /** For `response.state-other-transaction`: the step (1-based) whose transaction's `state` the response carries. */
+  stateOfStep?: number;
 }
 
 /** Start a presentation, present a credential and send the Authorization Response. */
@@ -210,13 +254,38 @@ export interface StartAction {
   query: DefaultQueryId;
 }
 
-/** The trust lists a step can publish a new version of: the PID Provider LoTE and the Trusted List of QTSPs. */
-export type PublishableList = 'TL-PID' | 'TL-QEAA';
+/**
+ * The trust lists a step can publish a new version of: the PID Provider LoTE, the PuB-EAA Provider LoTE, the Trusted
+ * List of QTSPs, and the list of trusted lists that points to it.
+ */
+export type PublishableList = 'TL-PID' | 'TL-PUB' | 'TL-QEAA' | 'LOTL';
+
+/** Every list a step can publish a new version of. */
+export const PUBLISHABLE_LISTS: readonly PublishableList[] = ['TL-PID', 'TL-PUB', 'TL-QEAA', 'LOTL'];
+
+/** The format of a publishable list, which is the format its trust-list faults apply to. */
+export const trustListFormatOf = (list: PublishableList): 'lote' | 'trusted-list' => (list === 'TL-QEAA' || list === 'LOTL' ? 'trusted-list' : 'lote');
+
+/**
+ * How the Test Trust Infrastructure answers for a list instead of serving the version the step published
+ * (RP_Inf_SM_TrustMechanisms_029, _030): with an HTTP status while the body stays that version (`status`), with another
+ * body and content type under HTTP 200 (`content`), or not at all: `unreachable` closes the connection without an
+ * answer. The behaviour ends when the test case restores the list.
+ */
+export type TrustListEndpoint =
+  | { kind: 'status'; status: number; contentType?: string; body?: string }
+  | { kind: 'content'; contentType: string; body: string }
+  | { kind: 'unreachable' };
 
 /**
  * Publish a new version of a trust list and wait until the Relying Party retrieved it (TrustMechanisms_007, _008,
  * RP_Inf_SM_TrustMechanisms). The version differs from the current one in the entities it removes or adds, the
  * withdrawn PID/Issuance services it lists again, the QTSP services it grants, and at most one trust-list fault.
+ *
+ * A version of the `LOTL` names, in its pointer to `TL-QEAA`, a certificate the test environment newly issues to the
+ * scheme operator of `TL-QEAA` in place of the one in use, and is published together with a version of `TL-QEAA`
+ * signed with that certificate; `grantQualified` and the other changes of services apply to that `TL-QEAA`. So a
+ * Relying Party uses the new `TL-QEAA` exactly when it uses the new `LOTL`.
  */
 export interface TrustListAction {
   kind: 'trust-list';
@@ -227,8 +296,21 @@ export interface TrustListAction {
   restoreIssuance?: string[];
   /** `TL-QEAA`: entities whose service the version lists as a granted qualified service (`QP-N`, RP_Inf_009). */
   grantQualified?: string[];
+  /**
+   * `TL-QEAA`: entities whose service the version lists as a granted qualified service of another type, the issuance
+   * of qualified certificates for electronic signatures (`CA/QC`), instead of the issuance of QEAAs (RP_Inf_031).
+   */
+  grantOtherType?: string[];
+  /** `TL-QEAA`: entities whose service the version lists as a granted qualified service whose status starts one day from now (RP_Inf_032). */
+  grantFromFuture?: string[];
+  /** `TL-QEAA`: entities whose qualified service the version lists as withdrawn from now on, with the granted status in its history (RP_Inf_033). */
+  withdrawQualified?: string[];
+  /** `TL-PUB`: entities whose services the version lists with the service status `withdrawn` (RP_Inf_035). */
+  withdrawStatus?: string[];
   /** Named trust-list faults (at most one); empty or left out for a valid version. */
   faults?: FaultId[];
+  /** How the Test Trust Infrastructure answers for the list; default: it serves the version. */
+  endpoint?: TrustListEndpoint;
 }
 
 /**
@@ -241,10 +323,13 @@ export interface RequestAction {
   /** Number of requests; default 1. Freshness checks compare them with each other. */
   count?: number;
   /**
-   * How the Conformance Wallet retrieves the request object: `twice` with GET (ProtocolFlow_002), or with POST,
-   * `wallet_metadata` and `wallet_nonce` (`post`, ProtocolFlow_003); default once with GET.
+   * How the Conformance Wallet retrieves the request object: `twice` with GET (ProtocolFlow_002), with POST,
+   * `wallet_metadata` and `wallet_nonce` (`post`, ProtocolFlow_003), or with that POST and a `wallet_metadata` that also
+   * carries an encryption key for the request object (`post-encrypted`, ProtocolFlow_021), or with a POST that carries
+   * a parameter and a `wallet_metadata` member no specification defines (`post-unknown`, ProtocolFlow_022); default once
+   * with GET.
    */
-  requestUri?: 'twice' | 'post';
+  requestUri?: 'twice' | 'post' | 'post-encrypted' | 'post-unknown';
 }
 
 export type StepAction = PresentationAction | StartAction | TrustListAction | RequestAction | FlowAction | ErrorResponseAction;
@@ -257,6 +342,9 @@ export type StepAction = PresentationAction | StartAction | TrustListAction | Re
  * `STALE`: the verification result signals that a trust list it depends on is stale (`trust-list-stale`). `CONF`: the
  * captured requests pass the request checks the expectation names. `REJ_OR_INVALID`: the Relying Party rejects the
  * presentation, or accepts it and flags an attribute as invalid (`attribute-invalid`, IdentifyingData_004).
+ * `KEY_FETCH`: whether the Test Status Provider logged a request of the Relying Party for the URL that a remote key
+ * reference of the step names (`jku`, `x5u`, a URL in `kid`) is recorded, without a verdict on it: SD-JWT VC and
+ * RFC 8725 section 3.10 only advise against following such references (catalogue section 8.6).
  */
 export type ExpectationCode =
   | 'ACC'
@@ -267,9 +355,11 @@ export type ExpectationCode =
   | 'FETCHED'
   | 'POLICY'
   | 'LIST_RETRIEVED'
+  | 'LIST_REQUESTED'
   | 'ENC_KEY'
   | 'STALE'
   | 'CONF'
+  | 'KEY_FETCH'
   | RobustnessExpectationCode
   | RetrievalExpectationCode
   | InformativeExpectationCode
@@ -309,7 +399,7 @@ export type PolicyReference =
   | { item: 'RP.R.7'; ageSeconds: number }
   | { item: 'RP.R.8' }
   | { item: 'RP.P.12' }
-  /** `RP.T.4`: whether the Relying Party keeps the last valid version of a trust list after a new version fails its seal. */
+  /** `RP.T.4`: whether the Relying Party keeps the last valid version of a trust list after a new version fails its seal, or cannot be retrieved or read. */
   | { item: 'RP.T.4' }
   /** `RP.P.13`: whether the Relying Party rejects an SD-JWT VC whose signing certificate does not name its `iss` (a URI SAN equal to it, or, with no URI SAN, a DNS SAN equal to its host as a URL parser gives it; without `iss`, no check). */
   | { item: 'RP.P.13' }
@@ -391,17 +481,27 @@ export function flowsOf(definition: TestCaseDefinition): Flow[] {
   return named.length ? named : FLOWS;
 }
 
-const CONTROL_MENTION = /`(RP_WS_(?:IA_MainInteraction|UC_Presentation)_\d{3}[a-z]?)`/g;
+// A positive control is a positive test case, so its ID has no `_UF`: the positive controls of a credential format
+// and category (`RP_WS_IA_MainInteraction`), of the combined presentations (`RP_WS_UC_Presentation`), and the positive
+// test case of a feature that its negative test cases depend on (an identifier list, a trust list a version of which
+// the Relying Party loads).
+const CONTROL_MENTION = /`(RP_(?:WS|PP|AP|Inf)_[A-Z]{2}_[A-Za-z]+_\d{3}[a-z]?(?:Q|PB|E)?)`/g;
 
 /**
  * Checks a definition so the rendered test case and the executed one cannot disagree: a valid ID, at least one step,
- * and the `control` that gates execution is exactly the set of positive controls the preconditions name.
+ * and the `control` that gates execution is exactly the set of positive controls the preconditions name. A control is
+ * the positive test case of the same feature and credential category (harness design section 4.1): the preconditions
+ * name no other test case.
  */
 export function defineTestCase(definition: TestCaseDefinition): TestCaseDefinition {
   parseTestCaseId(definition.id);
   if (definition.steps.length === 0) throw new Error(`${definition.id}: a test case needs at least one step`);
   const named = new Set(definition.preconditions.flatMap((p) => [...p.matchAll(CONTROL_MENTION)].map((m) => m[1])));
   const gated = new Set(controlsOf(definition));
+  for (const control of gated) {
+    if (control === definition.id) throw new Error(`${definition.id}: a test case is not its own control`);
+    if (parseTestCaseId(control).unhappyFlow) throw new Error(`${definition.id}: the control ${control} is not a positive test case`);
+  }
   if (named.size !== gated.size || [...named].some((id) => !gated.has(id))) {
     throw new Error(
       `${definition.id}: control (${[...gated].join(', ') || 'none'}) differs from the controls the preconditions name (${[...named].join(', ') || 'none'})`,
@@ -476,6 +576,9 @@ export function presentation(
     if (info.format && info.format !== format) throw new Error(`fault ${fault} applies to ${info.format}, not ${format}`);
     if (info.issuer && info.issuer !== credential.issuer) throw new Error(`fault ${fault} needs a credential issued by ${info.issuer}`);
     if (info.query && info.query !== result.query) throw new Error(`fault ${fault} is presented for ${info.query}, not ${result.query}`);
+  }
+  if (result.response.faults.includes('response.state-other-transaction') !== (result.response.stateOfStep !== undefined)) {
+    throw new Error('response.state-other-transaction and stateOfStep go together');
   }
   const replays = result.response.faults.includes('presentation.replay');
   if (replays !== (result.response.presentationOfStep !== undefined)) {
@@ -602,8 +705,8 @@ export const statusListToken = {
 
 export const identifierListToken = {
   /** An identifier list in CWT format that contains, or does not contain, the mdoc's identifier. */
-  cwt(options: { contains: boolean; faults?: FaultId[] }): IdentifierListSpec {
-    return { format: 'cwt', contains: options.contains, faults: options.faults ?? [] };
+  cwt(options: { contains: boolean; faults?: FaultId[]; endpoint?: StatusEndpoint }): IdentifierListSpec {
+    return { format: 'cwt', contains: options.contains, faults: options.faults ?? [], ...(options.endpoint ? { endpoint: options.endpoint } : {}) };
   },
 };
 
@@ -652,8 +755,29 @@ export type FlowBehaviour =
 export interface ErrorResponseAction {
   kind: 'error-response';
   query: DefaultQueryId;
-  error: 'access_denied' | 'invalid_request';
+  /** An error code of OpenID4VP 1.0 section 8.5, or `UNKNOWN_ERROR_CODE`, which no specification defines. */
+  error: WalletErrorCode;
+  /**
+   * Via redirects, the `state` of the error response when it is not that of the request: a newly generated random
+   * value (`other`), or none (`missing`). Left out: the `state` of the request, if it carries one.
+   */
+  state?: 'other' | 'missing';
 }
+
+/** The error code of an Authorization Error Response that no specification defines (`RP_WS_IA_ProtocolFlow_016_UF`, `_019_UF`). */
+export const UNKNOWN_ERROR_CODE = 'rp_conformance_unknown_error';
+
+/** The error codes the Conformance Wallet sends: those of OpenID4VP 1.0 section 8.5, and one that is not defined. */
+export type WalletErrorCode =
+  | 'access_denied'
+  | 'invalid_request'
+  | 'invalid_scope'
+  | 'invalid_client'
+  | 'vp_formats_not_supported'
+  | 'invalid_request_uri_method'
+  | 'invalid_transaction_data'
+  | 'wallet_unavailable'
+  | typeof UNKNOWN_ERROR_CODE;
 
 /**
  * Expected-result codes of the flow test cases (`RP_WS_IA_ProtocolFlow`). `REDIRECT`: the `response_uri` answered
@@ -662,9 +786,11 @@ export interface ErrorResponseAction {
  * it released nothing. `REQUEST_REFUSED`: `request_uri` answered HTTP 4xx without a request object. `ERROR_ACK`: the
  * `response_uri` answered the error response with HTTP 200 `application/json`. `RESEND_REJ`: the `response_uri`
  * answered the second Authorization Response with HTTP 4xx, and the verification result of the transaction is
- * unchanged.
+ * unchanged. `NO_SUCCESS`: after an Authorization Error Response the verification result does not report success and
+ * releases no attribute value, and the endpoint that received the error response did not answer with HTTP 5xx; whether
+ * the transaction ended as failed or stays open is not judged.
  */
-export type FlowExpectationCode = 'REDIRECT' | 'RELEASED' | 'WITHHELD' | 'REQUEST_REFUSED' | 'ERROR_ACK' | 'RESEND_REJ';
+export type FlowExpectationCode = 'REDIRECT' | 'RELEASED' | 'WITHHELD' | 'REQUEST_REFUSED' | 'ERROR_ACK' | 'RESEND_REJ' | 'NO_SUCCESS';
 
 /** The expectation codes evaluated by the flow module of the controller. */
-export const FLOW_EXPECTATION_CODES: readonly FlowExpectationCode[] = ['REDIRECT', 'RELEASED', 'WITHHELD', 'REQUEST_REFUSED', 'ERROR_ACK', 'RESEND_REJ'];
+export const FLOW_EXPECTATION_CODES: readonly FlowExpectationCode[] = ['REDIRECT', 'RELEASED', 'WITHHELD', 'REQUEST_REFUSED', 'ERROR_ACK', 'RESEND_REJ', 'NO_SUCCESS'];

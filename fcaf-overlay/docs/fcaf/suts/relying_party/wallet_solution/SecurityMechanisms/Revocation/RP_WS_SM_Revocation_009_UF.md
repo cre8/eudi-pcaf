@@ -30,7 +30,7 @@ EUDI_specific | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_001b` passed in the same environment.
+3. Test case `RP_WS_SM_Revocation_010` passed in the same environment.
 4. Every credential presented in this test case references a status list URI from which the Relying Party has not retrieved a status list before.
 5. The `status` element of the MSO of every presented credential carries an `identifier_list` entry (`id`, `uri`) that references an identifier list in CWT format (`application/identifierlist+cwt`) served by the Test Status Provider.
 

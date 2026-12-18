@@ -39,6 +39,7 @@ export async function validateAuthorizationResponse(form: Record<string, unknown
   const recorder = new CheckRecorder(options.mode ?? 'first-failure');
   let header: Record<string, unknown> = {};
   let payload: Record<string, unknown> | undefined;
+  let decrypted: Uint8Array | undefined;
   // In `all` mode an unencrypted response is still read, so its credential can be shown to be valid.
   let plain: Record<string, unknown> | undefined;
   const result = await recorder.collect(async () => {
@@ -74,7 +75,8 @@ export async function validateAuthorizationResponse(form: Record<string, unknown
     await recorder.run('response-enc', ['response-format'], () => {
       if (!options.encValues.includes(String(header.enc))) fail(`enc ${String(header.enc)} is not one the request listed (${options.encValues.join(', ')})`);
     });
-    await recorder.run('response-epk', ['response-format'], async () => {
+    // `epk` belongs to `ECDH-ES` (RFC 7518 section 4.6.1.1): a JWE with another or no `alg` is not asked for one.
+    await recorder.run('response-epk', ['response-format', 'response-alg'], async () => {
       const epk = header.epk as JsonWebKey | undefined;
       if (!epk || epk.kty !== 'EC' || epk.crv !== 'P-256') fail(`epk is not an EC P-256 key (crv ${String(epk?.crv)})`);
       try {
@@ -92,13 +94,29 @@ export async function validateAuthorizationResponse(form: Record<string, unknown
           keyManagementAlgorithms: ['ECDH-ES'],
           contentEncryptionAlgorithms: options.encValues,
         });
-        payload = JSON.parse(new TextDecoder().decode(plaintext));
+        decrypted = plaintext;
       } catch (error) {
         fail(`decryption failed: ${(error as Error).message}`);
       }
     });
     await recorder.run('response-payload', plain ? [] : ['response-decryption'], () => {
-      const content = payload ?? plain;
+      let parsed: unknown;
+      if (decrypted) {
+        // RFC 7519 section 7.2 step 10: the plaintext is the UTF-8 encoding of a completely valid JSON object. A byte
+        // order mark before it is ignored, as RFC 8259 section 8.1 permits.
+        let text = '';
+        try {
+          text = new TextDecoder('utf-8', { fatal: true }).decode(decrypted);
+        } catch {
+          fail('the plaintext of the JWE is not valid UTF-8');
+        }
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          fail('the plaintext of the JWE is not JSON');
+        }
+      }
+      const content = parsed ?? plain;
       if (!content || typeof content !== 'object' || Array.isArray(content)) fail('the payload is not a JSON object');
       const vpToken = (content as Record<string, unknown>).vp_token;
       if (!vpToken || typeof vpToken !== 'object' || Array.isArray(vpToken)) fail('vp_token is missing or not a DCQL presentation object');

@@ -11,18 +11,19 @@ import {
   buildDcApiResponse,
   buildPresentation,
   buildVpToken,
+  credentialQueryOf,
   type EcKeyPair,
   generateEcKeyPair,
   generateSecp256k1KeyPair,
   type HeldCredential,
   jwkThumbprint,
   type Oid4vpHandover,
+  REQUEST_OBJECT_ENCRYPTION,
   type Secp256k1KeyPair,
-  verifyEs256,
 } from '@eudi-pcaf/forge';
-import { validatePath } from '@eudi-pcaf/validator';
+import { ECDSA_JWS_ALGORITHMS, validatePath, verifyEcdsaJws } from '@eudi-pcaf/validator';
 import { type Certificate, parseCertificate } from '@owf/x509';
-import type { JWK } from 'jose';
+import { compactDecrypt, exportJWK, generateKeyPair, type JWK } from 'jose';
 
 /** A deviation of the Relying Party's request from OpenID4VP 1.0 or HAIP 1.0 (harness design section 4.5). */
 export interface WalletFinding {
@@ -53,7 +54,7 @@ export interface PresentationEvidence {
   encryptionKey?: JWK;
   presentation?: string;
   /** The `vp_token` the wallet sent, with every presentation of a combined presentation. */
-  vpToken?: Record<string, string[]>;
+  vpToken?: Record<string, unknown>;
   /** The `response` parameter, when there is one. */
   responseJwe?: string;
   /** Every form parameter posted to `response_uri`. */
@@ -109,12 +110,30 @@ export interface ResponseOptions {
   sendAt?: number;
   /** A combined presentation (UC_Presentation): further credentials, each for the credential query it names. */
   alongside?: HeldCredential[];
+  /** For `response.state-other-transaction`: the `state` of another transaction of the Relying Party. */
+  otherTransactionState?: string;
+  /**
+   * The step presents for the query whose request carries `transaction_data` (ICS RP.P.19): the wallet refuses a
+   * request without transaction data for the credential, since the step would not test what it is written for.
+   */
+  expectTransactionData?: boolean;
+}
+
+/** How an Authorization Error Response deviates from the plain one (ProtocolFlow_017). */
+export interface ErrorResponseOptions {
+  /** The `state` of the error response: a newly generated random value (`other`), or none (`missing`); default that of the request. */
+  state?: 'other' | 'missing';
 }
 
 /** How the Conformance Wallet retrieves the request object of a started transaction (ProtocolFlow_002, _003). */
 export interface StartOptions {
-  /** `twice`: a second GET after the first; `post`: one POST with `wallet_metadata` and `wallet_nonce`. */
-  requestUri?: 'twice' | 'post';
+  /**
+   * `twice`: a second GET after the first; `post`: one POST with `wallet_metadata` and `wallet_nonce`;
+   * `post-encrypted`: that POST with a `wallet_metadata` that also carries an encryption key and the algorithms for an
+   * encrypted request object (OpenID4VP 1.0 section 5.10), which the wallet decrypts; `post-unknown`: the POST of `post`
+   * with a form parameter and a `wallet_metadata` member that no specification defines, which the Verifier ignores.
+   */
+  requestUri?: 'twice' | 'post' | 'post-encrypted' | 'post-unknown';
 }
 
 /** The metadata the Conformance Wallet posts to `request_uri` (OpenID4VP 1.0 section 5.10.1 and 10). */
@@ -123,10 +142,21 @@ export const WALLET_METADATA = {
     'dc+sd-jwt': { 'sd-jwt_alg_values': ['ES256'], 'kb-jwt_alg_values': ['ES256'] },
     mso_mdoc: { issuerauth_alg_values: [-7], deviceauth_alg_values: [-7] },
   },
-  request_object_signing_alg_values_supported: ['ES256'],
+  // The ECDSA algorithms the wallet verifies a request object with (`verifySigner`).
+  request_object_signing_alg_values_supported: ['ES256', 'ES384', 'ES512'],
   authorization_encryption_alg_values_supported: ['ECDH-ES'],
   authorization_encryption_enc_values_supported: SUPPORTED_ENC_VALUES,
 };
+
+/** The name of the form parameter and of the wallet metadata member that no specification defines (ProtocolFlow_022). */
+export const UNKNOWN_PARAMETER = 'rp_conformance_unknown';
+
+/** The key the Conformance Wallet offers for an encrypted request object, in the `jwks` of its `wallet_metadata`. */
+interface RequestObjectEncryption {
+  publicJwk: JWK;
+  privateJwk: Record<string, unknown>;
+  privateKey: CryptoKey;
+}
 
 const waitUntil = async (at: number | undefined) => {
   const ms = (at ?? 0) - Date.now();
@@ -188,10 +218,21 @@ export class ConformanceWallet {
     const evidence: PresentationEvidence = { invocationUri, findings: [] };
     let walletNonce: string | undefined;
     let refetch: HttpExchange | undefined;
+    let requestObjectEncryption: RequestObjectEncryption | undefined;
     try {
-      if (options.requestUri === 'post') {
+      if (options.requestUri === 'post' || options.requestUri === 'post-encrypted' || options.requestUri === 'post-unknown') {
         walletNonce = base64url.encode(randomBytes(16));
-        await this.resolve(invocationUri, evidence, { walletNonce });
+        if (options.requestUri === 'post-encrypted') {
+          // A key made for this one request: its private part goes to the reference validator with the captured request.
+          const { publicKey, privateKey } = await generateKeyPair('ECDH-ES', { crv: 'P-256', extractable: true });
+          const kid = `wallet-enc-${base64url.encode(randomBytes(8))}`;
+          requestObjectEncryption = {
+            publicJwk: { ...(await exportJWK(publicKey)), kid, use: 'enc', alg: 'ECDH-ES' },
+            privateJwk: { ...(await exportJWK(privateKey)) } as Record<string, unknown>,
+            privateKey: privateKey as CryptoKey,
+          };
+        }
+        await this.resolve(invocationUri, evidence, { walletNonce, encryption: requestObjectEncryption, unknown: options.requestUri === 'post-unknown' });
       } else {
         await this.resolve(invocationUri, evidence);
         if (options.requestUri === 'twice') refetch = await this.fetchRequestUri(invocationUri);
@@ -207,6 +248,7 @@ export class ConformanceWallet {
       ...(fetched ? { requestUri: { status: fetched.status, contentType: fetched.contentType, body: fetched.body } } : {}),
       ...(refetch ? { refetch: { status: refetch.status, contentType: refetch.contentType, body: refetch.body } } : {}),
       ...(walletNonce ? { walletNonce } : {}),
+      ...(requestObjectEncryption ? { requestObjectEncryption: { privateJwk: requestObjectEncryption.privateJwk, ...REQUEST_OBJECT_ENCRYPTION } } : {}),
     };
     return evidence;
   }
@@ -234,11 +276,13 @@ export class ConformanceWallet {
    * presentation: `error` and the request's `state`, posted unencrypted to `response_uri` (OpenID4VP 1.0 section 8.5;
    * encryption of an error response is optional). The redirect is not followed.
    */
-  async respondWithError(invocationUri: string, error: string): Promise<PresentationEvidence> {
+  async respondWithError(invocationUri: string, error: string, options: ErrorResponseOptions = {}): Promise<PresentationEvidence> {
     const evidence: PresentationEvidence = { invocationUri, findings: [] };
     try {
       const request = await this.resolve(invocationUri, evidence);
-      const form: Record<string, string> = { error, ...(typeof request.state === 'string' ? { state: request.state } : {}) };
+      if (options.state && typeof request.state !== 'string') throw new Error('the request carries no state, so the error response cannot carry another one or leave it out');
+      const state = options.state === 'other' ? base64url.encode(randomBytes(16)) : options.state === 'missing' ? undefined : request.state;
+      const form: Record<string, string> = { error, ...(typeof state === 'string' ? { state } : {}) };
       evidence.responseForm = form;
       const responseUri = request.response_uri as string;
       evidence.response = await post(responseUri, form);
@@ -382,6 +426,23 @@ export class ConformanceWallet {
     if (!evidence.encryptionKey) throw new Error('client_metadata has no encryption key');
     if (options.fault === 'presentation.replay' && !options.replayedPresentation) throw new Error('presentation.replay needs the presentation of another transaction');
     const thumbprint = await jwkThumbprint(evidence.encryptionKey as JsonWebKey);
+    // The transaction data of the request (OpenID4VP 1.0 section 5.1), each for the credential queries it names.
+    const transactionData = Array.isArray(request.transaction_data) ? (request.transaction_data as unknown[]).filter((entry): entry is string => typeof entry === 'string') : [];
+    const transactionDataFor = (held: HeldCredential) => {
+      if (transactionData.length === 0) return [];
+      // A credential presented for a credential query of another format (the format faults) answers none of its own.
+      const id = query.credentials.some((c) => (held.query ? c.id === held.query : c.format === held.format)) ? credentialQueryOf(query, held).id : undefined;
+      return transactionData.filter((entry) => {
+        try {
+          return (base64url.decodeJson<{ credential_ids?: unknown }>(entry).credential_ids as unknown[] | undefined)?.includes(id) ?? false;
+        } catch {
+          return false;
+        }
+      });
+    };
+    if (options.expectTransactionData && transactionDataFor(credential).length === 0) {
+      throw new Error('the request carries no transaction_data for the credential query the credential answers');
+    }
     const pointOf = (fault: FaultId | undefined) => (fault ? faultInfo(fault).point : undefined);
     const built = await buildVpToken(
       query,
@@ -391,7 +452,15 @@ export class ConformanceWallet {
         return buildPresentation(
           held,
           requested,
-          { audience: binding.audience, clientId: binding.clientId, nonce: request.nonce as string, handover: binding.handover, jwkThumbprint: thumbprint },
+          {
+            audience: binding.audience,
+            clientId: binding.clientId,
+            nonce: request.nonce as string,
+            handover: binding.handover,
+            jwkThumbprint: thumbprint,
+            // Appendix B.3.3.1 defines the hashes for the KB-JWT of an SD-JWT VC; for an mdoc OpenID4VP defines none.
+            ...(held.format === 'dc+sd-jwt' ? { transactionData: transactionDataFor(held) } : {}),
+          },
           { holder: this.holderKey, secp256k1: this.secp256k1Key },
           {
             // The presentation fault applies to the step's own credential, and only to its entry.
@@ -415,6 +484,7 @@ export class ConformanceWallet {
       walletKey: this.holderKey,
       otherTransactionKey: options.otherTransactionKey,
       maxResponseBytes: options.maxResponseBytes,
+      otherTransactionState: options.otherTransactionState,
     };
   }
 
@@ -441,7 +511,7 @@ export class ConformanceWallet {
             return { verified: false };
           }
           const [h, p, s] = compact.split('.');
-          const jwk = await this.verifySigner(signer.x5c, `${h}.${p}`, base64url.decode(s ?? ''), finding);
+          const jwk = await this.verifySigner((header as { alg?: unknown }).alg, signer.x5c, `${h}.${p}`, base64url.decode(s ?? ''), finding);
           return jwk ? { verified: true, signerJwk: jwk as Jwk } : { verified: false };
         },
         getX509CertificateMetadata: (certificate) => {
@@ -463,14 +533,17 @@ export class ConformanceWallet {
     });
   }
 
-  /** Verifies an ES256 request signature by the leaf of `x5c`, which must chain to a `TL-AC` anchor; returns its key. */
-  private async verifySigner(x5c: string[], signingInput: string, signature: Uint8Array, finding: Finding): Promise<JsonWebKey | undefined> {
+  /**
+   * Verifies a request signature made with `alg` (ES256, ES384 or ES512: a Relying Party may sign with any agreed ECDSA
+   * algorithm) by the leaf of `x5c`, which must chain to a `TL-AC` anchor; returns its key.
+   */
+  private async verifySigner(alg: unknown, x5c: string[], signingInput: string, signature: Uint8Array, finding: Finding): Promise<JsonWebKey | undefined> {
     const path = await validatePath(x5c, this.anchors);
     if (!path.ok) finding('error', 'request-signer-trust', `request signer is not under a TL-AC anchor: ${path.reason}`);
     const jwk = path.ok ? path.leaf.publicKey.jwk : parseCertificate(x5c[0]).publicKey.jwk;
-    const verified = jwk ? await verifyEs256(jwk, signingInput, signature) : false;
-    if (!verified) finding('error', 'request-signature', 'request signature does not verify');
-    return verified && path.ok ? jwk : undefined;
+    const problem = jwk ? verifyEcdsaJws(alg, x5c[0], signingInput, signature) : 'the certificate holds no key';
+    if (problem) finding('error', 'request-signature', `request signature does not verify: ${problem}`);
+    return !problem && path.ok ? jwk : undefined;
   }
 
   /**
@@ -478,7 +551,11 @@ export class ConformanceWallet {
    * `request_uri` with GET, as a wallet that does not support `request_uri_method` `post` does (OpenID4VP 1.0 section
    * 5.10), unless `post` names the `wallet_nonce` to post (ProtocolFlow_003); then the request object must echo it.
    */
-  private async resolve(invocationUri: string, evidence: PresentationEvidence, post?: { walletNonce: string }): Promise<Record<string, unknown>> {
+  private async resolve(
+    invocationUri: string,
+    evidence: PresentationEvidence,
+    post?: { walletNonce: string; encryption?: RequestObjectEncryption; unknown?: boolean },
+  ): Promise<Record<string, unknown>> {
     const finding: Finding = (severity, code, message) => evidence.findings.push({ severity, code, message });
     const client = this.client(evidence, finding);
     const parsed = client.parseOpenid4vpAuthorizationRequest({ authorizationRequest: invocationUri });
@@ -491,7 +568,25 @@ export class ConformanceWallet {
       const response = await fetch(requestUri, {
         method: 'POST',
         headers: { accept: 'application/oauth-authz-req+jwt', 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ wallet_metadata: JSON.stringify(WALLET_METADATA), wallet_nonce: post.walletNonce }),
+        body: new URLSearchParams({
+          // OpenID4VP 1.0 section 5.10: a wallet that wants the request object encrypted passes its public keys in
+          // `jwks`; the algorithms are named as RFC 9101 section 4 names them for authorization server metadata.
+          wallet_metadata: JSON.stringify(
+            post.encryption
+              ? {
+                  ...WALLET_METADATA,
+                  jwks: { keys: [post.encryption.publicJwk] },
+                  request_object_encryption_alg_values_supported: REQUEST_OBJECT_ENCRYPTION.algValues,
+                  request_object_encryption_enc_values_supported: REQUEST_OBJECT_ENCRYPTION.encValues,
+                }
+              : post.unknown
+                ? { ...WALLET_METADATA, [UNKNOWN_PARAMETER]: { supported: true } }
+                : WALLET_METADATA,
+          ),
+          wallet_nonce: post.walletNonce,
+          // OpenID4VP 1.0 section 5.10 and 10.1: the Verifier MUST ignore parameters it does not recognise.
+          ...(post.unknown ? { [UNKNOWN_PARAMETER]: 'value' } : {}),
+        }),
       });
       exchange.status = response.status;
       exchange.contentType = response.headers.get('content-type');
@@ -499,6 +594,14 @@ export class ConformanceWallet {
       if (!response.ok) throw new Error(`POST ${requestUri}: HTTP ${response.status}`);
       delete params.request_uri;
       params.request = exchange.body;
+      // An encrypted request object (a JWE, five segments) is decrypted; the signed request object inside is resolved.
+      if (post.encryption && exchange.body.split('.').length === 5) {
+        try {
+          params.request = new TextDecoder().decode((await compactDecrypt(exchange.body, post.encryption.privateKey)).plaintext);
+        } catch (error) {
+          throw new Error(`the encrypted request object cannot be decrypted: ${(error as Error).message}`);
+        }
+      }
     }
     const { authorizationRequestPayload: request, client: resolvedClient } = await client.resolveOpenId4vpAuthorizationRequest({
       authorizationRequestPayload: params as never,
@@ -561,8 +664,8 @@ export class ConformanceWallet {
     const rejected: WalletFinding[] = [];
     for (const entry of jws.signatures) {
       const header = decodeSegment(entry.protected);
-      if (header.alg !== 'ES256' || !Array.isArray(header.x5c)) continue;
-      const jwk = await this.verifySigner(header.x5c as string[], `${entry.protected}.${jws.payload}`, base64url.decode(entry.signature ?? ''), (severity, code, message) =>
+      if (!ECDSA_JWS_ALGORITHMS.includes(String(header.alg)) || !Array.isArray(header.x5c)) continue;
+      const jwk = await this.verifySigner(header.alg, header.x5c as string[], `${entry.protected}.${jws.payload}`, base64url.decode(entry.signature ?? ''), (severity, code, message) =>
         rejected.push({ severity, code, message }),
       );
       if (!jwk) continue;

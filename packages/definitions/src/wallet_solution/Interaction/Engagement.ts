@@ -11,10 +11,11 @@ export const definitions = [
   engagement({
     number: 1,
     flow: 'redirect',
-    objective: 'Verify that the Relying Party invokes the wallet on the same device with the custom URL scheme `haip-vp://`, the custom URL scheme `openid4vp://` or an https URL.',
-    references: ['[HAIP] section 5.1', '[OpenID4VP] section 9'],
+    objective:
+      'Verify that the Relying Party invokes the wallet on the same device with the custom URL scheme `haip-vp://`, the custom URL scheme `eu-eaap://`, the custom URL scheme `openid4vp://` or an https URL.',
+    references: ['[HAIP] section 5.1', '[OpenID4VP] section 9', '[CIR 2024/2982 amended] Annex II OIDFVP-HAIP-REDIRECTS-03', '[ETSI TS 119 472-2] section 6.4.1'],
     checks: ['invocation-scheme'],
-    rule: 'The invocation URI uses the scheme `haip-vp`, `openid4vp` or `https`.',
+    rule: 'The invocation URI uses the scheme `haip-vp`, `eu-eaap`, `openid4vp` or `https`.',
   }),
   engagement({
     number: 3,

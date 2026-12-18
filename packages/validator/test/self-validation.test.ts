@@ -160,6 +160,7 @@ describe('reference validator discriminates', () => {
     ['a revoked status', { statusValue: 1 }, {}, 'status'],
     ['an issuer that is on no list (PP-C)', { issuer: 'PP-C' }, {}, 'issuer-trust'],
     ['an issuer whose anchor has expired (PP-E)', { issuer: 'PP-E' }, {}, 'issuer-trust'],
+    ['an issuer whose anchor is not yet valid (PP-F)', { issuer: 'PP-F' }, {}, 'issuer-trust'],
     ['an issuer whose PID/Issuance service is withdrawn (PP-W)', { issuer: 'PP-W' }, {}, 'issuer-trust'],
     ['a KB-JWT for another nonce', {}, { nonce: 'other' }, 'key-binding'],
     ['a KB-JWT for another audience', {}, { audience: 'x509_hash:other' }, 'key-binding'],

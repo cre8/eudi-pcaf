@@ -150,7 +150,7 @@ describe('the reference validator trusts QEAAs through the LOTL', () => {
   it('refuses a LOTL signed by another key, and a TL-QEAA whose NextUpdate has passed', async () => {
     const foreignLotl = await signTrustedList(buildTrustedListXml({ list: 'LOTL', pki, location: LOCATIONS.LOTL, pointers: [] }), pki.trustedListOperators['TL-QEAA']);
     const forged = storeFor({ [LOCATIONS.LOTL]: foreignLotl, [LOCATIONS['TL-QEAA']]: lists['TL-QEAA'] });
-    expect((await forged.refresh()).map((r) => r.error ?? 'ok')).toEqual([expect.stringMatching(/not among the configured trust anchors/)]);
+    expect((await forged.refresh()).map((r) => r.error ?? 'ok')).toEqual([expect.stringMatching(/other than the configured ones/)]);
     expect([...forged.lists.values()].filter((l) => l.kind === 'trusted-list')).toEqual([]);
 
     const expired = await buildSignedTrustedList({

@@ -36,6 +36,8 @@ export interface RequestTestCase {
   preconditions?: string[];
   /** The query requested; default `default_query_pid` in the format of the test case, or in SD-JWT VC format. */
   query?: DefaultQueryId;
+  /** How the step text names the query, when it is not `default_query_pid`. */
+  queryText?: string;
   /** Number of requests; default 1. */
   count?: number;
   checks: RequestCheck[];
@@ -43,7 +45,7 @@ export interface RequestTestCase {
   rule: string;
   comments?: string[];
   /** How the Conformance Wallet retrieves each request object (ProtocolFlow_002, _003); `text` replaces the step text. */
-  requestUri?: { method: 'twice' | 'post'; text: string };
+  requestUri?: { method: 'twice' | 'post' | 'post-encrypted' | 'post-unknown'; text: string };
 }
 
 const NOT_ANSWERED = 'The Conformance Wallet does not answer the requests; the test case checks only what the Relying Party sends.';
@@ -64,7 +66,7 @@ export const requestTestCase = (testCase: RequestTestCase) => {
       step({
         text:
           testCase.requestUri?.text ??
-          `Start ${many ? `${count} presentations` : 'a presentation'} for ${QUERY_PID}${via} and capture the request${many ? 's' : ''} the Conformance Wallet receives, without answering ${many ? 'them' : 'it'}.`,
+          `Start ${many ? `${count} presentations` : 'a presentation'} for ${testCase.queryText ?? QUERY_PID}${via} and capture the request${many ? 's' : ''} the Conformance Wallet receives, without answering ${many ? 'them' : 'it'}.`,
         run: {
           kind: 'request',
           query: testCase.query ?? pidQueryOf(testCase.format?.credentialFormat ?? 'dc+sd-jwt'),

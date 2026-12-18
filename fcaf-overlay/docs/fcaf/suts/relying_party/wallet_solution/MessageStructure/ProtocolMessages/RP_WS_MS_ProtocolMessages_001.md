@@ -34,8 +34,10 @@ EUDI_generic | EUDI_required
 
 ## Expected results
 
-1. The invocation URI carries `client_id` and `request_uri`, optionally `request_uri_method`, and no other request parameter.
+1. The invocation URI carries `client_id` and `request_uri`, optionally `request_uri_method` with the value `get` or `post` in lower case, and no other request parameter, and the `request_uri` is an https URL.
 
 ## Comments
+
+[OpenID4VP] section 5.1 defines "Two case-sensitive valid values" of `request_uri_method`, `get` and `post`; a Wallet answers another value with the error `invalid_request_uri_method` (section 8.5).
 
 The Conformance Wallet does not answer the requests; the test case checks only what the Relying Party sends.

@@ -231,6 +231,9 @@ const credentialSet = (
     number,
     format,
     unhappyFlow: !options.accepted,
+    // The negative test case of the credential sets is gated by their positive one, `_006`, which presents for the
+    // same query: `_001` shows a combined presentation for another query, without credential sets.
+    ...(options.accepted ? {} : { control: testCaseId('WS', 'UC', 'Presentation', 6, format.letter) }),
     relevancy: relevancy.genericRequired,
     objective: options.objective,
     references: ['[OpenID4VP] section 6.2, 6.4.2'],
@@ -316,6 +319,77 @@ const binding = (format: FormatWording, same: boolean) =>
     ],
   });
 
+/**
+ * UC_Presentation_013 (coverage audit of 2026-12-18, catalogue section 8.9): the credentials of both options of the
+ * required credential set, where one option satisfies it.
+ */
+const bothOptions = (format: FormatWording) =>
+  ucPresentation({
+    number: 13,
+    format,
+    control: testCaseId('WS', 'UC', 'Presentation', 6, format.letter),
+    relevancy: relevancy.genericOptional,
+    objective: `Record how the Relying Party handles a presentation in ${format.name} format that carries the credentials of both options of a required credential set, of which one option satisfies the set.`,
+    references: ['[OpenID4VP] section 6.2, 6.4.2, 8.1, 8.6'],
+    profile: [ics.requestsPubEaa],
+    steps: [
+      step({
+        text: `Perform a presentation for ${QUERY_PID_OR_EAA} in which the Conformance Wallet presents ${both(format)}, each for its credential query, in a valid Authorization Response.`,
+        run: presentation({
+          query: queryOf('default_query_pid_or_eaa', format),
+          credential: pid.of(format.credentialFormat),
+          answers: 'pid',
+          alongside: [{ answers: 'eaa', credential: eaa(format) }],
+        }),
+        expect: {
+          codes: ['INFO'],
+          text: 'Whether the Relying Party rejects the presentation, or accepts it and releases the attributes of one or of both credentials, is recorded; HTTP 5xx fails.',
+        },
+      }),
+    ],
+    comments: [
+      'Informational (catalogue section 8.9): [OpenID4VP] section 6.4.2 has the wallet return "a set of Credentials that match to one of the `options`", and forbids only credentials that match no credential query and entries for unanswered optional queries (section 8.1). Both credentials are valid and each matches its credential query; no clause says what a Verifier does with the second one.',
+      '`default_query_pid_or_eaa` has a required credential set with the options `pid` and `eaa`, and an optional credential set with the option `pubeaa`.',
+    ],
+  });
+
+/** UC_Presentation_014 (catalogue section 8.9): two credentials for one credential query that sets `multiple`. */
+const multiple = (format: FormatWording) => {
+  const query = `default_query_pid_multiple${format === mdoc ? '_mdoc' : ''}` as DefaultQueryId;
+  const QUERY = 'the variant of `default_query_pid` named in the preconditions';
+  return defineTestCase({
+    id: testCaseId('WS', 'UC', 'Presentation', 14, format.letter),
+    objective: `Verify that the Relying Party accepts two presentations in ${format.name} format for a credential query that sets \`multiple\` to \`true\`.`,
+    references: ['[OpenID4VP] section 6.1, 8.1, 8.6', '[CIR 2024/2982 amended] Annex II'],
+    profile: [format.profile, ics.usesMultiple],
+    relevancy: relevancy.genericOptional,
+    technology: [format.technology],
+    preconditions: [
+      ...preconditions.base,
+      preconditions.control(`RP_WS_IA_MainInteraction_001${format.letter}`),
+      `The Relying Party is configured with a variant of \`default_query_pid\` in ${format.name} format that differs from it only in that its credential query sets \`multiple\` to \`true\`.`,
+    ],
+    control: `RP_WS_IA_MainInteraction_001${format.letter}`,
+    steps: [
+      step({
+        text: `Perform a presentation for ${QUERY} in which the Conformance Wallet presents, in a valid Authorization Response, two credentials for the credential query \`pid\`: ${PID} and a second PID of the same person, with the same attribute values, issued by \`PP-B\`. The entry \`pid\` of the \`vp_token\` is an array of the two presentations.`,
+        run: presentation({
+          query,
+          credential: pid.of(format.credentialFormat),
+          answers: 'pid',
+          alongside: [{ answers: 'pid', credential: pid.of(format.credentialFormat, { issuer: 'PP-B' }) }],
+        }),
+        expect: acc({ query: QUERY, credential: 'the presented credentials, which are the same in both' }),
+      }),
+    ],
+    comments: [
+      '[OpenID4VP] section 8.1: "When `multiple` is omitted, or set to `false`, the array MUST contain only one Presentation"; with `multiple` `true` it may hold several. `RP_WS_UC_Presentation_005` presents two for a credential query without `multiple`.',
+      'Both PIDs are valid, bound to the same Wallet Unit key, and each references a status list of its own. How a Relying Party reports two credentials of one credential query to its relying service is its own matter, so both carry the same attribute values.',
+      comments.flow,
+    ],
+  });
+};
+
 export const definitions = [
   accepted(sdJwtVc),
   accepted(mdoc),
@@ -338,4 +412,8 @@ export const definitions = [
   binding(mdoc, true),
   binding(sdJwtVc, false),
   binding(mdoc, false),
+  bothOptions(sdJwtVc),
+  bothOptions(mdoc),
+  multiple(sdJwtVc),
+  multiple(mdoc),
 ];

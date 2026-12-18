@@ -113,6 +113,14 @@ export const REQUEST_CHECKS = [
   'request-uri-content-type',
   'request-uri-refetch',
   'wallet-nonce',
+  // Coverage audit of 2026-12-18 (catalogue section 8.10): parameters that must not be in a request object, the
+  // `client_metadata` object, the `verifier_info` entries, `transaction_data`, and a request object encrypted to a key
+  // of the wallet metadata (OpenID4VP 1.0 section 5.10).
+  'request-parameters',
+  'client-metadata',
+  'verifier-info',
+  'transaction-data',
+  'request-object-encryption',
 ] as const;
 
 /**
@@ -139,6 +147,15 @@ export const ISSUER_OUTPUT_CHECKS = [
   'attestation-disclosure',
   'revocation-method',
   'qualified-service',
+  // Issuer catalogue section 8.7: the validity period against the signer certificate, the `iss` claim, the PID portrait
+  // as an image, and the Type Metadata a Provider publishes (document, `extends` chain, claims, rendering resources).
+  'validity-signer',
+  'issuer-identifier',
+  'pid-picture',
+  'type-metadata-document',
+  'type-metadata-extends',
+  'type-metadata-claims',
+  'type-metadata-rendering',
 ] as const;
 
 /** Issue 27: the output checks of an attestation (`default_credential_A`), not of a PID. */

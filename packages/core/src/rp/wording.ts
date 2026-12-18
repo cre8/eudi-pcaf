@@ -140,6 +140,17 @@ export const comments = {
     'The credential format does not affect this test case; use `default_credential_pid` in a format the Relying Party requests.',
   restoreTrustList: 'Restore the previous version of `TL-PID` after the test case.',
   oidf: (module: string) => `The OIDF verifier test module \`${module}\` covers the same objective.`,
+  identifierListControl:
+    'This test case is the positive control for the unhappy-flow test cases that present an mdoc whose MSO references an identifier list. When it fails, those test cases cannot produce a meaningful verdict in the same environment.',
+  /**
+   * How far "just outside the clock tolerance" lies, and why (`boundaryMarginSeconds`, catalogue section 8.7): for the
+   * test cases whose time value lies `T_skew` plus the boundary margin from the current time.
+   */
+  boundaryMargin:
+    'The boundary margin is derived from the clock tolerance `T_skew` that the Relying Party declares (ICS RP.P.4): it is the greater of `T_skew` and 60 seconds, so the time value lies at twice the declared tolerance from the current time and at least one minute beyond the tolerance. That is far enough for a deterministic verdict: the clocks of the test environment and of the Relying Party are synchronised, a time in the past only moves further out while the step runs, and a time in the future comes closer only by the seconds between the moment the test environment builds the artifact and the moment the Relying Party evaluates it. It is close enough to show a tolerance more generous than the declared one: a Relying Party that tolerates twice the declared `T_skew` or more (one minute more, for a declared `T_skew` below one minute) accepts and fails, which the test cases with a value at `T_skew` plus one hour cannot show.',
+  /** For the test cases whose time value lies half of `T_skew` inside the clock tolerance. */
+  withinTolerance:
+    'The time value lies half of the declared `T_skew` inside the clock tolerance, so neither the difference of the two clocks nor the seconds until the Relying Party evaluates the artifact move it outside. No specification requires a tolerance ([RFC7519] section 4.1.4: "Implementers MAY provide for some small leeway, usually no more than a few minutes, to account for clock skew"); the Relying Party declares the one it applies (ICS RP.P.4, RP.P.5), and this test case holds it to that declaration.',
   positiveControl: (format: FormatWording) =>
     `This test case is the positive control for the unhappy-flow test cases of the Relying Party SUT that present a credential in ${format.name} format. When it fails, those test cases cannot produce a meaningful verdict in the same environment.`,
 };
@@ -210,10 +221,31 @@ export const policyCheck = (item: 'RP.P.13' | 'RP.P.14', check: string): Expecta
   text: `If the Relying Party declares in its ICS that it ${check} (${item} Yes): ${REJ_TEXT[0].toLowerCase()}${REJ_TEXT.slice(1)} If it declares that it does not (${item} No), it accepts the presentation: its verification result reports success and releases exactly the attributes requested in ${QUERY_PID}, with the values of the presented credential.`,
 });
 
+/** `INFO`: whether the Relying Party accepts or rejects the presentation is recorded, without a verdict on it. */
+export const recorded = (): Expectation => ({
+  codes: ['INFO'],
+  text: 'Whether the Relying Party accepts or rejects the presentation is recorded; HTTP 5xx fails.',
+});
+
+/**
+ * `KEY_FETCH`: whether the Relying Party requests the URL of the step's remote key reference is recorded, without a
+ * verdict on it.
+ */
+export const keyFetchRecorded = (): Expectation => ({
+  codes: ['KEY_FETCH'],
+  text: 'Whether the Test Status Provider logs a request from the Relying Party for the URL of the key reference is recorded.',
+});
+
 /** `LIST_RETRIEVED`: the Relying Party retrieved the list version the step published. */
 export const listRetrieved = (list: string): Expectation => ({
   codes: ['LIST_RETRIEVED'],
   text: `The Test Trust Infrastructure logs a retrieval of the new version of \`${list}\` by the Relying Party.`,
+});
+
+/** `LIST_REQUESTED`: the Relying Party requested the list whose endpoint the step makes fail. */
+export const listRequested = (list: string): Expectation => ({
+  codes: ['LIST_REQUESTED'],
+  text: `The Test Trust Infrastructure logs a request of the Relying Party for \`${list}\` after the change.`,
 });
 
 /** `CONF`: the captured requests pass the named request checks; `text` states the rule. */
@@ -246,8 +278,8 @@ export const scenario = {
     `Perform a presentation for ${options.query ?? QUERY_PID} in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of ${options.credential ?? PID} that differs from it only in that ${difference}.`,
   statusValue: (value: string) =>
     `Perform a presentation for ${QUERY_PID} in which the Conformance Wallet presents ${PID} in a valid Authorization Response, while the status list referenced by the credential holds the value ${value} at the credential's index.`,
-  statusListToken: (difference: string) =>
-    `Perform a presentation for ${QUERY_PID} in which the Conformance Wallet presents ${PID} in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that ${difference}.`,
+  statusListToken: (difference: string, options: { credential?: string } = {}) =>
+    `Perform a presentation for ${QUERY_PID} in which the Conformance Wallet presents ${options.credential ?? PID} in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that ${difference}.`,
   encryption: (flow: Flow, difference: string) =>
     `Perform a presentation for ${QUERY_PID} ${flows[flow].via} in which the Conformance Wallet presents ${PID} in an Authorization Response that is valid except that ${difference}.`,
   /** A presentation whose KB-JWT or DeviceAuth differs; `flow` is named when the test case is for one flow only. */
@@ -323,9 +355,12 @@ export const presentationStep = {
    */
   statusListFault(fault: FaultId, options: { text?: string } = {}): ScenarioStep {
     const format = formatOfStatusListFault(fault);
+    // A fault that needs the status list of another issuer names it (`PP-I`, whose status list signer an intermediate
+    // CA issues): the credential is the variant of the PID that issuer issues.
+    const issuer = faultInfo(fault).issuer;
     return {
-      text: options.text ?? scenario.statusListToken(faultInfo(fault).text),
-      run: run({ credential: pid.of(format), statusList: statusListToken.of(statusListFormatOf(format), { faults: [fault] }) }),
+      text: options.text ?? scenario.statusListToken(faultInfo(fault).text, issuer ? { credential: `a variant of ${PID} issued by \`${issuer}\`` } : {}),
+      run: run({ credential: pid.of(format, issuer ? { issuer } : {}), statusList: statusListToken.of(statusListFormatOf(format), { faults: [fault] }) }),
     };
   },
   /** A presentation of an mdoc whose identifier list contains, or does not contain, its identifier. */
@@ -337,9 +372,11 @@ export const presentationStep = {
   },
   /** A presentation of an mdoc whose identifier list, which omits its identifier, has a fault. */
   identifierListFault(fault: FaultId): ScenarioStep {
+    // A fault that needs the identifier list of another issuer names it (`PP-I`, as `statusListFault`).
+    const issuer = faultInfo(fault).issuer;
     return {
-      text: `Perform a presentation for ${QUERY_PID} in which the Conformance Wallet presents ${PID} in a valid Authorization Response, while ${faultInfo(fault).text}.`,
-      run: run({ credential: pid.mdoc(), identifierList: identifierListToken.cwt({ contains: false, faults: [fault] }) }),
+      text: `Perform a presentation for ${QUERY_PID} in which the Conformance Wallet presents ${issuer ? `a variant of ${PID} issued by \`${issuer}\`` : PID} in a valid Authorization Response, while ${faultInfo(fault).text}.`,
+      run: run({ credential: pid.mdoc(issuer ? { issuer } : {}), identifierList: identifierListToken.cwt({ contains: false, faults: [fault] }) }),
     };
   },
   /**

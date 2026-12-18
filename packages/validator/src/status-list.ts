@@ -6,6 +6,7 @@ import { parseCertificate } from '@owf/x509';
 import { CheckFailure, type CheckRecorder, NotApplicable } from './checks';
 import type { MatchedIssuer } from './trust';
 import { validatePath } from './x509-path';
+import { duplicateMember } from './json-members';
 
 export interface FetchedStatusList {
   status: number;
@@ -18,8 +19,13 @@ export const fail = (message: string): never => {
   throw new CheckFailure(message);
 };
 
+/** RFC 3986 section 2: the characters of a URI (unreserved, reserved and `%` of a percent-encoding), after a scheme. */
+const URI_CHARACTERS = /^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})*$/;
+
 export const isUri = (value: unknown) => {
   if (typeof value !== 'string') return false;
+  // A URL parser repairs what RFC 3986 does not allow (it encodes a space, for example), so the characters are checked first.
+  if (!URI_CHARACTERS.test(value)) return false;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' || url.protocol === 'http:';
@@ -168,6 +174,10 @@ export async function evaluateStatusList(recorder: CheckRecorder, input: StatusL
   });
 
   await recorder.run('status-list-validity', ['status-list-format'], () => {
+    // Token Status List section 8.3 step 4: "All existing claims in the Status List Token MUST be checked according to
+    // the rules in Section 5.1 and Section 5.2"; section 5.1: the value of `ttl` "MUST be a positive number".
+    const ttl = token?.ttl;
+    if (ttl !== undefined && (typeof ttl !== 'number' || !(ttl > 0))) fail(`ttl ${JSON.stringify(ttl)} is not a positive number`);
     const exp = token?.exp;
     if (exp === undefined) {
       checkFreshness(token?.iat, input.freshness, nowSeconds, skew);
@@ -239,6 +249,11 @@ function decodeJwt(compact: string): DecodedToken {
   if (parts.length !== 3) fail(`not a compact JWS (${parts.length} parts)`);
   const header = decodeSegment(parts[0], 'the Status List Token header');
   const payload = decodeSegment(parts[1], 'the Status List Token payload');
+  // RFC 7515 section 4 and RFC 7519 section 4: a member name occurs at most once in the header and in the claims set.
+  for (const [index, part] of [[0, 'header'], [1, 'payload']] as const) {
+    const duplicate = duplicateMember(Buffer.from(parts[index] ?? '', 'base64url').toString('utf8'));
+    if (duplicate !== undefined) fail(`the Status List Token ${part} carries the member ${duplicate} twice`);
+  }
   const x5c = header.x5c;
   return {
     typ: header.typ,
@@ -276,6 +291,9 @@ export async function verifyCoseSign1(structure: ReturnType<typeof readCose>, jw
 /** A Status List Token in CWT format (Token Status List section 5.2). */
 function decodeCwt(bytes: Uint8Array): DecodedToken {
   const { structure, claims, chain } = decodeCoseToken(bytes);
+  // RFC 9052 section 3: "Labels in each of the maps MUST be unique. When processing messages, if a label appears
+  // multiple times, the message MUST be rejected as malformed."
+  if (structure.protectedBytes.length > 0) attempt(() => decodeCbor(structure.protectedBytes, { rejectDuplicateKeys: true }), 'the protected header of the Status List Token');
   return {
     typ: structure.protectedHeader.get(COSE.typ),
     alg: structure.protectedHeader.get(COSE.alg),

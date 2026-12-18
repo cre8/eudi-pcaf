@@ -1,0 +1,46 @@
+# RP_WS_SM_IssuerIntegrity_065b_UF
+
+## Objective
+
+Verify that the Relying Party rejects a credential in mdoc format whose signing certificate has expired by just more than the declared clock tolerance.
+
+## References
+
+- [RFC5280] section 6.1
+- [ISO/IEC 18013-5] section 9.3.1 (not verified)
+- [RFC5280] section 6.1.3
+- [CIR 2024/2982 amended] Annex II
+
+## Profile applicability
+
+- Relying Party requests credentials in ISO/IEC 18013-5 mdoc format.
+
+## EUDI-wallet relevancy
+
+EUDI_generic | EUDI_required
+
+## Technology
+
+- Presentation of a credential in ISO/IEC 18013-5 mdoc format.
+
+## Preconditions
+
+1. The Relying Party is set to `default_configuration_rp_1`.
+2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
+3. Test case `RP_WS_IA_MainInteraction_001b` passed in the same environment.
+
+## Test Scenario
+
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its signing certificate, issued under the same anchor, has expired `T_skew` plus the boundary margin (the greater of `T_skew` and 60 seconds) ago.
+
+## Expected results
+
+1. The Relying Party rejects the presentation: its verification result reports a failure and releases no attribute value from the presentation, and the endpoint receiving the Authorization Response does not answer with HTTP status 5xx.
+
+## Comments
+
+[RFC5280] section 6.1.3 (a)(2) requires of every certificate of the path: "The certificate validity period includes the current time." It names no tolerance. A Relying Party that applies its clock tolerance to certificates as well still finds the certificate expired. The MSO was signed two days ago, within the validity period of the certificate.
+
+The boundary margin is derived from the clock tolerance `T_skew` that the Relying Party declares (ICS RP.P.4): it is the greater of `T_skew` and 60 seconds, so the time value lies at twice the declared tolerance from the current time and at least one minute beyond the tolerance. That is far enough for a deterministic verdict: the clocks of the test environment and of the Relying Party are synchronised, a time in the past only moves further out while the step runs, and a time in the future comes closer only by the seconds between the moment the test environment builds the artifact and the moment the Relying Party evaluates it. It is close enough to show a tolerance more generous than the declared one: a Relying Party that tolerates twice the declared `T_skew` or more (one minute more, for a declared `T_skew` below one minute) accepts and fails, which the test cases with a value at `T_skew` plus one hour cannot show.
+
+Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

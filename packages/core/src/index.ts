@@ -28,3 +28,5 @@ export * from './issuer/integrity-checks';
 export * from './issuer/attestation';
 // Issue 20: grant checks and faults
 export * from './issuer/grant-faults';
+// Where a fault is carried, and so where its rejection is evidence (`REJ`)
+export * from './issuer/fault-requests';

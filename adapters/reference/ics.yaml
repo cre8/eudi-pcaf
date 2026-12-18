@@ -19,6 +19,14 @@ RP.P.11: 1048576  # maximum Authorization Response size, bytes
 RP.P.12: Reject  # PID whose administrative expiry date has passed
 RP.P.13: "Yes"  # rejects an SD-JWT VC whose signing certificate does not name its iss (URI SAN, or its URL host as DNS SAN where it has no URI SAN; no iss, no check)
 RP.P.14: "Yes"  # rejects an mdoc whose IssuerAuth declares ES384 over a P-256 document signer key (it accepts only ES256 with P-256)
+RP.P.15: "Yes"  # accepts SHA-384 and SHA-512 digests: SD-JWT VC _sd_alg sha-384, sha-512 (with the matching sd_hash), MSO digestAlgorithm SHA-384, SHA-512
+RP.P.16: "Yes"  # accepts an mdoc IssuerAuth and device signature under COSE -9 (ESP256), and lists -9 in vp_formats_supported
+RP.P.17: "Yes"  # is configured with a credential query that sets multiple to true (default_query_pid_multiple)
+RP.P.18: "Yes"  # is configured with a credential query that uses claim_sets (default_query_pid_claim_sets)
+RP.P.19: "Yes"  # sends transaction_data of a type that returns hashes in the KB-JWT (OpenID4VP Appendix B.3.3.1), with default_query_pid_transaction_data
+RP.P.20: "Yes"  # encrypts the request object for a wallet that posts an encryption key in wallet_metadata (ECDH-ES, A128GCM or A256GCM)
+RP.P.21: "Yes"  # applies T_skew also to the validityInfo of an MSO and to the expiration time of a CWT Status List Token and of an identifier list
+RP.P.22: "Yes"  # is configured with a claims path that holds null (default_query_pid_nationalities_all)
 RP.R.1: "Yes"   # checks the revocation status of PIDs
 RP.R.2: Reject
 RP.R.3: None
@@ -31,4 +39,4 @@ RP.R.9: "Yes"   # checks the revocation status of QEAAs, PuB-EAAs and non-qualif
 RP.T.1: PT1H
 RP.T.2: PT1H    # grace period G: a stale list is used and signalled as trust-list-stale
 RP.T.3: "Yes"
-RP.T.4: Keep    # a version whose seal fails is not loaded; the last valid one stays in use
+RP.T.4: Keep    # a version whose seal or signature fails, or that cannot be retrieved or read, is not loaded; the last valid one stays in use

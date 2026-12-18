@@ -31,12 +31,12 @@ EUDI_generic | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_002a` passed in the same environment.
+3. Test case `RP_AP_SM_Revocation_001aQ` passed in the same environment.
 4. Every credential presented in this test case references a status list URI from which the Relying Party has not retrieved a status list before.
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_qeaa` in which the Conformance Wallet presents `default_credential_qeaa` in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that its `exp` claim is set to the current time minus `T_skew` minus one hour.
+1. Perform a presentation for `default_query_qeaa` in which the Conformance Wallet presents `default_credential_qeaa` in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that its `iat` claim lies one hour before its `exp` claim, and its `exp` claim is the current time minus `T_skew` minus one hour.
 
 ## Expected results
 

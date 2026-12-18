@@ -31,7 +31,7 @@ EUDI_specific | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_002b` passed in the same environment.
+3. Test case `RP_AP_SM_Revocation_032Q` passed in the same environment.
 4. Every credential presented in this test case references a status list URI from which the Relying Party has not retrieved a status list before.
 5. The `status` element of the MSO of every presented credential carries an `identifier_list` entry (`id`, `uri`) that references an identifier list in CWT format (`application/identifierlist+cwt`) served by the Test Status Provider.
 6. The identifier list served for each presented credential does not contain the credential's identifier.
@@ -39,7 +39,7 @@ EUDI_specific | EUDI_required
 ## Test Scenario
 
 1. Perform a presentation for `default_query_qeaa` in which the Conformance Wallet presents `default_credential_qeaa` in a valid Authorization Response, while one bit of the signature value of the referenced identifier list is flipped.
-2. Perform a presentation for `default_query_qeaa` in which the Conformance Wallet presents `default_credential_qeaa` in a valid Authorization Response, while the expiration time (4) of the referenced identifier list lies `T_skew` plus one hour in the past.
+2. Perform a presentation for `default_query_qeaa` in which the Conformance Wallet presents `default_credential_qeaa` in a valid Authorization Response, while the issued at claim (6) of the referenced identifier list lies one hour before its expiration time (4), and its expiration time lies `T_skew` plus one hour in the past.
 3. Perform a presentation for `default_query_qeaa` in which the Conformance Wallet presents `default_credential_qeaa` in a valid Authorization Response, while the referenced identifier list is signed by a certificate issued by `CA-X`.
 
 ## Expected results

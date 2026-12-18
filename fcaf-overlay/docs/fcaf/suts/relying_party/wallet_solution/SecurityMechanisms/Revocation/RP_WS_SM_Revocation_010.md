@@ -44,4 +44,6 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
+This test case is the positive control for the unhappy-flow test cases that present an mdoc whose MSO references an identifier list. When it fails, those test cases cannot produce a meaningful verdict in the same environment.
+
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

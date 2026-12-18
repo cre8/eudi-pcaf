@@ -29,7 +29,7 @@ EUDI_generic | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_004b` passed in the same environment.
+3. Test case `RP_AP_SM_Revocation_001bE` passed in the same environment.
 4. Every credential presented in this test case references a status list URI from which the Relying Party has not retrieved a status list before.
 
 ## Test Scenario

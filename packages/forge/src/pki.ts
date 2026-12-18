@@ -36,6 +36,8 @@ export interface EntitySpec {
   separateRevocationAnchor?: boolean;
   /** `PP-E`: the anchor certificate has expired. */
   expiredAnchor?: boolean;
+  /** `PP-F`: the anchor certificate is not yet valid (it becomes valid one day after the PKI is made). */
+  notYetValidAnchor?: boolean;
   /**
    * `PP-W`: its PID/Issuance service is withdrawn. ETSI TS 119 602 Annex D gives PID Providers lists no service status,
    * so the list carries only its PID/Revocation service (TrustMechanisms_006).
@@ -49,8 +51,8 @@ export interface EntitySpec {
    */
   qeaaService?: 'granted' | 'not-qualified' | 'withdrawn';
   /**
-   * `PP-I`: its signers are issued by an intermediate CA `CA-PP-I-INT` under its anchor, which allows one intermediate
-   * (the certificate path test cases of IssuerIntegrity).
+   * `PP-I`: its signers are issued by an intermediate CA `CA-PP-I-INT` under its anchor, which allows two intermediate
+   * CA certificates below it (the certificate path test cases of IssuerIntegrity).
    */
   intermediate?: boolean;
   /** `EP-A`: on no list; the rulebook of the credential defines its anchor `CA-EP-A`. */
@@ -73,6 +75,7 @@ export const ENTITIES: EntitySpec[] = [
   { id: 'PP-C', host: 'pp-c.rp-test' },
   { id: 'PP-D', list: 'TL-PID', host: 'pp-d.rp-test' },
   { id: 'PP-E', list: 'TL-PID', expiredAnchor: true, host: 'pp-e.rp-test' },
+  { id: 'PP-F', list: 'TL-PID', notYetValidAnchor: true, host: 'pp-f.rp-test' },
   { id: 'PP-W', list: 'TL-PID', issuanceWithdrawn: true, host: 'pp-w.rp-test' },
   { id: 'PP-I', list: 'TL-PID', intermediate: true, host: 'pp-i.rp-test' },
   { id: 'QP-A', trustedList: 'TL-QEAA', qeaaService: 'granted', host: 'qp-a.rp-test' },
@@ -85,6 +88,9 @@ export const ENTITIES: EntitySpec[] = [
   { id: 'WP-W', list: 'TL-WP', issuanceWithdrawn: true, walletSolution: { name: 'WP-W Wallet' }, host: 'wp-w.rp-test' },
   // On `TL-WP` only from its second version (PP_Inf_003), which the Test Wallet Provider publishes.
   { id: 'WP-C', walletSolution: { name: 'WP-C Wallet' }, host: 'wp-c.rp-test' },
+  // A Wallet Provider whose WIA and KA signers are issued by an intermediate CA (`CA-WP-I-INT`) under its anchor. On the
+  // `TL-WP` of the issuer suite only, which the Test Wallet Provider publishes (issuer catalogue section 3.2).
+  { id: 'WP-I', intermediate: true, walletSolution: { name: 'WP-I Wallet' }, host: 'wp-i.rp-test' },
   { id: 'AC-A', list: 'TL-AC', host: 'ac-a.rp-test' },
   { id: 'RC-A', list: 'TL-RC', host: 'rc-a.rp-test' },
   { id: 'CA-X', host: 'ca-x.rp-test' },
@@ -123,6 +129,13 @@ export interface TestPki {
   trustedListOperators: Record<TrustedListId, CertifiedKey>;
   /** The Relying Party's access certificate, issued by `AC-A`. */
   relyingPartyAccess: CertifiedKey;
+  /**
+   * Serves the CRL of a CA made after the test PKI (a signer fault that issues an mdoc document signer under a CA of
+   * its own) and sets the CA's `crlDistributionPoint`; a CA that has one keeps it. Set by a harness that serves the
+   * CRLs of the test PKI (`startHarness`). Without it such a document signer names `<issuer URI>/crl`, which nobody
+   * serves.
+   */
+  serveCrl?: (ca: CertifiedKey) => Promise<void>;
 }
 
 const subjectFor = (organization: string, commonName: string): NameAttributeInput[] => [
@@ -192,6 +205,17 @@ export async function createSelfSignedCa(
 }
 
 /**
+ * A property in which the certificate of a certificate path fault differs from the profile (signers.ts): another key
+ * usage, basic constraints of a CA, or a signature made with a key other than that of the certificate named as issuer.
+ */
+export interface CertificateVariation {
+  keyUsage?: KeyUsageType[];
+  basicConstraints?: { cA: boolean; pathLenConstraint?: number };
+  /** Signs the certificate instead of the key of `issuer`, whose name and key identifier the certificate still carries. */
+  signedBy?: CryptoKey;
+}
+
+/**
  * An mdoc document signer certificate in the profile of ISO/IEC 18013-5 Annex B (Table B.3): `keyUsage`
  * digitalSignature and the extended key usage `1.0.18013.5.1.2`, both critical, authority and subject key identifiers,
  * an issuer alternative name, a CRL distribution point, and the issuer's country in the subject.
@@ -202,7 +226,7 @@ export async function createDocumentSigner(
   commonName: string,
   validity: { notBefore: Date; notAfter: Date },
   uri = `https://${organization.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.rp-test`,
-  options: { extensions?: X509Extension[]; extendedKeyUsage?: boolean } = {},
+  options: { extensions?: X509Extension[]; extendedKeyUsage?: boolean } & CertificateVariation = {},
 ): Promise<CertifiedKey> {
   const key = await generateEcKeyPair();
   const certificate = await createCertificate({
@@ -213,11 +237,12 @@ export async function createDocumentSigner(
     notBefore: validity.notBefore,
     notAfter: validity.notAfter,
     signatureAlgorithm: 'ES256',
-    keyUsage: ['digitalSignature'],
+    keyUsage: options.keyUsage ?? ['digitalSignature'],
+    ...(options.basicConstraints ? { basicConstraints: options.basicConstraints } : {}),
     crlDistributionPoints: [issuer.crlDistributionPoint ?? `${uri}/crl`],
     extensions: [...annexBExtensions(uri, options.extendedKeyUsage ?? true), ...(options.extensions ?? [])],
     hasher: keyIdHasher,
-    signer: (tbs) => signEs256(issuer.key.privateKey, tbs),
+    signer: (tbs) => signEs256(options.signedBy ?? issuer.key.privateKey, tbs),
   });
   return { certificate, key, chain: [certificate, ...issuer.chain] };
 }
@@ -233,6 +258,8 @@ export async function createEndEntity(
     uris?: string[];
     keyUsage?: KeyUsageType[];
     extensions?: X509Extension[];
+    basicConstraints?: CertificateVariation['basicConstraints'];
+    signedBy?: CryptoKey;
   },
 ): Promise<CertifiedKey> {
   const key = await generateEcKeyPair();
@@ -245,25 +272,27 @@ export async function createEndEntity(
     notAfter: options.notAfter,
     signatureAlgorithm: 'ES256',
     keyUsage: options.keyUsage ?? ['digitalSignature'],
+    ...(options.basicConstraints ? { basicConstraints: options.basicConstraints } : {}),
     subjectAlternativeNames:
       options.dnsNames || options.uris ? { dnsNames: options.dnsNames, uris: options.uris } : undefined,
     ...(options.extensions ? { extensions: options.extensions } : {}),
     hasher: keyIdHasher,
-    signer: (tbs) => signEs256(issuer.key.privateKey, tbs),
+    signer: (tbs) => signEs256(options.signedBy ?? issuer.key.privateKey, tbs),
   });
   return { certificate, key, chain: [certificate, ...issuer.chain] };
 }
 
 /**
  * A CA certificate issued by `issuer`: an intermediate CA (`cA` true, path length 0, `keyUsage` keyCertSign and
- * cRLSign), or, with `cA` false, a certificate that only claims to issue certificates (IssuerIntegrity_034).
+ * cRLSign), or, with `cA` false, a certificate that only claims to issue certificates (IssuerIntegrity_034). The
+ * certificate path faults give it another path length constraint (an intermediate CA above another one) or key usage.
  */
 export async function createIntermediateCa(
   issuer: CertifiedKey,
   organization: string,
   commonName: string,
   validity: { notBefore: Date; notAfter: Date },
-  options: { cA?: boolean } = {},
+  options: { cA?: boolean; pathLenConstraint?: number; keyUsage?: KeyUsageType[]; signedBy?: CryptoKey } = {},
 ): Promise<CertifiedKey> {
   const key = await generateEcKeyPair();
   const cA = options.cA ?? true;
@@ -275,10 +304,11 @@ export async function createIntermediateCa(
     notBefore: validity.notBefore,
     notAfter: validity.notAfter,
     signatureAlgorithm: 'ES256',
-    basicConstraints: cA ? { cA: true, pathLenConstraint: 0 } : { cA: false },
-    keyUsage: ['keyCertSign', 'crlSign'],
+    basicConstraints: cA ? { cA: true, pathLenConstraint: options.pathLenConstraint ?? 0 } : { cA: false },
+    keyUsage: options.keyUsage ?? ['keyCertSign', 'crlSign'],
     hasher: keyIdHasher,
-    signer: (tbs) => signEs256(issuer.key.privateKey, tbs),
+    // `signedBy`: the certificate names `issuer` and carries the signature of another key (a look-alike of the issuer).
+    signer: (tbs) => signEs256(options.signedBy ?? issuer.key.privateKey, tbs),
   });
   return { certificate, key, chain: [certificate, ...issuer.chain] };
 }
@@ -314,8 +344,16 @@ export async function createCertificateForKey(
   });
 }
 
-/** A self-signed end-entity certificate, as used for the scheme operator certificates of the test lists. */
-export async function createSelfSignedSigner(organization: string, commonName: string, now: Date): Promise<CertifiedKey> {
+/**
+ * A self-signed end-entity certificate, as used for the scheme operator certificates of the test lists; `names` gives
+ * it subject alternative names (the self-signed signer of an SD-JWT VC names the issuer, as the issuer's own does).
+ */
+export async function createSelfSignedSigner(
+  organization: string,
+  commonName: string,
+  now: Date,
+  names: { dnsNames?: string[]; uris?: string[] } = {},
+): Promise<CertifiedKey> {
   const key = await generateEcKeyPair();
   const certificate = await createCertificate({
     subject: subjectFor(organization, commonName),
@@ -325,10 +363,43 @@ export async function createSelfSignedSigner(organization: string, commonName: s
     notAfter: new Date(now.getTime() + 5 * YEAR),
     signatureAlgorithm: 'ES256',
     keyUsage: ['digitalSignature'],
+    ...(names.dnsNames || names.uris ? { subjectAlternativeNames: { dnsNames: names.dnsNames, uris: names.uris } } : {}),
     hasher: keyIdHasher,
     signer: (tbs) => signEs256(key.privateKey, tbs),
   });
   return { certificate, key, chain: [certificate] };
+}
+
+/**
+ * A self-signed certificate with the extensions of an mdoc document signer (ISO/IEC 18013-5 Annex B, Table B.3), so
+ * that the missing issuer is its only difference from a document signer certificate (`mdoc.self-signed`).
+ */
+export async function createSelfSignedDocumentSigner(organization: string, commonName: string, now: Date, uri: string): Promise<CertifiedKey> {
+  const key = await generateEcKeyPair();
+  const certificate = await createCertificate({
+    subject: subjectFor(organization, commonName),
+    subjectPublicKey: key.publicJwk,
+    serialNumber: randomSerial(),
+    ...documentSignerValidity(now),
+    signatureAlgorithm: 'ES256',
+    keyUsage: ['digitalSignature'],
+    crlDistributionPoints: [`${uri}/crl`],
+    extensions: annexBExtensions(uri, true),
+    hasher: keyIdHasher,
+    signer: (tbs) => signEs256(key.privateKey, tbs),
+  });
+  return { certificate, key, chain: [certificate] };
+}
+
+/**
+ * The certificate with one bit of its signature value flipped (the last octet of the DER encoding, which is the end of
+ * the ECDSA value `s`): the certificate still parses, names the same subject, issuer and key, and its signature does
+ * not verify.
+ */
+export function withBrokenSignature(certificate: Certificate): Certificate {
+  const der = new Uint8Array(certificate.der);
+  der[der.length - 1] ^= 0x01;
+  return parseCertificate(der);
 }
 
 /** `id-tsl-kp-tslSigning` (ETSI TS 119 612 clause 5.7.1): the extended key usage of a Trusted List signer. */
@@ -346,13 +417,30 @@ export const TRUSTED_LIST_OPERATORS: Record<TrustedListId, { territory: string; 
  * `id-tsl-kp-tslSigning`, a subject key identifier, and `cA` false.
  */
 export async function createTrustedListSigner(list: TrustedListId, now: Date): Promise<CertifiedKey> {
-  const { territory, name } = TRUSTED_LIST_OPERATORS[list];
+  return createListSigner(TRUSTED_LIST_OPERATORS[list].territory, TRUSTED_LIST_OPERATORS[list].name, `${list} signer`, now);
+}
+
+/** The subject of the scheme operator certificate of a LoTE, which the Relying Party is configured with. */
+export const LOTE_SCHEME_OPERATOR = { organization: 'RP conformance test scheme operator', commonName: (list: LoteListId) => `${list} scheme operator` };
+
+/**
+ * A certificate with the subject and the profile of the scheme operator certificate of `list` and a key of its own: it
+ * is not the certificate the Relying Party is configured with (a LoTE, the LOTL) or the one the LOTL names in its
+ * pointer (`TL-QEAA`). The look-alike signer faults of the trust lists sign a version with it, so the key is the only
+ * property in which the signer differs from the scheme operator's.
+ */
+export function createSchemeOperatorLookalike(list: LoteListId | TrustedListId, now: Date): Promise<CertifiedKey> {
+  if (list === 'LOTL' || list === 'TL-QEAA') return createTrustedListSigner(list, now);
+  return createSelfSignedSigner(LOTE_SCHEME_OPERATOR.organization, LOTE_SCHEME_OPERATOR.commonName(list), now);
+}
+
+async function createListSigner(territory: string, name: string, commonName: string, now: Date): Promise<CertifiedKey> {
   const key = await generateEcKeyPair();
   const certificate = await createCertificate({
     subject: [
       ['countryName', territory],
       ['organizationName', name],
-      ['commonName', `${list} signer`],
+      ['commonName', commonName],
     ],
     subjectPublicKey: key.publicJwk,
     serialNumber: randomSerial(),
@@ -399,12 +487,16 @@ async function createEntity(spec: EntitySpec, now: Date, crlDistributionPointOf?
   };
   const anchorValidity = spec.expiredAnchor
     ? { notBefore: new Date(now.getTime() - 2 * YEAR), notAfter: new Date(now.getTime() - DAY) }
-    : { notBefore: new Date(now.getTime() - 30 * DAY), notAfter: new Date(now.getTime() + 10 * YEAR) };
+    : spec.notYetValidAnchor
+      ? // The signing certificates below it are valid now, as those of every other entity: the anchor is the only difference.
+        { notBefore: new Date(now.getTime() + DAY), notAfter: new Date(now.getTime() + 10 * YEAR) }
+      : { notBefore: new Date(now.getTime() - 30 * DAY), notAfter: new Date(now.getTime() + 10 * YEAR) };
   const issuerUri = `https://${spec.host}`;
   const issuanceAnchor = withCrl(
     await createSelfSignedCa(spec.id, `CA-${spec.id}`, anchorValidity, {
       uri: issuerUri,
-      ...(spec.intermediate ? { pathLenConstraint: 1 } : {}),
+      // Two, so a path with a second intermediate CA exists (IssuerIntegrity_044, _048); `CA-PP-I-INT` itself allows none.
+      ...(spec.intermediate ? { pathLenConstraint: 2 } : {}),
     }),
     `CA-${spec.id}`,
   );
@@ -488,7 +580,7 @@ export async function createTestPki(
   }
   const schemeOperators = {} as Record<LoteListId, CertifiedKey>;
   for (const list of ['TL-PID', 'TL-PUB', 'TL-WP', 'TL-AC', 'TL-RC'] as LoteListId[]) {
-    schemeOperators[list] = await createSelfSignedSigner('RP conformance test scheme operator', `${list} scheme operator`, now);
+    schemeOperators[list] = await createSelfSignedSigner(LOTE_SCHEME_OPERATOR.organization, LOTE_SCHEME_OPERATOR.commonName(list), now);
   }
   const trustedListOperators = {
     LOTL: await createTrustedListSigner('LOTL', now),
@@ -499,7 +591,13 @@ export async function createTestPki(
 }
 
 /** The Relying Party's access certificate per ETSI TS 119 411-8, issued under the anchor of `AC-A`. */
-async function createRelyingPartyAccessCertificate(acA: TestEntity, now: Date, host: string): Promise<CertifiedKey> {
+export async function createRelyingPartyAccessCertificate(
+  acA: TestEntity,
+  now: Date,
+  host: string,
+  /** Default: valid from one day ago for one year. The request faults issue one outside its validity period. */
+  validity: { notBefore: Date; notAfter: Date } = { notBefore: new Date(now.getTime() - DAY), notAfter: new Date(now.getTime() + YEAR) },
+): Promise<CertifiedKey> {
   const key = await generateEcKeyPair();
   const accessCertificate = await createAccessCertificate({
     policy: 'NCP-l-eudiwrp',
@@ -515,8 +613,8 @@ async function createRelyingPartyAccessCertificate(acA: TestEntity, now: Date, h
     subjectPublicKey: key.publicJwk,
     issuerCertificate: acA.anchors.issuance.certificate.der,
     serialNumber: randomSerial(),
-    notBefore: new Date(now.getTime() - DAY),
-    notAfter: new Date(now.getTime() + YEAR),
+    notBefore: validity.notBefore,
+    notAfter: validity.notAfter,
     signatureAlgorithm: 'ES256',
     signer: (tbs: Uint8Array) => signEs256(acA.anchors.issuance.key.privateKey, tbs),
   });

@@ -1,13 +1,15 @@
-import { durationMs, type Ics, type PublishableList, type PublishedTrustList, type TestEnvironment, type TrustListAction } from '@eudi-pcaf/core';
+import { durationMs, type Ics, type PublishableList, type PublishedTrustList, type TestEnvironment, type TrustListAction, type TrustListEndpoint } from '@eudi-pcaf/core';
 import {
   buildSealedLote,
   buildTrustListVersion,
-  trustedListEntitiesOf,
+  defaultEntitiesOfList,
+  isRollback,
   buildTrustedLists,
   createEmptyCrl,
   TRUSTED_LIST_MEDIA_TYPE,
   type TrustedListId,
   createTestPki,
+  DEFAULT_TRANSACTION_DATA,
   defaultEntitiesOf,
   defaultQueries,
   issueRegistrationCertificate,
@@ -17,9 +19,40 @@ import {
   type CertifiedKey,
 } from '@eudi-pcaf/forge';
 import { StatusProvider } from '@eudi-pcaf/status-provider';
-import { TrustInfrastructure } from '@eudi-pcaf/trust-infrastructure';
+import { type TrustListBehaviour, TrustInfrastructure } from '@eudi-pcaf/trust-infrastructure';
 
 const LISTS: LoteListId[] = ['TL-PID', 'TL-PUB', 'TL-WP', 'TL-AC', 'TL-RC'];
+
+/** How the Test Trust Infrastructure answers for the list of a step whose endpoint fails. */
+const behaviourOf = (endpoint: TrustListEndpoint | undefined): TrustListBehaviour | undefined => {
+  switch (endpoint?.kind) {
+    case 'status':
+      return { status: endpoint.status, ...(endpoint.contentType ? { contentType: endpoint.contentType } : {}), ...(endpoint.body !== undefined ? { body: endpoint.body } : {}) };
+    case 'content':
+      return { contentType: endpoint.contentType, body: endpoint.body };
+    case 'unreachable':
+      return { unreachable: true };
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * Lets a signer fault have the CRL of a CA it creates served (`TestPki.serveCrl`): an empty CRL signed by that CA,
+ * published like those of the test PKI, as `<CA name>-<n>.crl` in the namespace. The number keeps the CRLs of CAs with
+ * the same name apart (every test case makes its own), so a Relying Party that caches CRLs by URL never checks a
+ * document signer against the CRL of another CA.
+ */
+function serveCrlsOfFaultCas(pki: TestPki, trust: TrustInfrastructure, namespace: string): void {
+  let count = 0;
+  pki.serveCrl = async (ca) => {
+    if (ca.crlDistributionPoint) return;
+    const name = (ca.certificate.subject.commonName ?? 'CA').replace(/[^A-Za-z0-9-]+/g, '-');
+    const path = `${name}-${++count}.crl`;
+    trust.publish(namespace, path, await createEmptyCrl(ca), CRL_MEDIA_TYPE);
+    ca.crlDistributionPoint = trust.urlOf(namespace, path);
+  };
+}
 
 export interface HarnessOptions {
   runId: string;
@@ -41,8 +74,9 @@ export interface Harness {
   env: TestEnvironment;
   namespace: string;
   /**
-   * Publishes a new version of `TL-PID` or `TL-QEAA` with the given entities (default: `default_trust_configuration_rp`)
-   * and the changes and fault of a trust-list step, if any.
+   * Publishes a new version of a list with the given entities (default: `default_trust_configuration_rp`) and the
+   * changes and fault of a trust-list step, if any. A version of the LOTL comes with a version of `TL-QEAA`: the one
+   * its pointer leads to (a step), or the one of `default_trust_configuration_rp` (no step: both are restored).
    */
   publishList(list: PublishableList, entities?: string[], action?: TrustListAction): Promise<{ version: number; publishedAt: Date }>;
   /** The path of a list below the namespace, as the Test Trust Infrastructure logs its retrievals. */
@@ -90,10 +124,12 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
     LOTL: trust.urlOf(options.namespace, TRUSTED_LIST_PATHS.LOTL),
     'TL-QEAA': trust.urlOf(options.namespace, TRUSTED_LIST_PATHS['TL-QEAA']),
   };
+  // The mdoc signer faults that issue a document signer under a CA of their own have its CRL served too.
+  serveCrlsOfFaultCas(pki, trust, options.namespace);
   // Sequence numbers count up across the lists of a run; each list remembers the one of its latest version.
   let sequenceNumber = 1;
   const latest = new Map<string, number>();
-  const pathOf = (list: PublishableList) => (list === 'TL-QEAA' ? TRUSTED_LIST_PATHS['TL-QEAA'] : list);
+  const pathOf = (list: PublishableList) => (list === 'TL-QEAA' || list === 'LOTL' ? TRUSTED_LIST_PATHS[list] : list);
   const graceMs = durationMs(String(options.ics.items['RP.T.2'] ?? '')) ?? 0;
   const publishLote = async (list: LoteListId, entities = defaultEntitiesOf(pki, list)) => {
     const url = trust.urlOf(options.namespace, list);
@@ -103,11 +139,24 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
     const { version } = trust.publish(options.namespace, list, jws);
     return { version, publishedAt };
   };
+  /** The LOTL and `TL-QEAA` of `default_trust_configuration_rp`, as new versions. */
+  const publishTrustedLists = async () => {
+    const trustedLists = await buildTrustedLists({ pki, locations, sequenceNumber });
+    latest.set('TL-QEAA', sequenceNumber);
+    latest.set('LOTL', sequenceNumber++);
+    const publishedAt = new Date();
+    trust.publish(options.namespace, TRUSTED_LIST_PATHS['TL-QEAA'], trustedLists['TL-QEAA'], TRUSTED_LIST_MEDIA_TYPE);
+    const { version } = trust.publish(options.namespace, TRUSTED_LIST_PATHS.LOTL, trustedLists.LOTL, TRUSTED_LIST_MEDIA_TYPE);
+    return { version, publishedAt };
+  };
   const publishList = async (list: PublishableList, entities?: string[], action?: TrustListAction) => {
-    if (!action && list !== 'TL-QEAA') return publishLote(list, entities);
+    if (!action) {
+      if (list === 'LOTL') return publishTrustedLists();
+      if (list !== 'TL-QEAA') return publishLote(list, entities);
+    }
     const built = await buildTrustListVersion(action ?? { kind: 'trust-list', list }, {
       pki,
-      entities: entities ?? (list === 'TL-QEAA' ? trustedListEntitiesOf(pki) : defaultEntitiesOf(pki, list)),
+      entities: entities ?? defaultEntitiesOfList(pki, list),
       sequenceNumber,
       previousSequenceNumber: latest.get(list) ?? 1,
       location: trust.urlOf(options.namespace, list),
@@ -116,9 +165,14 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
     });
     sequenceNumber++;
     // A rolled back version does not become the latest one; the next version counts on from the one before it.
-    if (!action?.faults?.includes('trust-list.rollback')) latest.set(list, built.sequenceNumber);
+    if (!isRollback(action?.faults?.[0])) latest.set(list, built.sequenceNumber);
     const publishedAt = new Date();
-    const { version } = trust.publish(options.namespace, pathOf(list), built.body, built.contentType);
+    // The `TL-QEAA` a version of the LOTL points to is there before the LOTL that leads to it.
+    if (built.companion) {
+      latest.set(built.companion.list, built.companion.sequenceNumber);
+      trust.publish(options.namespace, pathOf(built.companion.list), built.companion.body, built.companion.contentType);
+    }
+    const { version } = trust.publish(options.namespace, pathOf(list), built.body, built.contentType, behaviourOf(action?.endpoint));
     return { version, publishedAt };
   };
   for (const list of LISTS) {
@@ -131,11 +185,7 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
       schemeOperatorCertificatePem: pki.schemeOperators[list].certificate.pem,
     });
   }
-  const trustedLists = await buildTrustedLists({ pki, locations, sequenceNumber: sequenceNumber++ });
-  latest.set('TL-QEAA', sequenceNumber - 1);
-  for (const list of ['LOTL', 'TL-QEAA'] as TrustedListId[]) {
-    trust.publish(options.namespace, TRUSTED_LIST_PATHS[list], trustedLists[list], TRUSTED_LIST_MEDIA_TYPE);
-  }
+  await publishTrustedLists();
   const access = pki.relyingPartyAccess;
   const queries = defaultQueries(pki);
   const env: TestEnvironment = {
@@ -163,6 +213,7 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
         .map(([, query]) => query),
     ),
     queries,
+    transactionData: DEFAULT_TRANSACTION_DATA,
     ics: options.ics,
   };
   return {

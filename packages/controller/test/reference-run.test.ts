@@ -21,9 +21,9 @@ describe('run against the reference Relying Party', () => {
     expect(notPassed).toEqual([]);
     const runs = (results: { testCase: string; flow: string }[]) => results.map((r) => `${r.testCase} ${r.flow}`).sort();
     expect(runs(report.results)).toEqual(runs(definitions.flatMap((d) => flowsOf(d).map((flow) => ({ testCase: d.id, flow })))));
-    // 420 test cases in both flows, 31 only via redirects and 19 only via the DC API.
-    expect(report.results.filter((r) => r.flow === 'redirect')).toHaveLength(451);
-    expect(report.results.filter((r) => r.flow === 'dc-api')).toHaveLength(439);
+    // 885 test cases in both flows, 43 only via redirects and 27 only via the DC API.
+    expect(report.results.filter((r) => r.flow === 'redirect')).toHaveLength(928);
+    expect(report.results.filter((r) => r.flow === 'dc-api')).toHaveLength(912);
     const written = JSON.parse(await readFile(reportPath, 'utf8'));
     const control = (flow: string) =>
       written.results.find((r: { testCase: string; flow: string }) => r.testCase === 'RP_WS_IA_MainInteraction_001a' && r.flow === flow);
@@ -36,7 +36,8 @@ describe('run against the reference Relying Party', () => {
       dcApi: { protocol: 'openid4vp-v1-signed' },
     });
     expect(control('dc-api').steps[0].statusLog).toHaveLength(1);
-  }, 600_000);
+    // 1840 runs take about 450 seconds on a developer machine (2026-12-18); the limit leaves room for a slower one.
+  }, 900_000);
 
   // Harness design section 6: with concurrency the verdicts stay the same, the trust-changing test cases run after the
   // others, and the report keeps definition order.

@@ -19,3 +19,7 @@ export * from './issuer-integrity';
 export * from './issuer-grant';
 // Issue 27
 export * from './attestation-rulebook';
+export * from './jws-verify';
+// Issuer catalogue section 8.7
+export * from './issued-output';
+export * from './type-metadata';

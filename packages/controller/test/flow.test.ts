@@ -1,6 +1,6 @@
 import type { Expectation, RelyingPartyResult } from '@eudi-pcaf/core';
 import { describe, expect, it } from 'vitest';
-import { evaluateFlowCodes, type FlowEvaluationInput, forgedRedirectUri, responseCodeOf, type TransactionTrace, unknownRequestUri } from '../src/flow';
+import { evaluateFlowCodes, evaluateNoSuccess, type FlowEvaluationInput, forgedRedirectUri, responseCodeOf, type TransactionTrace, unknownRequestUri } from '../src/flow';
 
 // The flow codes of RP_WS_IA_ProtocolFlow fail for each way a Relying Party can get the flow wrong, so a PASS against
 // the reference Relying Party (reference-run.test.ts) is not vacuous.
@@ -59,6 +59,26 @@ describe('front end, request_uri, error and resend codes', () => {
     expect(verdictOf(['RESEND_REJ'], { response: json({}, 400), trace: trace(), result: success })).toBe('PASS');
     expect(verdictOf(['RESEND_REJ'], { response: json({}, 200), trace: trace(), result: success })).toBe('FAIL');
     expect(verdictOf(['RESEND_REJ'], { response: json({}, 400), trace: trace(), result: { outcome: 'failure', raw: {} } })).toBe('FAIL');
+  });
+});
+
+// Catalogue section 8.9: after an error response with an unknown code or another `state`, only a success, released
+// attributes or HTTP 5xx fail; a failed transaction, a refused error response and an open transaction pass.
+describe('NO_SUCCESS', () => {
+  const result = (outcome: RelyingPartyResult['outcome'], releasedAttributes?: Record<string, unknown>): RelyingPartyResult => ({ outcome, releasedAttributes, raw: {} });
+
+  it('passes for a failed or an open transaction, whatever 2xx or 4xx the endpoint answered', () => {
+    expect(evaluateNoSuccess(result('failure'), 200, true).verdict).toBe('PASS');
+    expect(evaluateNoSuccess(result('failure'), 400, true).verdict).toBe('PASS');
+    expect(evaluateNoSuccess(result('pending'), 200, true).verdict).toBe('PASS');
+    expect(evaluateNoSuccess(result('pending'), undefined, true).verdict).toBe('PASS');
+  });
+
+  it('fails for a success, released attributes or HTTP 5xx, and is inconclusive when nothing was delivered', () => {
+    expect(evaluateNoSuccess(result('success'), 200, true)).toMatchObject({ verdict: 'FAIL', reason: 'the verification result reports success' });
+    expect(evaluateNoSuccess(result('pending', { family_name: 'Mustermann' }), 200, true)).toMatchObject({ verdict: 'FAIL', reason: 'attributes were released' });
+    expect(evaluateNoSuccess(result('failure'), 500, true).verdict).toBe('FAIL');
+    expect(evaluateNoSuccess(result('pending'), undefined, false).verdict).toBe('INCONCLUSIVE');
   });
 });
 

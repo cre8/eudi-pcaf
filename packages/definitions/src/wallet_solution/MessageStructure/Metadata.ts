@@ -41,4 +41,15 @@ export const definitions = [
   }),
   vpFormats(formats.sdJwtVc),
   vpFormats(formats.mdoc),
+  // Coverage audit of 2026-12-18 (catalogue section 8.10).
+  metadata({
+    number: 5,
+    objective: 'Verify that the request of the Relying Party carries its metadata in `client_metadata`, as a JSON object.',
+    references: ['[OpenID4VP] section 5.1, 11.1'],
+    checks: ['client-metadata'],
+    rule: 'The request object has a `client_metadata` member that is a JSON object, not the string of its JSON serialisation. Verifier metadata that the request object carries as members of its own, outside `client_metadata`, is recorded in the check detail.',
+    comments: [
+      '[OpenID4VP] section 5.1: `client_metadata` is "A JSON object containing the Verifier metadata values". The JSON serialisation as a string is the form of an object-valued parameter in a URL query, not in a request object. `jwks`, `encrypted_response_enc_values_supported` or `vp_formats_supported` as members of the request object itself are parameters a Wallet does not know and ignores (section 5), so a request that carries them only there carries no metadata; `RP_WS_MS_Metadata_001`, `_002` and `_004` then cannot be evaluated either.',
+    ],
+  }),
 ];

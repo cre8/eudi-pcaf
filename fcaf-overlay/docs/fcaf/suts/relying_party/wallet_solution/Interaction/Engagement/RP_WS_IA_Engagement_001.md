@@ -2,12 +2,14 @@
 
 ## Objective
 
-Verify that the Relying Party invokes the wallet on the same device with the custom URL scheme `haip-vp://`, the custom URL scheme `openid4vp://` or an https URL.
+Verify that the Relying Party invokes the wallet on the same device with the custom URL scheme `haip-vp://`, the custom URL scheme `eu-eaap://`, the custom URL scheme `openid4vp://` or an https URL.
 
 ## References
 
 - [HAIP] section 5.1
 - [OpenID4VP] section 9
+- [CIR 2024/2982 amended] Annex II OIDFVP-HAIP-REDIRECTS-03
+- [ETSI TS 119 472-2] section 6.4.1
 - [CIR 2024/2982 amended] Annex II
 
 ## Profile applicability
@@ -33,7 +35,7 @@ EUDI_generic | EUDI_required
 
 ## Expected results
 
-1. The invocation URI uses the scheme `haip-vp`, `openid4vp` or `https`.
+1. The invocation URI uses the scheme `haip-vp`, `eu-eaap`, `openid4vp` or `https`.
 
 ## Comments
 
