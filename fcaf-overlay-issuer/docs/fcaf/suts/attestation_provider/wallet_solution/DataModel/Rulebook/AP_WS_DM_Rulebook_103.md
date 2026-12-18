@@ -8,8 +8,9 @@
 
 ## References
 
-- [SD-JWT VC] section 4.3.1
-- [SD-JWT VC] section 5
+- [SD-JWT VC draft-28] section 5.3
+- [SD-JWT VC draft-28] section 5.3.1
+- [SD-JWT VC draft-28] section 6
 
 ## Profile applicability
 
@@ -39,7 +40,7 @@ EUDI_generic | EUDI_optional
 
 ## Expected results
 
-1. The Provider issues the attestation (HTTP 200) in SD-JWT VC format. It passes format, `issuer-trust` to the entity of the Provider's category, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. `vct#integrity`, if the attestation carries it, is a string of one or more `sha256-`, `sha384-` or `sha512-` hash expressions. For an https `vct`, what a GET of that URL answers with HTTP 200 is a JSON object whose `vct` is the one of the attestation and whose bytes match `vct#integrity`. An https `vct` that does not serve the document (the retrieval is a MAY of section 4.3.1), and a `vct` that is no https URL, for which the specification defines no retrieval, are recorded (`type-metadata`).
+1. The Provider issues the attestation (HTTP 200) in SD-JWT VC format. It passes format, `issuer-trust` to the entity of the Provider's category, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. `vct#integrity`, if the attestation carries it, is a string of one or more `sha256-`, `sha384-` or `sha512-` hash expressions. For an https `vct`, what a GET of that URL answers with HTTP 200 is a JSON object whose `vct` is the one of the attestation and whose bytes match `vct#integrity`. An https `vct` that does not serve the document (section 5.3.1 says only that Type Metadata "might be retrievable" from it), and a `vct` that is no https URL, for which the specification defines no retrieval, are recorded (`type-metadata`).
 
 ## Comments
 

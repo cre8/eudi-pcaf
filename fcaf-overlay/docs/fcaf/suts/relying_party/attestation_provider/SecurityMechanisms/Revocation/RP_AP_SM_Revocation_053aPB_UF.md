@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a PuB-EAA whose status in a valid Status L
 
 - [Token Status List] section 5.1, 7.1, 8.3
 - [ARF] Annex 2, PuBPNot_06, VCR_13
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (1) (Token Status List draft-20), point (5) EAA-5.2.10.1-06
 
 ## Profile applicability
 

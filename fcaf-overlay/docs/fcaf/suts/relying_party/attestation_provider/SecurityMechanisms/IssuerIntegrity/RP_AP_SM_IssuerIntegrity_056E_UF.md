@@ -7,7 +7,7 @@ Verify that the Relying Party rejects a non-qualified EAA in mdoc format whose I
 ## References
 
 - [ISO/IEC 18013-5] section 9.1.2, 9.3.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

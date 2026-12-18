@@ -10,6 +10,7 @@ import {
   acc,
   all,
   comments,
+  coreFunctions,
   defineTestCase,
   type Expectation,
   fetched,
@@ -55,7 +56,7 @@ const freshness = (format: FormatWording) =>
     references: [
       format === sdJwtVc ? '[Token Status List] section 5.1, 8.3' : '[Token Status List] section 5.2, 8.3',
       '[ARF] Annex 2, VCR_14',
-      '[CIR 2024/2979 amended] Annex II',
+      coreFunctions.statusListToken(format.credentialFormat),
     ],
     profile: [format.profile, ics.checksPidRevocation],
     relevancy: relevancy.genericOptional,
@@ -80,7 +81,7 @@ export const definitions = [
     id: testCaseId('PP', 'SM', 'Revocation', 31),
     objective:
       'Verify that the Relying Party accepts a credential in mdoc format whose MSO status element names the certificate that signs the referenced Status List Token, and validates the token against that certificate.',
-    references: ['[ISO/IEC 18013-5 ed2]', '[Token Status List] section 5.2, 8.3', '[RFC8392] section 7.2', '[CIR 2024/2979 amended] Annex II'],
+    references: ['[ISO/IEC 18013-5 ed2]', '[Token Status List] section 5.2, 8.3', '[RFC8392] section 7.2', coreFunctions.statusListCertificate],
     profile: [mdoc.profile, ics.checksPidRevocation],
     relevancy: relevancy.genericOptional,
     technology: [mdoc.technology, mdoc.statusListTechnology],

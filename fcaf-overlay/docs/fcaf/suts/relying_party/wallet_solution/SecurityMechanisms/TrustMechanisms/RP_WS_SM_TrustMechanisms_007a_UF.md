@@ -7,7 +7,7 @@ Verify that the Relying Party stops accepting PIDs in SD-JWT VC format from a PI
 ## References
 
 - [ARF] Annex 2, OIA_15a
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [HAIP] section 6.1.1
 - [RFC5280] section 6.1
 - [ETSI TS 119 602]

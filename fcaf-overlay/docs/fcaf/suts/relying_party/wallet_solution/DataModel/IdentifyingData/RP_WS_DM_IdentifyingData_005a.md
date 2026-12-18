@@ -7,7 +7,7 @@ Verify that the Relying Party releases the age-over attribute of a PID in SD-JWT
 ## References
 
 - [PID rulebook]
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

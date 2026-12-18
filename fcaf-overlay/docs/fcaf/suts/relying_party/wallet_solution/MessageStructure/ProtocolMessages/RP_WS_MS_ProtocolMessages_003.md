@@ -7,7 +7,7 @@ Verify that the Relying Party uses a fresh `nonce` of sufficient entropy in ever
 ## References
 
 - [OpenID4VP] section 5.2, 14.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

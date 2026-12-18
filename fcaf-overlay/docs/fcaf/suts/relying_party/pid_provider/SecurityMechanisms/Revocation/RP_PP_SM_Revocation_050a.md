@@ -12,7 +12,7 @@ Verify that the Relying Party uses a Status List Token in JWT format whose signe
 - [Token Status List] section 11.3
 - [ARF] Annex 2, PPNot_05, VCR_13, VCR_14
 - [ETSI TS 119 602]
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (1) (Token Status List draft-20), point (5) EAA-5.2.10.1-06
 
 ## Profile applicability
 

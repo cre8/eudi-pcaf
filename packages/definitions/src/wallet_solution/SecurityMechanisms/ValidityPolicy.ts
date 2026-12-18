@@ -13,6 +13,7 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   relevancy,
   scenario,
   step,
@@ -42,7 +43,7 @@ const administrativeExpiry = (format: FormatWording) =>
   defineTestCase({
     id: testCaseId('WS', 'SM', 'Validity', 20, format.letter),
     objective: `Verify that the Relying Party handles a PID in ${format.name} format whose administrative expiry date has passed, while its technical validity has not ended, as the policy it declares says.`,
-    references: ['[PID rulebook]', '[ARF] section 5', format === sdJwtVc ? '[SD-JWT VC] section 2.4' : '[ISO/IEC 18013-5] section 9.3.1', '[CIR 2024/2982 amended] Annex II'],
+    references: ['[PID rulebook]', '[ARF] section 5', format === sdJwtVc ? '[SD-JWT VC draft-28] section 2.4' : '[ISO/IEC 18013-5] section 9.3.1', protocols.response(format.credentialFormat)],
     profile: [format.profile],
     relevancy: relevancy.specificOptional,
     technology: [format.technology],
@@ -76,7 +77,7 @@ export const definitions = [
   defineTestCase({
     id: testCaseId('WS', 'SM', 'Validity', 4),
     objective: 'Record how the Relying Party handles a credential in SD-JWT VC format whose issuance time lies in the future.',
-    references: ['[RFC7519] section 4.1.6', '[RFC9901] section 7.1', '[SD-JWT VC] section 2.4', '[CIR 2024/2982 amended] Annex II'],
+    references: ['[RFC7519] section 4.1.6', '[RFC9901] section 7.1', '[SD-JWT VC draft-28] section 2.4', protocols.response('dc+sd-jwt')],
     profile: [sdJwtVc.profile],
     relevancy: relevancy.genericUndefined,
     technology: [sdJwtVc.technology],

@@ -166,7 +166,7 @@ describe('issued PID in SD-JWT VC: output checks', () => {
     });
   }
 
-  // SD-JWT VC section 2.2.2.2 (3.2.2.2 in draft 13): `iat` "MAY be included in Disclosures".
+  // SD-JWT VC section 2.2.2.3 (draft 28; 3.2.2.2 in draft 13): `iat` "MAY be included in Disclosures".
   it('a selectively disclosable iat passes: the validity checks read it from its disclosure', async () => {
     const credential = await issueSd({ claims: { ...sdClaims(), iat: Math.floor(Date.now() / 1000) } });
     expect(JSON.parse(Buffer.from(credential.split('~')[0].split('.')[1], 'base64url').toString()).iat).toBeUndefined();
@@ -175,7 +175,7 @@ describe('issued PID in SD-JWT VC: output checks', () => {
     for (const check of ['validity-period', 'validity-declared'] as const) expect(result.checks.find((c) => c.check === check)?.status, check).toBe('pass');
   });
 
-  // SD-JWT VC section 2.2.2.1: "The vct value MUST be a case-sensitive string".
+  // SD-JWT VC section 2.2.2.1: "Its value MUST be a case-sensitive string".
   it('a vct that is an array of the requested value fails exactly format', async () => {
     const credential = await issueSd({ vct: [PID_VCT] as unknown as string });
     const result = await validateSd(credential, output([]));
@@ -209,14 +209,14 @@ describe('type-metadata', () => {
     const body = new TextEncoder().encode(JSON.stringify({ vct }));
     const integrity = `sha256-${Buffer.from(await crypto.subtle.digest('SHA-256', body)).toString('base64')}`;
     const fetchTypeMetadata = async (url: string) => (url === typeMetadataUrl(vct) ? { status: 200, body } : { status: 404, body: new Uint8Array() });
-    // SD-JWT VC section 4.3.1: the Type Metadata is retrieved from the `vct` URL itself, not from a `/.well-known/vct` path.
+    // SD-JWT VC section 5.3.1: the Type Metadata is retrieved from the `vct` URL itself, not from a `/.well-known/vct` path.
     expect(typeMetadataUrl(vct)).toBe(vct);
     expect(await checkTypeMetadata({ vct, 'vct#integrity': integrity }, fetchTypeMetadata)).toMatch(/vct#integrity matches/);
     expect(await checkTypeMetadata({ vct }, fetchTypeMetadata)).toBe(`Type Metadata retrieved from ${vct}`);
     await expect(checkTypeMetadata({ vct, 'vct#integrity': 'sha256-AAAA' }, fetchTypeMetadata)).rejects.toThrow(/does not match/);
-    // Only the strongest algorithm named counts (W3C SRI): a matching sha256 beside a wrong sha512 does not match.
+    // Only the strongest algorithm named counts (SD-JWT VC section 6): a matching sha256 beside a wrong sha512 does not match.
     await expect(checkTypeMetadata({ vct, 'vct#integrity': `${integrity} sha512-AAAA` }, fetchTypeMetadata)).rejects.toThrow(/does not match/);
-    // Section 4.3.1: the Type Metadata "MAY be retrieved" from an https vct; a URL that does not serve it is recorded,
+    // Section 5.3.1: the Type Metadata "might be retrievable" from an https vct; a URL that does not serve it is recorded,
     // also for an issuer that serves the document only under the `/.well-known/vct` path of earlier drafts.
     expect(await checkTypeMetadata({ vct: 'https://issuer.rp-test/other' }, fetchTypeMetadata)).toMatch(/not retrievable from https:\/\/issuer.rp-test\/other \(HTTP 404\).*\(recorded\)$/);
     const wellKnownOnly = async (url: string) => (url === 'https://issuer.rp-test/.well-known/vct/pid/1' ? { status: 200, body } : { status: 404, body: new Uint8Array() });

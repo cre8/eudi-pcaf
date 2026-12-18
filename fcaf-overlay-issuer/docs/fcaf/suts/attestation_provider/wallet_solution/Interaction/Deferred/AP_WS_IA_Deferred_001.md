@@ -7,6 +7,7 @@ Verify that a deferred response carries `transaction_id` and `interval`, and tha
 ## References
 
 - [OpenID4VCI] section 9
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

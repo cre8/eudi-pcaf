@@ -9,6 +9,7 @@ Verify that the notification endpoint of the PID Provider rejects a request whos
 - [RFC 9449] sections 4.2, 4.3, 7.1 and 11.1
 - [RFC 8725] section 2.1
 - [OpenID4VCI] section 11
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

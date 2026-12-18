@@ -6,9 +6,9 @@ Verify that every `uri#integrity` of a logo, background image or SVG template in
 
 ## References
 
-- [SD-JWT VC] section 4.5.1
-- [SD-JWT VC] section 4.5.1.2.2
-- [SD-JWT VC] section 5
+- [SD-JWT VC draft-28] section 5.5.1
+- [SD-JWT VC draft-28] section 5.5.1.2.2
+- [SD-JWT VC draft-28] section 6
 
 ## Profile applicability
 
@@ -44,9 +44,9 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
-NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 4.3.1 makes the retrieval from the `vct` URL a MAY. A URL the ICS declares must serve the document.
+NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 5.3.1 says only that Type Metadata "might be retrievable" from an https `vct`, so a type without it there is no failure. A URL the ICS declares must serve the document.
 
-SD-JWT VC section 5: "The value MUST be an "integrity metadata" string as defined in Section 3 of [W3C.SRI]", and the Consumer verifies the retrieved document against it, so a wallet does not show a logo or template whose value is wrong. Section 4.5.1.2.2: placeholders use "an identifier defined in the claim metadata" and "MUST only be used in the text content of the SVG template".
+SD-JWT VC section 6: "The value MUST be an "integrity metadata" string as defined in Section 3 of [W3C.SRI]", and the Consumer verifies the retrieved document against it, so a wallet does not show a logo or template whose value is wrong ("If verification fails ... the retrieved document MUST be rejected and MUST NOT be processed further"). Section 5.5.1.2.2: placeholders use "an identifier defined in the claim metadata" and "MUST only be used in the text content of the SVG template".
 
 NOT APPLICABLE also where the published Type Metadata names no logo, background image or SVG template.
 

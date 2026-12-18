@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a credential in mdoc format whose IssuerAu
 
 - [ISO/IEC 18013-5] section 9.1.2, 9.3.1
 - [RFC9052] section 4.2, 4.4
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

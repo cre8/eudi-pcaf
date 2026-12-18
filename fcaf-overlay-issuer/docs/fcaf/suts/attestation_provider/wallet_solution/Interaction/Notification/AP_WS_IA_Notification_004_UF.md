@@ -11,6 +11,7 @@
 - [OpenID4VCI] section 11
 - [OpenID4VCI] section 11.3
 - [RFC 6750] sections 3 and 3.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

@@ -9,7 +9,7 @@ Verify that the Relying Party does not use an expired Status List Token in CWT f
 - [Token Status List] section 5.2, 8.3
 - [RFC8392] section 7.2
 - [ARF] Annex 2, VCR_13, VCR_14
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-07, EAA-6.2.10.1-08
 
 ## Profile applicability
 

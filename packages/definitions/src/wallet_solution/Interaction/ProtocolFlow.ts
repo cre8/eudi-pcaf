@@ -22,6 +22,7 @@ import {
   pidQueryOf,
   preconditions,
   presentation,
+  protocols,
   QUERY_PID,
   recorded,
   type Relevancy,
@@ -68,7 +69,7 @@ const flowTestCase = (testCase: FlowTestCase) =>
   defineTestCase({
     id: testCaseId('WS', 'IA', 'ProtocolFlow', testCase.number, '', testCase.unhappyFlow),
     objective: testCase.objective,
-    references: [...testCase.references, '[CIR 2024/2982 amended] Annex II'],
+    references: [...testCase.references, protocols.flow(testCase.flow, 'dc+sd-jwt')],
     profile: [ics.requestsSdJwtVc, ...(testCase.flow ? [flows[testCase.flow].profile] : []), ...(testCase.profile ?? [])],
     relevancy: testCase.relevancy ?? relevancy.genericRequired,
     technology: [SD_JWT_VC, ...(testCase.flow ? [flows[testCase.flow].technology] : [])],

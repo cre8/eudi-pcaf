@@ -11,7 +11,7 @@ Verify that the Relying Party does not treat a PID in mdoc format as not revoked
 - [ISO/IEC 18013-5 ed2]
 - [HAIP] section 5.3.1
 - [ARF] Annex 2, VCR_01b, VCR_13, VCR_14
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-01.2, EAA-6.2.10.1-05, EAA-6.2.10.1-13.1
 
 ## Profile applicability
 

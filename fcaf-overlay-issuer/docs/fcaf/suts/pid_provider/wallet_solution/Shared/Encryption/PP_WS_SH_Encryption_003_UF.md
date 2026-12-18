@@ -7,6 +7,7 @@ Verify that the PID Provider rejects a JWK for response encryption whose point i
 ## References
 
 - [RFC 8725] section 3.4
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, clause 5 CRYPTO-5-01
 
 ## Profile applicability
 

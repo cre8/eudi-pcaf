@@ -7,6 +7,7 @@ Verify that the registration certificate's `entitlement` matches the Provider's 
 ## References
 
 - [ARF] Annex 2, RPRC_15, RPRC_23, ISSU_24a, ISSU_24b, Reg_10e
+- [CIR 2024/2982 amended] Article 4(1), Annex I point 2 ISS-MDATA-REG_CERT-4.2.3-04, clause 4.2.3 ISS-MDATA-REG_CERT-4.2.3-01, ISS-MDATA-REG_CERT-4.2.3-05, ISS-MDATA-REG_CERT-4.2.3-06
 
 ## Profile applicability
 

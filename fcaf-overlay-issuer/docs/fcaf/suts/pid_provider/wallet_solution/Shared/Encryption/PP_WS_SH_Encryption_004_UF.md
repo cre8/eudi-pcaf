@@ -10,6 +10,7 @@ Verify that the PID Provider rejects an encrypted credential request whose JWE d
 - [OpenID4VCI] section 10
 - [OpenID4VCI] section 8.3.1.2
 - [RFC 7516] section 5.2
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, clause 5 CRYPTO-5-01
 
 ## Profile applicability
 

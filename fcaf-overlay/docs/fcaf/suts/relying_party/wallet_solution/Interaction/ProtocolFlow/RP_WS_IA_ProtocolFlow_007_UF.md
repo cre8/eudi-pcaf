@@ -9,7 +9,7 @@ Verify that the front end of the Relying Party releases no result when the `redi
 - [OpenID4VP] section 8.2, 13.3
 - [HAIP] section 5.1
 - [OpenID4VP] section 14.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05, clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01
 
 ## Profile applicability
 

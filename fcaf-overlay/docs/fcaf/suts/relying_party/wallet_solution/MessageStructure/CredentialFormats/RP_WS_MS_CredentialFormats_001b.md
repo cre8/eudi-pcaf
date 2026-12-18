@@ -8,7 +8,7 @@ Verify that the DCQL query of the Relying Party's request for a credential in md
 
 - [OpenID4VP] section 6, 6.1, 6.1.1, 6.3, 7, B.2.3, B.3.5
 - [HAIP] section 5.3.1, 5.3.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

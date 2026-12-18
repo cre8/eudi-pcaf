@@ -321,13 +321,13 @@ const RECEIVED_FAULTS = {
     'its decrypted payload carries the `state` of T1, another transaction of the Relying Party that is still open, instead of the `state` of T2',
     'redirect',
   ),
-  // The type and the issuer of an SD-JWT VC (SD-JWT VC section 2.2.2.1, 2.2.2.2).
+  // The type and the issuer of an SD-JWT VC (SD-JWT VC section 2.2.2.1, 2.2.2.3).
   'credential.vct-missing': credential('format', 'its Issuer-signed JWT carries no `vct` claim'),
   'credential.vct-number': credential('format', 'its `vct` claim is the number `1` instead of a string'),
   'credential.vct-array': credential('format', 'its `vct` claim is an array whose only element is the type the request asks for, instead of a string'),
   'credential.iss-missing': credential(null, 'its Issuer-signed JWT carries no `iss` claim'),
   'credential.iss-number': credential('issuer-trust', 'its `iss` claim is the number `1` instead of a string'),
-  // Shapes of an SD-JWT VC (SD-JWT VC section 2.2.2.4, RFC 9901 section 4.2).
+  // Shapes of an SD-JWT VC (SD-JWT VC section 2.2.2.5, RFC 9901 section 4.2).
   'credential.no-selective-disclosure': credential(
     null,
     'none of its claims is selectively disclosable: the Issuer-signed JWT carries every attribute as a plain claim and no `_sd` claim, and the SD-JWT has no disclosure',

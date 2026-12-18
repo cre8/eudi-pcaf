@@ -7,7 +7,7 @@ Verify that the `transaction_data` of the Relying Party's request is well-formed
 ## References
 
 - [OpenID4VP] section 5.1, 8.4, B.3.3.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

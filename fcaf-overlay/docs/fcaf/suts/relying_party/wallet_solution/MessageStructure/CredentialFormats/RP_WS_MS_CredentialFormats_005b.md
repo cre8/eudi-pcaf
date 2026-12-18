@@ -7,7 +7,7 @@ Verify that the `credential_sets` of the Relying Party's DCQL query for credenti
 ## References
 
 - [OpenID4VP] section 6, 6.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

@@ -25,6 +25,7 @@ import {
   pid,
   preconditions,
   presentation,
+  protocols,
   type Relevancy,
   rej,
   rejOrAcc,
@@ -78,7 +79,7 @@ const ucPresentation = (testCase: PresentationTestCase) => {
   return defineTestCase({
     id: testCaseId('WS', 'UC', 'Presentation', testCase.number, testCase.variant ?? testCase.format.letter, unhappyFlow),
     objective: testCase.objective,
-    references: [...testCase.references, '[CIR 2024/2982 amended] Annex II'],
+    references: [...testCase.references, protocols.response(testCase.format.credentialFormat)],
     profile: [testCase.format.profile, ics.requestsEaa, ...(testCase.profile ?? [])],
     relevancy: testCase.relevancy,
     technology: [testCase.format.technology],
@@ -360,7 +361,7 @@ const multiple = (format: FormatWording) => {
   return defineTestCase({
     id: testCaseId('WS', 'UC', 'Presentation', 14, format.letter),
     objective: `Verify that the Relying Party accepts two presentations in ${format.name} format for a credential query that sets \`multiple\` to \`true\`.`,
-    references: ['[OpenID4VP] section 6.1, 8.1, 8.6', '[CIR 2024/2982 amended] Annex II'],
+    references: ['[OpenID4VP] section 6.1, 8.1, 8.6', protocols.response(format.credentialFormat)],
     profile: [format.profile, ics.usesMultiple],
     relevancy: relevancy.genericOptional,
     technology: [format.technology],

@@ -8,7 +8,7 @@ Record whether the Relying Party accepts a credential in SD-JWT VC format whose 
 
 - [RFC7515] section 4.1.6
 - [RFC5280] section 6.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

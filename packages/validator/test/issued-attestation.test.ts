@@ -103,7 +103,7 @@ describe('issued default_credential_A in SD-JWT VC (QEAA of QP-T)', () => {
     expect(result.failures).toEqual([check]);
   });
 
-  // SD-JWT VC section 2.2.2.2 (3.2.2.2 in draft 13): `iat` "MAY be included in Disclosures".
+  // SD-JWT VC section 2.2.2.3 (draft 28; 3.2.2.2 in draft 13): `iat` "MAY be included in Disclosures".
   it('a selectively disclosable iat passes attestation-disclosure and the validity checks', async () => {
     const credential = await issueSd({ claims: { ...DEFAULT_CREDENTIAL_A_CLAIMS, iat: Math.floor(Date.now() / 1000) } });
     expect(JSON.parse(Buffer.from(credential.split('~')[0].split('.')[1], 'base64url').toString()).iat).toBeUndefined();

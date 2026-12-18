@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a non-qualified EAA whose status in a vali
 
 - [Token Status List] section 5.2, 7.1, 8.3
 - [ARF] Annex 2, VCR_13
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-07, EAA-6.2.10.1-08
 
 ## Profile applicability
 

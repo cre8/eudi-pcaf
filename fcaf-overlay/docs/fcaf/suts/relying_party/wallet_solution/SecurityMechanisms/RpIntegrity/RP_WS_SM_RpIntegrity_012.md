@@ -7,8 +7,8 @@ Verify that the `verifier_info` of the Relying Party's request is well-formed, a
 ## References
 
 - [OpenID4VP] section 5.1, 5.11
-- [ETSI TS 119 472-2]
-- [CIR 2024/2982 amended] Annex II
+- [ETSI TS 119 472-2] clause 6.3.2.2 OIDFVP-HAIP-COMMON-REQ-RO-01
+- [CIR 2024/2982 amended] Article 3(4), Annex II point (16) OIDFVP-HAIP-COMMON-REQ-RO-13, clause 6.3.2.2 OIDFVP-HAIP-COMMON-REQ-RO-01
 
 ## Profile applicability
 
@@ -34,6 +34,8 @@ EUDI_generic | EUDI_required
 ## Comments
 
 [OpenID4VP] section 5.1: `credential_ids` is "A non-empty array of strings each referencing a Credential requested by the Verifier for which the attestation is relevant. Each string matches the id field in a DCQL Credential Query. If omitted, the attestation is relevant to all requested Credentials." A request without `verifier_info` passes this check and fails `RP_WS_SM_RpIntegrity_005`.
+
+Not checked here: OIDFVP-HAIP-COMMON-REQ-RO-14 of ETSI TS 119 472-2, clause 6.3.2.2, by which the entry that encloses the registration certificate "shall not contain the `credential_ids` member". This test case accepts a well-formed `credential_ids` on every entry, as [OpenID4VP] section 5.1 defines it.
 
 The Conformance Wallet does not answer the requests; the test case checks only what the Relying Party sends.
 

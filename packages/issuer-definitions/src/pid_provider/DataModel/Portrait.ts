@@ -56,7 +56,7 @@ const portrait002 = (format: FormatVariant, grant: GrantVariant) =>
     comments: [
       'PID Rulebook, SD-JWT VC encoding of `portrait`: the claim `picture`, "string; data URL containing the base64-encoded portrait in JPEG format".',
       'PID Rulebook, attribute `portrait`: "provided as encoded image data without the headers or blocks as specified in clause 5 of [ISO/IEC 19794-5], except for the image data itself (a JPEG)", encoded as `bstr` in mdoc.',
-      'A PID without a portrait and the empty value of a portrait opt-out (`PP_WS_DM_Portrait_001`) are recorded: the Rulebook makes the portrait mandatory only from the date it names. A JPEG 2000 image, which ISO/IEC 19794-5 also allows, is recorded as well. The size of the image is given in the check; one above 1 MiB is noted (SD-JWT VC section 6.8 has consumers "enforce reasonable size and content limits", a SHOULD for the consumer).',
+      'A PID without a portrait and the empty value of a portrait opt-out (`PP_WS_DM_Portrait_001`) are recorded: the Rulebook makes the portrait mandatory only from the date it names. A JPEG 2000 image, which ISO/IEC 19794-5 also allows, is recorded as well. The size of the image is given in the check; one above 1 MiB is noted (SD-JWT VC section 7.9 says that implementations "should restrict the set of accepted media types, enforce reasonable size and content limits", a lower-case "should" for the consumer).',
       ...OUTPUT_COMMENTS,
     ],
   });

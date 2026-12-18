@@ -6,9 +6,9 @@ Record whether the Relying Party accepts a credential in SD-JWT VC format whose 
 
 ## References
 
-- [SD-JWT VC] section 2.2.2.2
+- [SD-JWT VC draft-28] section 2.2.2.3
 - [RFC9901] section 9.7
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -38,6 +38,6 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
-Informational (catalogue section 8.4): [SD-JWT VC] section 2.2.2.2 forbids the Issuer to put `exp` in a disclosure, and no sentence of [SD-JWT VC] or [RFC9901] requires the Relying Party to refuse the credential. [RFC9901] section 9.7 requires that Verifiers "ensure that all claims they deem necessary for checking the validity of an SD-JWT in the given context are present (or disclosed, respectively)".
+Informational (catalogue section 8.4): [SD-JWT VC draft-28] section 2.2.2.3 forbids the Issuer to put `exp` in a disclosure, and no sentence of [SD-JWT VC draft-28] or [RFC9901] requires the Relying Party to refuse the credential. [RFC9901] section 9.7 requires that Verifiers "ensure that all claims they deem necessary for checking the validity of an SD-JWT in the given context are present (or disclosed, respectively)".
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

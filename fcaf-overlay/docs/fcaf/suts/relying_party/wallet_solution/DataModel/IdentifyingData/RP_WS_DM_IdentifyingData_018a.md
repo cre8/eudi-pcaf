@@ -8,9 +8,9 @@ Verify that the Relying Party releases the optional attributes of a PID in SD-JW
 
 - [PID rulebook]
 - [ARF] Annex 2, ARB_06
-- [SD-JWT VC] section 2.2
+- [SD-JWT VC draft-28] section 2.2
 - [RFC2397]
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

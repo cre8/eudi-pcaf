@@ -12,6 +12,7 @@ Verify that the error responses of the PID Provider are as the specifications de
 - [RFC 6750] section 3
 - [OpenID4VCI] sections 8.3.1.1 and 8.3.1.2
 - [OWASP API Security Top 10] API8:2023
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

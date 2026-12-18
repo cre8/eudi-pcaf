@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a `vp_token` whose entry for the credentia
 
 - [OpenID4VP] section 8.1, 8.6
 - [OpenID4VP] section B.3
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

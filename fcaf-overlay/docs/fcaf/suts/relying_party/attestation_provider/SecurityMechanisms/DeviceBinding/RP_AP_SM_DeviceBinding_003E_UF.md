@@ -9,7 +9,7 @@ Verify that the Relying Party rejects a presentation of a non-qualified EAA in S
 - [RFC9901] section 7.3
 - [OpenID4VP] section 8.6
 - [HAIP] section 6.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(3), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

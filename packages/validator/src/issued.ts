@@ -122,7 +122,7 @@ export interface IssuedOutputOptions {
   fetchTypeMetadata?: (url: string) => Promise<FetchedDocument>;
   /**
    * `type-metadata` and the `type-metadata-*` checks: the URL the ICS declares for the Type Metadata of the
-   * configuration's type (`ICS-02.type_metadata.<format>`), for a `vct` that is no https URL (SD-JWT VC section 4.3.3).
+   * configuration's type (`ICS-02.type_metadata.<format>`), for a `vct` that is no https URL (SD-JWT VC section 5.3.3).
    */
   typeMetadataUrl?: string;
   /** `pid-extension`: the claims a published rulebook documents for a domestic `vct`. */
@@ -190,9 +190,16 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
       if (header.typ !== 'dc+sd-jwt') fail(`typ is ${String(header.typ)}, expected dc+sd-jwt`);
       if (!Array.isArray(header.x5c) || header.x5c.length === 0 || header.x5c.some((c) => typeof c !== 'string')) fail('x5c is missing');
       x5c = header.x5c as string[];
-      // SD-JWT VC section 2.2.2.1: "The vct value MUST be a case-sensitive string". Not compared as text: an array of one
+      // SD-JWT VC section 2.2.2.1: "Its value MUST be a case-sensitive string". Not compared as text: an array of one
       // element reads like its element.
       if (typeof payload.vct !== 'string') fail(`vct ${JSON.stringify(payload.vct)} is not a JSON string`);
+      // SD-JWT VC section 2.2.2.2 (draft 28): the value of `aka_vcts` "MUST be a non-empty array of case-sensitive
+      // strings", and "The array MUST NOT contain the value of the vct claim of the SD-JWT VC".
+      if (payload.aka_vcts !== undefined) {
+        const aka = payload.aka_vcts;
+        if (!Array.isArray(aka) || aka.length === 0 || !aka.every((type) => typeof type === 'string')) fail(`aka_vcts ${JSON.stringify(aka)} is not a non-empty array of strings`);
+        if ((aka as string[]).includes(payload.vct as string)) fail(`aka_vcts contains the value of vct, ${String(payload.vct)}`);
+      }
       if (!options.expectedVct.includes(payload.vct as string)) fail(`vct ${String(payload.vct)} is not the requested ${options.expectedVct.join(', ')}`);
     });
 
@@ -230,7 +237,7 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
       return `${count} disclosures`;
     });
 
-    // `iat` MAY be in a Disclosure (SD-JWT VC section 2.2.2.2; `exp` and `nbf` must not): the time claims of the
+    // `iat` MAY be in a Disclosure (SD-JWT VC section 2.2.2.3; `exp` and `nbf` must not): the time claims of the
     // credential are those of the issuer-signed payload, with `iat` from its Disclosure where the payload has none.
     const times = (): Record<string, unknown> => (payload.iat === undefined && claims?.iat !== undefined ? { ...payload, iat: claims.iat } : payload);
 
@@ -370,9 +377,11 @@ export function checkDeclaredValidity(periodSeconds: number, output: IssuedOutpu
 }
 
 /**
- * The URL the Type Metadata of an https `vct` is retrieved from: the `vct` itself (SD-JWT VC section 4.3.1, 6.3.1 in
- * draft 13: "If the type is a URL using the HTTPS scheme, Type Metadata MAY be retrieved from it"). The
- * `/.well-known/vct` path of earlier drafts is no longer part of the specification.
+ * The URL the Type Metadata of an https `vct` is retrieved from: the `vct` itself (SD-JWT VC section 5.3.1, draft 28:
+ * "If the type is a URL using the HTTPS scheme, Type Metadata might be retrievable from that URL", and "The Type
+ * Metadata is retrieved from that URL using an HTTP GET request"). The `/.well-known/vct` path of the first drafts is
+ * not part of the specification (its document history, -07: "Remove the requirement to insert a .well-known part for
+ * vct URLs").
  */
 export function typeMetadataUrl(vct: string): string {
   if (new URL(vct).protocol !== 'https:') fail(`vct ${vct} is not an https URL`);
@@ -383,9 +392,10 @@ export function typeMetadataUrl(vct: string): string {
 const SRI_HASH = /^(sha256|sha384|sha512)-([A-Za-z0-9+/_-]+={0,2})(?:\?[\x21-\x7E]*)?$/;
 
 /**
- * The hash expressions of a `vct#integrity` value. SD-JWT VC section 4.3.1 (6.3.1 in draft 13): "its value
- * `vct#integrity` MUST be an "integrity metadata" string", whatever the `vct` is: one or more `sha256-`, `sha384-` or
- * `sha512-` hash expressions separated by white space. A value without any is no hash of the Type Metadata document.
+ * The hash expressions of a `vct#integrity` value. SD-JWT VC section 5.3 (draft 28): "If the claim vct#integrity is
+ * present in the SD-JWT VC, its value MUST be an "integrity metadata" string as defined in Section 6", whatever the
+ * `vct` is: one or more `sha256-`, `sha384-` or `sha512-` hash expressions separated by white space (section 6 takes
+ * the syntax from Section 3 of W3C Subresource Integrity). A value without any is no hash of the Type Metadata document.
  */
 export function integrityMetadata(value: unknown, claim = 'vct#integrity'): { algorithm: string; digest: string }[] {
   if (typeof value !== 'string') return fail(`${claim} is not a string`);
@@ -402,21 +412,22 @@ export function integrityMetadata(value: unknown, claim = 'vct#integrity'): { al
 const unpadded = (value: string) => value.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
 
 /**
- * `type-metadata` (`DM_PidSdJwt_006`, `AP_WS_DM_Rulebook_103`; SD-JWT VC sections 4.3.1 and 5): `vct#integrity`, when
- * present, is an integrity metadata string, for a URN `vct` too; for an https `vct`, the Type Metadata the URL serves
- * is a JSON object that names the same `vct` and matches `vct#integrity` (W3C Subresource Integrity). A URN `vct` has no
- * retrieval the specification defines; the check records that. It also records an https `vct` that does not serve the
- * document: section 4.3.1 says the Type Metadata "MAY be retrieved from it" and sections 4.3.2 to 4.3.4 name other
- * ways (a registry, a defined retrieval method, a local cache), so no MUST has the issuer publish it there. What it
- * does serve with HTTP 200 must be right ("A successful response MUST use an HTTP 200 status code and return a JSON
- * object").
+ * `type-metadata` (`DM_PidSdJwt_006`, `AP_WS_DM_Rulebook_103`; SD-JWT VC draft 28, sections 5.3, 5.3.1 and 6):
+ * `vct#integrity`, when present, is an integrity metadata string, for a URN `vct` too; for an https `vct`, the Type
+ * Metadata the URL serves is a JSON object that names the same `vct` (section 5.3: "the vct value in the retrieved
+ * document is identical to the reference used to retrieve it") and matches `vct#integrity` (section 6). A URN `vct` has
+ * no retrieval the specification defines; the check records that. It also records an https `vct` that does not serve
+ * the document: section 5.3.1 says the Type Metadata "might be retrievable from that URL" and sections 5.3.2 to 5.3.4
+ * name other ways (a registry, a defined retrieval method, a local cache), so no MUST has the issuer publish it there.
+ * What it does serve with HTTP 200 must be right ("A successful response carries a JSON object as defined in Section
+ * 5.2 as its content").
  */
 export async function checkTypeMetadata(payload: Record<string, unknown>, fetchTypeMetadata?: (url: string) => Promise<FetchedDocument>, declaredUrl?: string): Promise<string> {
   const vct = payload.vct;
   if (typeof vct !== 'string') return fail('vct is not a string');
   const integrity = payload['vct#integrity'] === undefined ? undefined : integrityMetadata(payload['vct#integrity']);
   // Issuer catalogue section 8.7: a type that is no https URL, whose Type Metadata the Provider publishes at the URL its
-  // ICS declares (SD-JWT VC section 4.3.3, "Using a Defined Retrieval Method"). The Provider said the document is there,
+  // ICS declares (SD-JWT VC section 5.3.3, "Using a Defined Retrieval Method"). The Provider said the document is there,
   // so a URL that does not serve it fails; what it serves names the `vct` and matches `vct#integrity`.
   if (!/^https:\/\//.test(vct) && declaredUrl) {
     if (!fetchTypeMetadata) return fail('the harness cannot fetch Type Metadata');
@@ -435,13 +446,14 @@ export async function checkTypeMetadata(payload: Record<string, unknown>, fetchT
   const url = typeMetadataUrl(vct);
   const noted = integrity ? '; vct#integrity is an integrity metadata string and cannot be matched' : '';
   const response = await fetchTypeMetadata(url).catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
-  if (typeof response === 'string') return `the Type Metadata is not retrievable from ${url} (${response}), which SD-JWT VC section 4.3.1 does not require${noted} (recorded)`;
-  if (response.status !== 200) return `the Type Metadata is not retrievable from ${url} (HTTP ${response.status}), which SD-JWT VC section 4.3.1 does not require${noted} (recorded)`;
+  if (typeof response === 'string') return `the Type Metadata is not retrievable from ${url} (${response}), which SD-JWT VC section 5.3.1 does not require${noted} (recorded)`;
+  if (response.status !== 200) return `the Type Metadata is not retrievable from ${url} (HTTP ${response.status}), which SD-JWT VC section 5.3.1 does not require${noted} (recorded)`;
   const metadata = attempt(() => JSON.parse(Buffer.from(response.body).toString('utf8')) as unknown, `the Type Metadata at ${url} is not JSON`);
   if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) return fail(`the Type Metadata at ${url} is not a JSON object`);
   if ((metadata as Record<string, unknown>).vct !== vct) fail(`the Type Metadata at ${url} names vct ${JSON.stringify((metadata as Record<string, unknown>).vct)}`);
   if (integrity) {
-    // W3C Subresource Integrity section 3.3.4: only the hash expressions of the strongest algorithm named count.
+    // SD-JWT VC section 6 (draft 28): "the Consumer MUST use the hash expressions with the strongest hash algorithm it
+    // supports; verification succeeds if the computed digest matches the digest value of any of those hash expressions".
     const strongest = ['sha512', 'sha384', 'sha256'].find((algorithm) => integrity.some((e) => e.algorithm === algorithm));
     const matches = integrity.some(({ algorithm, digest }) => algorithm === strongest && unpadded(createHash(algorithm).update(response.body).digest('base64')) === unpadded(digest));
     if (!matches) fail(`vct#integrity ${String(payload['vct#integrity'])} does not match the Type Metadata at ${url}`);

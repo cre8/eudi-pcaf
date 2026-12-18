@@ -34,8 +34,13 @@ export function describeKey(certificate: string | Uint8Array): string {
  */
 export const SD_HASH_ALGORITHMS: Record<string, string> = { 'sha-256': 'sha256', 'sha-384': 'sha384', 'sha-512': 'sha512' };
 
-/** The registered claims SD-JWT VC section 2.2.2.2 forbids in disclosures, when used in the SD-JWT. */
-const NOT_DISCLOSABLE = new Set(['iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'status']);
+/**
+ * The registered claims SD-JWT VC section 2.2.2.3 (draft 28) forbids in disclosures: "The following registered JWT
+ * claims, including any of their subclaims, when used in the SD-JWT component of an SD-JWT VC, MUST NOT be included in
+ * Disclosures and therefore MUST NOT be selectively disclosed". `aka_vcts` (section 2.2.2.2) is in the list since draft
+ * 18 and the subclaims since draft 19; `sub` and `iat` are the two claims the section says "MAY be included in Disclosures".
+ */
+export const NOT_DISCLOSABLE = new Set(['iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'aka_vcts', 'status']);
 
 interface Disclosure {
   salt: unknown;
@@ -48,8 +53,9 @@ interface Disclosure {
  * Checks the disclosures against the issuer-signed payload and returns the claims with the disclosed values. Fails on an
  * `_sd_alg` other than `sha-256`, a disclosure that is not a JSON array of two (array element) or three (object property)
  * elements where it is referenced, a digest that occurs more than once, a disclosed claim name that is `_sd`, `...` or
- * already present at its level, a top-level disclosure of a claim SD-JWT VC section 2.2.2.2 forbids in one (`iss`,
- * `exp`, …), and a disclosure that no digest references.
+ * already present at its level, a top-level disclosure of a claim SD-JWT VC section 2.2.2.3 forbids in one (`iss`,
+ * `exp`, …) or a disclosure of a subclaim of one (a member of `cnf` or `status`, an element of `aka_vcts`), and a
+ * disclosure that no digest references.
  */
 export function processDisclosures(
   payload: Record<string, unknown>,
@@ -84,18 +90,20 @@ export function processDisclosures(
     seen.add(digest as string);
     return byDigest.get(digest as string);
   };
-  const resolve = (value: unknown, top = false): unknown => {
+  // `within` names the top-level claim of `NOT_DISCLOSABLE` the value belongs to: none of its subclaims is disclosable.
+  const resolve = (value: unknown, top = false, within?: string): unknown => {
     if (Array.isArray(value)) {
       const out: unknown[] = [];
       for (const element of value) {
         const ref = element && typeof element === 'object' && !Array.isArray(element) && Object.keys(element).length === 1 ? (element as Record<string, unknown>)['...'] : undefined;
         if (ref === undefined) {
-          out.push(resolve(element));
+          out.push(resolve(element, false, within));
           continue;
         }
         const disclosure = reference(ref);
         if (!disclosure) continue; // a decoy or an element that is not disclosed
         if (disclosure.length !== 2) fail('the disclosure of an array element has three elements instead of two');
+        if (within) fail(`a disclosure carries an element of the claim ${within}, which SD-JWT VC does not let a disclosure carry`);
         used.add(ref as string);
         out.push(resolve(disclosure.value));
       }
@@ -103,7 +111,7 @@ export function processDisclosures(
     }
     if (value && typeof value === 'object') {
       const out: Record<string, unknown> = {};
-      for (const [key, member] of Object.entries(value)) if (key !== '_sd') out[key] = resolve(member);
+      for (const [key, member] of Object.entries(value)) if (key !== '_sd') out[key] = resolve(member, false, within ?? (top && NOT_DISCLOSABLE.has(key) ? key : undefined));
       const digests = (value as Record<string, unknown>)._sd;
       if (digests !== undefined && !Array.isArray(digests)) fail('_sd is not an array');
       for (const digest of (digests as unknown[] | undefined) ?? []) {
@@ -114,6 +122,7 @@ export function processDisclosures(
         if (typeof name !== 'string') fail('a disclosure has no claim name');
         if (name === '_sd' || name === '...') fail(`a disclosure has the reserved claim name ${String(name)}`);
         if (top && NOT_DISCLOSABLE.has(name as string)) fail(`a disclosure carries the claim ${String(name)}, which SD-JWT VC does not let a disclosure carry`);
+        if (within) fail(`a disclosure carries the subclaim ${String(name)} of ${within}, which SD-JWT VC does not let a disclosure carry`);
         if (Object.hasOwn(out, name as string)) fail(`the disclosed claim ${String(name)} is already present at its level`);
         used.add(digest as string);
         out[name as string] = resolve(disclosure.value);

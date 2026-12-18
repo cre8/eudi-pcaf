@@ -10,7 +10,7 @@ Verify that the Relying Party does not use an expired Status List Token in JWT f
 - [RFC7519] section 7.2
 - [ARF] Annex 2, VCR_13, VCR_14
 - [ETSI TS 119 612]
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (1) (Token Status List draft-20), point (5) EAA-5.2.10.1-06
 
 ## Profile applicability
 

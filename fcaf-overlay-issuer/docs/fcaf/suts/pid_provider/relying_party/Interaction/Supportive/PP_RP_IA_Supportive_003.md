@@ -8,6 +8,7 @@ Verify that the status endpoint needs nothing that identifies the requester beyo
 
 - [ARF] Annex 2, VCR_18 (note)
 - [TokenStatusList] section 12.3
+- [CIR 2024/2979 amended] Article 8, Annex II point (1) (Token Status List draft-20), point (6) EAA-6.2.10.1-02.2.2
 
 ## Profile applicability
 

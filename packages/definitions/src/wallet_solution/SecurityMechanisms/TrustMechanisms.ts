@@ -21,6 +21,7 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   queries,
   queryOf,
   rej,
@@ -34,7 +35,7 @@ const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 
 const TRUST_REFERENCES = {
-  sdJwtVc: ['[SD-JWT VC] section 2.5', '[HAIP] section 6.1.1', '[RFC5280] section 6.1'],
+  sdJwtVc: ['[SD-JWT VC draft-28] section 2.5', '[HAIP] section 6.1.1', '[RFC5280] section 6.1'],
   mdoc: ['[ISO/IEC 18013-5] section 9.3.1', '[RFC5280] section 6.1'],
 };
 const trustReferencesOf = (format: FormatWording) => (format === sdJwtVc ? TRUST_REFERENCES.sdJwtVc : TRUST_REFERENCES.mdoc);
@@ -244,7 +245,7 @@ const trustMechanisms = (format: FormatWording) => {
       ...base([ics.usesTrustedAuthorities]),
       relevancy: relevancy.genericRequired,
       objective: `Verify that the Relying Party enforces the \`trusted_authorities\` of its own request and rejects a PID in ${format.name} format from another trusted PID Provider.`,
-      references: ['[OpenID4VP] section 6.1.1.1, 14.9', '[HAIP] section 5', ...trustReferencesOf(format), '[CIR 2024/2982 amended] Annex II'],
+      references: ['[OpenID4VP] section 6.1.1.1, 14.9', '[HAIP] section 5', ...trustReferencesOf(format), protocols.response(format.credentialFormat)],
       preconditions: [...preconditions.base, preconditions.control(positiveControlOf(format)), preconditions.trustedAuthoritiesOfPpA],
       steps: [
         step({

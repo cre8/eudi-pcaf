@@ -9,6 +9,7 @@ Verify that the signed Credential Issuer metadata is a JWS signed with the key o
 - [ARF] Annex 2, ISSU_22, PPNot_04
 - [OpenID4VCI] section 12.2.3
 - [HAIP] section 4.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, clause 4.2.1 ISS-MDATA-4.2.1-01, ISS-MDATA-4.2.1-02, ISS-MDATA-4.2.1-03, clause 4.2.2 ISS-MDATA-ACC_CERT-4.2.2-01, ISS-MDATA-ACC_CERT-4.2.2-02
 
 ## Profile applicability
 

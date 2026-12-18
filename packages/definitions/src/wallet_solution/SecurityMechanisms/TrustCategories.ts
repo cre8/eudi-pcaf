@@ -100,7 +100,7 @@ const CROSSES: Cross[] = [
 ];
 
 const TRUST_REFERENCES: Record<'a' | 'b', string[]> = {
-  a: ['[SD-JWT VC] section 2.5', '[HAIP] section 6.1.1', '[RFC5280] section 6.1'],
+  a: ['[SD-JWT VC draft-28] section 2.5', '[HAIP] section 6.1.1', '[RFC5280] section 6.1'],
   b: ['[ISO/IEC 18013-5] section 9.3.1', '[RFC5280] section 6.1'],
 };
 

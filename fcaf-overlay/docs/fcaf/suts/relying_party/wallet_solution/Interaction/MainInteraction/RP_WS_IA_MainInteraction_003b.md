@@ -9,7 +9,7 @@ Verify that the Relying Party accepts a valid presentation of a PuB-EAA in mdoc 
 - [ARF] Annex 2, OIA_14
 - [HAIP] section 5, 5.3.1
 - [OpenID4VP] section 8.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

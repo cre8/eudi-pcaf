@@ -9,6 +9,7 @@ Verify that the PID Provider rejects a token request with an authorization code 
 - [RFC 6749] sections 4.1.2, 4.1.3 and 5.2
 - [HAIP] section 4
 - [FAPI 2.0 Security Profile] section 5.3.2.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

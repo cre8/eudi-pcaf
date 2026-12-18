@@ -10,7 +10,7 @@ Verify that the Relying Party verifies the signature of an identifier list in CW
 - [RFC8392] section 7.2
 - [ARF] Annex 2, PuBPNot_06, VCR_11, VCR_12, VCR_14
 - [ETSI TS 119 602]
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-01.1, EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-08, EAA-6.2.10.1-09, EAA-6.2.10.1-10.1
 - [RFC9052] section 4.4
 - [RFC9052] section 6
 - [ECCG ACM]

@@ -2,7 +2,7 @@
 // registration certificate. Not written: `_008` (several services; no ICS item and no second service in
 // `default_configuration_rp_1`), `_009` (intermediaries), `_010` and `_011` (ISO/IEC 18013-5 proximity, which the harness
 // does not cover).
-import { relevancy } from '@eudi-pcaf/core';
+import { protocols, relevancy } from '@eudi-pcaf/core';
 import { requestTestCase } from '../requests';
 
 const rpIntegrity = (testCase: Omit<Parameters<typeof requestTestCase>[0], 'layer' | 'area'>) => requestTestCase({ layer: 'SM', area: 'RpIntegrity', ...testCase });
@@ -45,7 +45,8 @@ export const definitions = [
     number: 5,
     relevancy: relevancy.specificRequired,
     objective: 'Verify that the request of the Relying Party carries its registration certificate, issued for the entity of its access certificate.',
-    references: ['[ETSI TS 119 475]', '[ETSI TS 119 472-2]', '[ARF] Annex 2, RPRC_07a, RPRC_10, RPRC_19, RPRC_20'],
+    references: ['[ETSI TS 119 475]', '[ETSI TS 119 472-2] clause 6.3.2.2 OIDFVP-HAIP-COMMON-REQ-RO-01, OIDFVP-HAIP-COMMON-REQ-RO-15, OIDFVP-HAIP-COMMON-REQ-RO-16', '[ARF] Annex 2, RPRC_07a, RPRC_10, RPRC_19, RPRC_20'],
+    anchor: protocols.registrationCertificate,
     checks: ['registration-certificate'],
     rule: '`verifier_info` carries exactly one registration certificate, by value, whose signature verifies, which validates to an anchor in `TL-RC`, has not expired and names the entity identifier of the access certificate.',
   }),
@@ -62,6 +63,7 @@ export const definitions = [
     flow: 'dc-api',
     objective: 'Verify that the signed request of the Relying Party through the W3C Digital Credentials API names only its own Origin in `expected_origins`.',
     references: ['[OpenID4VP] section A.2, A.3.2'],
+    anchor: protocols.request('dc-api'),
     checks: ['expected-origins'],
     rule: '`expected_origins` names the Origin of the Relying Party\'s page and no other.',
   }),
@@ -69,11 +71,13 @@ export const definitions = [
   rpIntegrity({
     number: 12,
     objective: 'Verify that the `verifier_info` of the Relying Party\'s request is well-formed, and that the `credential_ids` of its entries name credential queries of the request.',
-    references: ['[OpenID4VP] section 5.1, 5.11', '[ETSI TS 119 472-2]'],
+    references: ['[OpenID4VP] section 5.1, 5.11', '[ETSI TS 119 472-2] clause 6.3.2.2 OIDFVP-HAIP-COMMON-REQ-RO-01'],
+    anchor: protocols.verifierInfo,
     checks: ['verifier-info'],
     rule: '`verifier_info`, where present, is a non-empty array of objects, each with a `format` (a non-empty string) and `data` (a string or an object); `credential_ids`, where an entry carries it, is a non-empty array of strings, each the `id` of a credential query of the DCQL query.',
     comments: [
       '[OpenID4VP] section 5.1: `credential_ids` is "A non-empty array of strings each referencing a Credential requested by the Verifier for which the attestation is relevant. Each string matches the id field in a DCQL Credential Query. If omitted, the attestation is relevant to all requested Credentials." A request without `verifier_info` passes this check and fails `RP_WS_SM_RpIntegrity_005`.',
+      'Not checked here: OIDFVP-HAIP-COMMON-REQ-RO-14 of ETSI TS 119 472-2, clause 6.3.2.2, by which the entry that encloses the registration certificate "shall not contain the `credential_ids` member". This test case accepts a well-formed `credential_ids` on every entry, as [OpenID4VP] section 5.1 defines it.',
     ],
   }),
 ];

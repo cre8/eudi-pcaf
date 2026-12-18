@@ -8,6 +8,7 @@ Verify that the Credential Issuer metadata is served at `/.well-known/openid-cre
 
 - [OpenID4VCI] sections 12.2.2 and 12.2.4
 - [ARF] Annex 2, ISSU_01a
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, clause 4.2.1 ISS-MDATA-4.2.1-01, ISS-MDATA-4.2.1-02, ISS-MDATA-4.2.1-03, clause 4.2.2 ISS-MDATA-ACC_CERT-4.2.2-01, ISS-MDATA-ACC_CERT-4.2.2-02
 
 ## Profile applicability
 

@@ -12,6 +12,8 @@
 - [OpenID4VCI] Appendix D.1, F.3 and F.4
 - [OpenID4VCI] sections 7, 8.3.1.2 and 13.8
 - [TS3] section 2.2.2.2
+- [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-01, CRED-REQ-PROC-4.6.2.1-02, CRED-REQ-PROC-4.6.2.1-03, clause 4.6.2.2 CRED-REQ-PROC-4.6.2.2-01
+- [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR_KA-5, TR_KA-6, TR_KA-6.1, TR_KA-7
 
 ## Profile applicability
 

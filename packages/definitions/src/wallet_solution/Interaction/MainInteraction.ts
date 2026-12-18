@@ -14,6 +14,7 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   queries,
   queryOf,
   relevancy,
@@ -26,7 +27,7 @@ const references = (format: FormatWording) => [
   `[ARF] Annex 2, ${format === formats.sdJwtVc ? 'OIA_03c, OIA_08a, OIA_12' : 'OIA_03b, OIA_08, OIA_12'}`,
   `[HAIP] section 5, ${format === formats.sdJwtVc ? '6.1' : '5.3.1'}`,
   '[OpenID4VP] section 8.6',
-  '[CIR 2024/2982 amended] Annex II',
+  protocols.response(format.credentialFormat),
 ];
 
 const mainInteraction = (format: FormatWording) =>
@@ -54,7 +55,7 @@ const attestationInteraction = (format: FormatWording, [number, category, name, 
   defineTestCase({
     id: testCaseId('WS', 'IA', 'MainInteraction', number, format.letter),
     objective: `Verify that the Relying Party accepts a valid presentation of a ${name} in ${format.name} format and releases exactly the requested attributes.`,
-    references: [`[ARF] Annex 2, ${arf}`, `[HAIP] section 5, ${format === formats.sdJwtVc ? '6.1' : '5.3.1'}`, '[OpenID4VP] section 8.6', '[CIR 2024/2982 amended] Annex II'],
+    references: [`[ARF] Annex 2, ${arf}`, `[HAIP] section 5, ${format === formats.sdJwtVc ? '6.1' : '5.3.1'}`, '[OpenID4VP] section 8.6', protocols.response(format.credentialFormat)],
     profile: [format.profile, profile],
     relevancy: relevancy.specificRequired,
     technology: [format.technology],
@@ -88,7 +89,7 @@ const selectiveDisclosure = (format: FormatWording) =>
       '[ARF] Annex 2, OIA_07',
       format === formats.sdJwtVc ? '[RFC9901] section 7.1' : '[ISO/IEC 18013-5] section 8.3.2.1.2.2',
       '[OpenID4VP] section 6.4, 8.6',
-      '[CIR 2024/2982 amended] Annex II',
+      protocols.attributes(format.credentialFormat),
     ],
     profile: [format.profile],
     relevancy: relevancy.genericRequired,

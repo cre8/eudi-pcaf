@@ -7,9 +7,9 @@ Verify that the Relying Party accepts a credential in SD-JWT VC format whose `cn
 ## References
 
 - [RFC7800] section 3.2
-- [SD-JWT VC] section 2.2.2.2
+- [SD-JWT VC draft-28] section 2.2.2.3
 - [HAIP] section 6.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(3), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

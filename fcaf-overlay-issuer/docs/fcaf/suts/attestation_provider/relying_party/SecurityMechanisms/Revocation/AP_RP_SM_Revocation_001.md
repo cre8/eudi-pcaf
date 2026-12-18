@@ -8,6 +8,7 @@
 ## References
 
 - [TokenStatusList] sections 5.1 and 5.2
+- [CIR 2024/2979 amended] Article 8, Annex II point (2) EAA-4.2.11.1-06, EAA-4.2.11.1-06.1, point (5) EAA-5.2.10.1-06, point (6) EAA-6.2.10.1-02, EAA-6.2.10.1-03, EAA-6.2.10.1-04, EAA-6.2.10.1-07, EAA-6.2.10.1-08
 
 ## Profile applicability
 

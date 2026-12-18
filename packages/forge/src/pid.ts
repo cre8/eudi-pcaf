@@ -111,10 +111,10 @@ export interface PresentOptions {
 }
 
 /**
- * Claim names that cannot be disclosed (RFC 9901 section 4.2.1), and the registered claims SD-JWT VC section 2.2.2.2
+ * Claim names that cannot be disclosed (RFC 9901 section 4.2.1), and the registered claims SD-JWT VC section 2.2.2.3
  * does not let a disclosure carry; a disclosure with one is presented as it is, as the credential always shows them.
  */
-const RESERVED_NAMES = new Set(['_sd', '...', 'iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'status']);
+const RESERVED_NAMES = new Set(['_sd', '...', 'iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'aka_vcts', 'status']);
 
 const HASHES: Record<string, string> = { 'sha-256': 'sha256', 'sha-384': 'sha384', 'sha-512': 'sha512', 'sha-1': 'sha1', md5: 'md5' };
 

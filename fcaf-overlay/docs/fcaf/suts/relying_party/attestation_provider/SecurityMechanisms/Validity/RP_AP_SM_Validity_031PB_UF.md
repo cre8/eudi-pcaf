@@ -9,7 +9,7 @@ Verify that the Relying Party rejects a PuB-EAA in mdoc format whose validity pe
 - [ISO/IEC 18013-5] section 9.1.2.4, 9.3.1 (not verified)
 - [OpenID4VP] section 8.6
 - [HAIP] section 5.3.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

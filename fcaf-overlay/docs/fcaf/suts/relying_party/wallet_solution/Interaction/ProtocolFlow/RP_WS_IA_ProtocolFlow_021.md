@@ -9,7 +9,7 @@ Verify that the Relying Party, when the wallet posts an encryption key in its `w
 - [OpenID4VP] section 5.10, 5.10.1, 10
 - [RFC9101] section 4, 6.1
 - [RFC7519] section 5.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01, clause 6.2 OIDFVP-HAIP-SUPPORT-04, clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01
 
 ## Profile applicability
 

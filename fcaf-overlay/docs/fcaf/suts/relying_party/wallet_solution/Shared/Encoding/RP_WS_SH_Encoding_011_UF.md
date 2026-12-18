@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a presentation in mdoc format whose `vp_to
 
 - [OpenID4VP] section 2, 8.6, B.2.5
 - [RFC4648] section 3.3, 5
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

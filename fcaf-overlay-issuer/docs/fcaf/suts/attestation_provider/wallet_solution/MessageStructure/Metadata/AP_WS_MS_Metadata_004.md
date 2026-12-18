@@ -7,7 +7,8 @@ Verify that the registration certificate is included in the metadata by value, v
 ## References
 
 - [ARF] Annex 2, RPRC_22, RPRC_22b
-- [ETSI TS 119 472-3] section 4.2.3
+- [ETSI TS 119 472-3] clause 4.2.3 ISS-MDATA-REG_CERT-4.2.3-01, ISS-MDATA-REG_CERT-4.2.3-05, ISS-MDATA-REG_CERT-4.2.3-06
+- [CIR 2024/2982 amended] Article 4(1), Annex I point 2 ISS-MDATA-REG_CERT-4.2.3-04, clause 4.2.3 ISS-MDATA-REG_CERT-4.2.3-01, ISS-MDATA-REG_CERT-4.2.3-05, ISS-MDATA-REG_CERT-4.2.3-06
 
 ## Profile applicability
 

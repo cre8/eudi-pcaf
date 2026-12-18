@@ -9,8 +9,8 @@ Verify that the Relying Party rejects a credential in SD-JWT VC format whose `cn
 - [RFC7800] section 3.2
 - [HAIP] section 6.1
 - [RFC9901] section 7.3
-- [SD-JWT VC] section 2.4
-- [CIR 2024/2982 amended] Annex II
+- [SD-JWT VC draft-28] section 2.4
+- [CIR 2024/2982 amended] Article 5(3), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

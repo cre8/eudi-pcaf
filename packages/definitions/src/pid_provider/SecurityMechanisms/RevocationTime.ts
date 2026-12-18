@@ -7,6 +7,7 @@ import {
   acc,
   all,
   comments,
+  coreFunctions,
   defineTestCase,
   type Expectation,
   type FaultId,
@@ -34,11 +35,12 @@ import { futureIat } from './RevocationPolicy';
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 
-const COMMON_REFERENCES = ['[ARF] Annex 2, PPNot_05, VCR_13, VCR_14', '[ETSI TS 119 602]', '[CIR 2024/2979 amended] Annex II'];
+const COMMON_REFERENCES = ['[ARF] Annex 2, PPNot_05, VCR_13, VCR_14', '[ETSI TS 119 602]'];
 const tokenReferences = (format: FormatWording, ...extra: string[]) => [
   ...(format === sdJwtVc ? ['[Token Status List] section 5.1, 8.3, 13.7', '[RFC7519] section 4.1'] : ['[Token Status List] section 5.2, 8.3, 13.7', '[RFC8392] section 3.1']),
   ...extra,
   ...COMMON_REFERENCES,
+  coreFunctions.statusListToken(format.credentialFormat),
 ];
 const tokenFormat = (format: FormatWording) => (format === sdJwtVc ? 'JWT' : 'CWT');
 /** The claims of a Status List Token as each format names them. */

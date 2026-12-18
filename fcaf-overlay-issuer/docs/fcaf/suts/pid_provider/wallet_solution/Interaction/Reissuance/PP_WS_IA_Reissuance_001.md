@@ -10,6 +10,7 @@ Verify that the PID Provider issues a refresh token, DPoP-bound to the key of th
 - [OpenID4VCI] section 14.5
 - [HAIP] section 4.4
 - [RFC 9449] section 5
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

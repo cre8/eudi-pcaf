@@ -10,6 +10,7 @@ import {
   CATEGORY_PROFILES,
   defineIssuerTestCase,
   type FormatVariant,
+  issuanceProtocol,
   type IssuanceAction,
   type IssuerExpectation,
   type IssuerFaultId,
@@ -141,7 +142,7 @@ const metadata = [
     number: '102',
     layer: 'MS_Metadata',
     objective: (c) => `Verify that the embedded disclosure policy of each configuration of ${provider(c)} is included by value in its metadata.`,
-    references: ['[ARF] Annex 2, EDP_09', '[ETSI TS 119 472-3]'],
+    references: ['[ARF] Annex 2, EDP_09', '[ETSI TS 119 472-3] clause 4.2.5.2 ISS-MDATA-EBD-4.2.5.2-03', issuanceProtocol.disclosurePolicy, '[CIR 2024/2979 amended] Article 10(1), Annex III'],
     profile: ['P-EDP'],
     relevancy: relevancy.specificOptional,
     steps: () => [
@@ -414,9 +415,9 @@ const TYPE_METADATA_OBJECTIVES: {
     pid: 'PP_WS_DM_PidSdJwt_007',
     check: 'type-metadata-document',
     objective: (attestation, provider) => `Verify that the Type Metadata ${provider} publishes for the type of the ${attestation} in SD-JWT VC format, and for every type it extends, is a document as SD-JWT VC defines it, served as \`application/json\`.`,
-    references: ['[SD-JWT VC] section 4.2', '[SD-JWT VC] section 4.3.1', '[SD-JWT VC] section 4.5', '[SD-JWT VC] section 4.6'],
-    rule: 'Every Type Metadata document retrieved is a JSON object with `vct`; `display`, where present, is an array of objects with `locale` and `name`, its `rendering` an object whose `simple` logo and background image have a `uri` and whose `svg_templates` is an array of objects with a `uri` (and `properties` where there is more than one); `claims`, where present, is an array of objects with a `path` that is a non-empty array of strings, null values and non-negative integers, a boolean `mandatory`, an `sd` of `always`, `allowed` or `never`, a `display` array of objects with `locale` and `label`, and an `svg_id` of letters, digits and underscores that is unique in the document; a document served at the URL of its type has the `application/json` content type, and another content type at a URL the ICS declares is recorded',
-    comments: ['Unknown members are no failure: SD-JWT VC section 4.2, "A Type Metadata document MAY contain additional top level or subordinate properties."'],
+    references: ['[SD-JWT VC draft-28] section 5.2', '[SD-JWT VC draft-28] section 5.3.1', '[SD-JWT VC draft-28] section 5.5', '[SD-JWT VC draft-28] section 5.6'],
+    rule: 'Every Type Metadata document retrieved is a JSON object with `vct`; `display`, where present, is an array of objects with `locale` and `name`, its `rendering` an object whose `simple` logo and background image have a `uri` and whose `svg_templates` is an array of objects with a `uri` (and `properties` where there is more than one), each `uri` an HTTPS URL or a `data:` URI; a `dir`, where a display object has one, is `ltr`, `rtl` or `auto`; `claims`, where present, is an array of objects with a `path` that is a non-empty array of strings, null values and non-negative integers, a boolean `mandatory`, an `sd` of `always`, `allowed` or `never`, a `display` array of objects with `locale` and `label`, and an `svg_id` of letters, digits and underscores that is unique in the document and stands in no object whose `path` has a null component; a document served at the URL of its type has the `application/json` content type, and another content type at a URL the ICS declares is recorded',
+    comments: ['Unknown members are no failure: SD-JWT VC section 5.2, "A Type Metadata document MAY contain additional top level or subordinate properties."'],
   },
   {
     number: '105',
@@ -424,10 +425,10 @@ const TYPE_METADATA_OBJECTIVES: {
     check: 'type-metadata-extends',
     objective: (attestation, provider) =>
       `Verify that the \`extends\` chain of the Type Metadata ${provider} publishes for the ${attestation} in SD-JWT VC format ends without a cycle, that each document matches its \`extends#integrity\`, and that no extending type loosens \`sd\` or \`mandatory\` of a type it extends.`,
-    references: ['[SD-JWT VC] section 4.4', '[SD-JWT VC] section 4.6.5.1', '[SD-JWT VC] section 5', '[SD-JWT VC] section 6.3'],
+    references: ['[SD-JWT VC draft-28] section 5.4', '[SD-JWT VC draft-28] section 5.6.5.1', '[SD-JWT VC draft-28] section 6', '[SD-JWT VC draft-28] section 7.4'],
     rule: 'Each `extends` is a URI; the Type Metadata an https `extends` serves names that type as its `vct` and matches `extends#integrity`, which, where present, is an integrity metadata string; no type occurs twice in the chain; an extending type changes neither an `sd` of `always` or `never` nor a `mandatory` of `true`; a type that extends no other passes, and an `extends` whose Type Metadata cannot be retrieved is recorded',
     comments: [
-      'SD-JWT VC section 6.3: "A type MUST NOT extend another type that extends (either directly or with steps in-between) the first type." Section 4.6.5.1: an extending type "MUST NOT change a claim that is marked as always or never in the extended type to a different value" and "MUST NOT change a claim that is mandatory in the extended type to false".',
+      'SD-JWT VC section 7.4: "A type MUST NOT extend another type that extends (either directly or with steps in-between) the first type." Section 5.6.5.1: an extending type "MUST NOT change a claim that is marked as always or never in the extended type to a different value" and "MUST NOT change a claim that is mandatory in the extended type to false".',
       'The suite follows a chain of at most 16 types; a longer one fails as a chain that does not end. The specification names no limit.',
     ],
   },
@@ -437,10 +438,10 @@ const TYPE_METADATA_OBJECTIVES: {
     check: 'type-metadata-claims',
     objective: (attestation) =>
       `Verify that the ${attestation} in SD-JWT VC format follows the claim metadata of its published Type Metadata, including what it inherits: every \`path\` fits the credential, every mandatory claim is present, and every claim is selectively disclosable as \`sd\` says.`,
-    references: ['[SD-JWT VC] section 4.6.1.2', '[SD-JWT VC] section 4.6.3', '[SD-JWT VC] section 4.6.4', '[SD-JWT VC] section 4.6.5'],
-    rule: 'With every Disclosure applied, each `path` of the claim metadata of the type and of the types it extends is processed as section 4.6.1.2 says, without a component that selects a key of a value that is no object or an element of a value that is no array; a claim with `mandatory` `true` selects at least one element; every element a claim with `sd` `always` selects has a Disclosure of its own, and no element a claim with `sd` `never` selects has one',
+    references: ['[SD-JWT VC draft-28] section 5.6', '[SD-JWT VC draft-28] section 5.6.1.2', '[SD-JWT VC draft-28] section 5.6.3', '[SD-JWT VC draft-28] section 5.6.4', '[SD-JWT VC draft-28] section 5.6.5', '[SD-JWT VC draft-28] section 5.7'],
+    rule: 'With every Disclosure applied, each `path` of the claim metadata of the type and of the types it extends is processed as section 5.6.1.2 says, without a component that selects a key of a value that is no object or an element of a value that is no array; for a claim with `mandatory` `true`, no object the path traverses lacks its key and no array its index (an empty array under a null component is no missing claim); every element a claim with `sd` `always` selects has a Disclosure of its own, and no element a claim with `sd` `never` selects has one',
     comments: [
-      'SD-JWT VC section 4.6.3: "if set to true, the claim MUST be included in the credential by the Issuer"; section 4.6.4: `always`, "The Issuer MUST make the claim selectively disclosable", and `never`, "The Issuer MUST NOT make the claim selectively disclosable". `AP_WS_DM_Rulebook_100` and `_101` check the same properties against the rulebook; this test case checks them against what the Provider itself publishes.',
+      'SD-JWT VC section 5.6.3: "if set to true, the claim MUST be included in the credential by the Issuer"; section 5.6.1.2: for a mandatory claim "every object traversed contains the respective key and every array traversed contains the respective index", and "A null component applied to an empty array selects nothing without violating this requirement"; section 5.6.4: `always`, "The Issuer MUST make the claim selectively disclosable", and `never`, "The Issuer MUST NOT make the claim selectively disclosable". `AP_WS_DM_Rulebook_100` and `_101` check the same properties against the rulebook; this test case checks them against what the Provider itself publishes. Section 5.7 has a Holder or Verifier that processes Type Metadata reject such a credential: "If claim metadata processing or validation fails, the SD-JWT VC MUST be rejected."',
       'NOT APPLICABLE also where the published Type Metadata has no `claims`.',
     ],
   },
@@ -450,10 +451,10 @@ const TYPE_METADATA_OBJECTIVES: {
     check: 'type-metadata-rendering',
     objective: (attestation, provider) =>
       `Verify that every \`uri#integrity\` of a logo, background image or SVG template in the Type Metadata ${provider} publishes for the ${attestation} in SD-JWT VC format matches the resource, and that the placeholders of its SVG templates name claims of the Type Metadata.`,
-    references: ['[SD-JWT VC] section 4.5.1', '[SD-JWT VC] section 4.5.1.2.2', '[SD-JWT VC] section 5'],
+    references: ['[SD-JWT VC draft-28] section 5.5.1', '[SD-JWT VC draft-28] section 5.5.1.2.2', '[SD-JWT VC draft-28] section 6'],
     rule: 'Each `uri#integrity` of `rendering.simple.logo`, `rendering.simple.background_image` and of an entry of `rendering.svg_templates` is an integrity metadata string and matches what its `uri` serves (an https or data URL); every `{{svg_id}}` placeholder of an SVG template retrieved names an `svg_id` of the claim metadata and stands in text content, not in a tag or a comment; a resource that cannot be retrieved is recorded',
     comments: [
-      'SD-JWT VC section 5: "The value MUST be an "integrity metadata" string as defined in Section 3 of [W3C.SRI]", and the Consumer verifies the retrieved document against it, so a wallet does not show a logo or template whose value is wrong. Section 4.5.1.2.2: placeholders use "an identifier defined in the claim metadata" and "MUST only be used in the text content of the SVG template".',
+      'SD-JWT VC section 6: "The value MUST be an "integrity metadata" string as defined in Section 3 of [W3C.SRI]", and the Consumer verifies the retrieved document against it, so a wallet does not show a logo or template whose value is wrong ("If verification fails ... the retrieved document MUST be rejected and MUST NOT be processed further"). Section 5.5.1.2.2: placeholders use "an identifier defined in the claim metadata" and "MUST only be used in the text content of the SVG template".',
       'NOT APPLICABLE also where the published Type Metadata names no logo, background image or SVG template.',
     ],
   },
@@ -484,16 +485,16 @@ const rulebook = [
     layer: 'DM_Rulebook',
     format: 'SD',
     objective: (c) => `Verify that the selective disclosure of the ${CATEGORY_WORDING[c].attestation} in SD-JWT VC format follows the rulebook of \`default_credential_A\`: each attribute can be disclosed on its own, and no claim SD-JWT VC forbids is selectively disclosable.`,
-    references: ['[ARF] Annex 2, ARB_30', '[SD-JWT VC] section 2.2.2.2'],
+    references: ['[ARF] Annex 2, ARB_30', '[SD-JWT VC draft-28] section 2.2.2.3'],
     steps: () => [
       {
         ...validIssuance('SD'),
-        expect: confIssued('SD', ['attestation-disclosure'], '`attribute_A`, `attribute_B` and `attribute_C` are each in a disclosure of their own, none in the clear, and `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity` and `status` are not selectively disclosable (`attestation-disclosure`).'),
+        expect: confIssued('SD', ['attestation-disclosure'], '`attribute_A`, `attribute_B` and `attribute_C` are each in a disclosure of their own, none in the clear, and `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity`, `aka_vcts` and `status` are not selectively disclosable (`attestation-disclosure`).'),
       },
     ],
     comments: [
       'The FCAF defaults name no disclosure rule per attribute; the suite reads the rulebook as allowing each attribute to be disclosed on its own (MAY), which the Provider meets by making each one selectively disclosable.',
-      '`iat` and `sub` may be selectively disclosable: SD-JWT VC section 2.2.2.2 lists them among the claims that "MAY be included in Disclosures" (section 3.2.2.2 in draft 13, the numbering the FCAF test cases of the same rule cite).',
+      '`iat` and `sub` may be selectively disclosable: SD-JWT VC section 2.2.2.3 lists them among the claims that "MAY be included in Disclosures, i.e., can be selectively disclosed". The same section names the claims that "MUST NOT be included in Disclosures and therefore MUST NOT be selectively disclosed", "including any of their subclaims"; `aka_vcts` is among them since draft 18. The FCAF test cases of the same rule cite it as section 3.2.2.2, its number in draft 13.',
     ],
   }),
   ...(['SD', 'MD'] as const).flatMap((format) =>
@@ -518,7 +519,7 @@ const rulebook = [
     layer: 'DM_Rulebook',
     format: 'SD',
     objective: (c) => `Verify that the type of the ${CATEGORY_WORDING[c].attestation} in SD-JWT VC format is published consistently: \`vct#integrity\`, if present, is an integrity metadata string, and the Type Metadata an https \`vct\` serves names the same \`vct\` and matches \`vct#integrity\`.`,
-    references: ['[SD-JWT VC] section 4.3.1', '[SD-JWT VC] section 5'],
+    references: ['[SD-JWT VC draft-28] section 5.3', '[SD-JWT VC draft-28] section 5.3.1', '[SD-JWT VC draft-28] section 6'],
     relevancy: relevancy.genericOptional,
     steps: () => [
       {
@@ -526,7 +527,7 @@ const rulebook = [
         expect: confIssued(
           'SD',
           ['type-metadata'],
-          '`vct#integrity`, if the attestation carries it, is a string of one or more `sha256-`, `sha384-` or `sha512-` hash expressions. For an https `vct`, what a GET of that URL answers with HTTP 200 is a JSON object whose `vct` is the one of the attestation and whose bytes match `vct#integrity`. An https `vct` that does not serve the document (the retrieval is a MAY of section 4.3.1), and a `vct` that is no https URL, for which the specification defines no retrieval, are recorded (`type-metadata`).',
+          '`vct#integrity`, if the attestation carries it, is a string of one or more `sha256-`, `sha384-` or `sha512-` hash expressions. For an https `vct`, what a GET of that URL answers with HTTP 200 is a JSON object whose `vct` is the one of the attestation and whose bytes match `vct#integrity`. An https `vct` that does not serve the document (section 5.3.1 says only that Type Metadata "might be retrievable" from it), and a `vct` that is no https URL, for which the specification defines no retrieval, are recorded (`type-metadata`).',
         ),
       },
     ],
@@ -547,7 +548,7 @@ const rulebook = [
       steps: () => [{ ...validIssuance('SD'), expect: confIssued('SD', [objective.check], `${objective.rule} (\`${objective.check}\`).`) }],
       comments: [
         `The counterpart of \`${objective.pid}\` for an Attestation Provider.`,
-        'NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 4.3.1 makes the retrieval from the `vct` URL a MAY. `vct` of `default_credential_A` is the URN `urn:rp-conformance:credential_a:1`, so the test case applies to a Provider that declares where it publishes the Type Metadata of that type, or whose type is an https URL.',
+        'NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 5.3.1 says only that Type Metadata "might be retrievable" from an https `vct`, so a type without it there is no failure. `vct` of `default_credential_A` is the URN `urn:rp-conformance:credential_a:1`, so the test case applies to a Provider that declares where it publishes the Type Metadata of that type, or whose type is an https URL.',
         ...objective.comments,
       ],
     }),

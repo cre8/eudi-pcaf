@@ -9,10 +9,10 @@ Verify that the Relying Party rejects an expired credential in SD-JWT VC format 
 - [Token Status List] section 7.1, 8.3
 - [ARF] Annex 2, VCR_13
 - [RFC9901] section 7.1
-- [SD-JWT VC] section 2.4
+- [SD-JWT VC draft-28] section 2.4
 - [OpenID4VP] section 8.6
-- [CIR 2024/2982 amended] Annex II
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
+- [CIR 2024/2979 amended] Article 8, Annex II point (2) EAA-4.2.11.1-06, point (5) EAA-5.2.10.1-06
 
 ## Profile applicability
 

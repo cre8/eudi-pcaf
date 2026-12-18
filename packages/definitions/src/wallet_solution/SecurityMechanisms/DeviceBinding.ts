@@ -64,7 +64,7 @@ const es256k = (format: FormatWording) =>
   });
 
 const KEY_REFERENCE_COMMENT =
-  'The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC] section 7.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.';
+  'The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC draft-28] section 8.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.';
 
 /** DeviceBinding_019: device authentication whose signature is missing while the algorithm is kept. */
 const emptySignature = (format: FormatWording) =>
@@ -91,7 +91,7 @@ const auditCases = [
     format: sdJwtVc,
     objective:
       'Verify that the Relying Party rejects a presentation in SD-JWT VC format whose KB-JWT is signed with a key that its own header offers or points to, instead of the key the credential is bound to.',
-    references: ['[RFC9901] section 4.3.2, 7.3', '[SD-JWT VC] section 2.4', '[RFC7515] section 4.1.2, 4.1.3, 4.1.4, 4.1.5', '[RFC8725] section 3.10'],
+    references: ['[RFC9901] section 4.3.2, 7.3', '[SD-JWT VC draft-28] section 2.4', '[RFC7515] section 4.1.2, 4.1.3, 4.1.4, 4.1.5', '[RFC8725] section 3.10'],
     steps: [
       rejected('presentation.kb-other-key-jwk'),
       ...(['presentation.kb-other-key-kid', 'presentation.kb-other-key-jku', 'presentation.kb-other-key-x5u'] as const).map((fault) =>
@@ -99,7 +99,7 @@ const auditCases = [
       ),
     ],
     comments: [
-      '[RFC9901] section 4.3.2: "the Verifier MUST ensure that the key with which it validates the signature on the Key Binding JWT is the key specified in the SD-JWT as the Holder\'s public key"; [SD-JWT VC] section 2.4: "To verify the KB-JWT, the `cnf` claim of the SD-JWT MUST be used." The signature is a valid `ES256` signature, so a Relying Party that takes the key from the header of the KB-JWT accepts a presentation anyone can make of a credential they do not hold. `DeviceBinding_002_UF` presents the same signature without an offer in the header.',
+      '[RFC9901] section 4.3.2: "the Verifier MUST ensure that the key with which it validates the signature on the Key Binding JWT is the key specified in the SD-JWT as the Holder\'s public key"; [SD-JWT VC draft-28] section 2.4: "To verify the KB-JWT, the `cnf` claim of the SD-JWT MUST be used." The signature is a valid `ES256` signature, so a Relying Party that takes the key from the header of the KB-JWT accepts a presentation anyone can make of a credential they do not hold. `DeviceBinding_002_UF` presents the same signature without an offer in the header.',
       KEY_REFERENCE_COMMENT,
     ],
   }),
@@ -109,12 +109,12 @@ const auditCases = [
     relevancy: relevancy.genericOptional,
     objective:
       'Record whether the Relying Party accepts a credential in SD-JWT VC format whose `cnf` claim carries, besides the key, a remote reference to key material, and whether it follows that reference.',
-    references: ['[SD-JWT VC] section 7.3', '[RFC7517] section 4.6', '[RFC7800] section 3.2, 3.5', '[ETSI TS 119 472-1] clause 5.5'],
+    references: ['[SD-JWT VC draft-28] section 8.3', '[RFC7517] section 4.6', '[RFC7800] section 3.2, 3.5', '[ETSI TS 119 472-1] clause 5.5 EAA-5.5-02, EAA-5.5-03', '[CIR 2024/2979 amended] Article 8, Annex II clause 5.5 EAA-5.5-02, EAA-5.5-03'],
     steps: (['credential.cnf-jwk-x5u', 'credential.cnf-jku'] as const).map((fault) =>
       step({ ...presentationStep.credentialFault(fault), expect: all(recorded(), keyFetchRecorded()) }),
     ),
     comments: [
-      'Informational (catalogue section 8.6): the KB-JWT is valid and signed with the key in `cnf.jwk`. [SD-JWT VC] section 7.3 advises Verifiers "not to follow or resolve remote references for key material in the `cnf` claim" and says that only confirmation methods without remote retrieval SHOULD be supported; it requires neither a rejection nor an acceptance of a `cnf` that carries such a reference besides the key. The FCAF test case `WS_RP_SM_PrivacyMechanisms_002` checks the same recommendation for a Wallet Unit.',
+      'Informational (catalogue section 8.6): the KB-JWT is valid and signed with the key in `cnf.jwk`. [SD-JWT VC draft-28] section 8.3 advises Verifiers "not to follow or resolve remote references for key material in the `cnf` claim" and says that only confirmation methods without remote retrieval "should be supported", in lower case; it requires neither a rejection nor an acceptance of a `cnf` that carries such a reference besides the key. The FCAF test case `WS_RP_SM_PrivacyMechanisms_002` checks the same recommendation for a Wallet Unit.',
       KEY_REFERENCE_COMMENT,
     ],
   }),
@@ -140,7 +140,7 @@ const auditCases = [
     number: 21,
     format: sdJwtVc,
     objective: 'Verify that the Relying Party rejects a credential in SD-JWT VC format whose `cnf` claim gives it no usable key: no `jwk` member, or a `jwk` that is not a point on its curve.',
-    references: ['[RFC7800] section 3.2', '[HAIP] section 6.1', '[RFC9901] section 7.3', '[SD-JWT VC] section 2.4'],
+    references: ['[RFC7800] section 3.2', '[HAIP] section 6.1', '[RFC9901] section 7.3', '[SD-JWT VC draft-28] section 2.4'],
     steps: (['credential.cnf-no-jwk', 'credential.cnf-jwk-off-curve'] as const).map((fault) => step({ ...presentationStep.credentialFault(fault), expect: rej() })),
     comments: [
       'The Conformance Wallet appends a KB-JWT signed with its own key, as for a valid credential. [RFC9901] section 7.3 step 5a determines the public key of the Holder from the SD-JWT; with a `kid` alone ([HAIP] section 6.1 puts the key in `cnf.jwk`) or with coordinates that are no point on P-256 there is no key the KB-JWT can be verified with. `DeviceBinding_007a_UF` covers a credential without `cnf`.',
@@ -206,7 +206,7 @@ export const definitions = [
     format: sdJwtVc,
     objective:
       'Verify that the Relying Party rejects a presentation in SD-JWT VC format whose KB-JWT is validly signed with a key other than the one the credential is bound to.',
-    references: ['[SD-JWT VC] section 2.4', ...KB_JWT],
+    references: ['[SD-JWT VC draft-28] section 2.4', ...KB_JWT],
     steps: [rejected('presentation.kb-other-key')],
   }),
   deviceBinding({
@@ -287,7 +287,7 @@ export const definitions = [
     format: sdJwtVc,
     unhappyFlow: false,
     objective: 'Verify that the Relying Party accepts a credential in SD-JWT VC format whose `cnf.jwk` carries only the required JWK members.',
-    references: ['[RFC7800] section 3.2', '[SD-JWT VC] section 2.2.2.2', '[HAIP] section 6.1'],
+    references: ['[RFC7800] section 3.2', '[SD-JWT VC draft-28] section 2.2.2.3', '[HAIP] section 6.1'],
     steps: [step({ ...presentationStep.credentialFault('credential.minimal-cnf-jwk'), expect: acc({ credential: PID }) })],
     comments: [oidf('minimal-cnf-jwk')],
   }),

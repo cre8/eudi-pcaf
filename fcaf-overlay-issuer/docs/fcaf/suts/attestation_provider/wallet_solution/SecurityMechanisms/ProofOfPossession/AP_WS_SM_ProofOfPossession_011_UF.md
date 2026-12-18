@@ -10,6 +10,7 @@
 
 - [OpenID4VCI] sections 8.2 and 8.3.1.2
 - [ARF] Annex 2, ISSU_17, WUA_09a
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-02, CRED-REQ-PROC-4.6.2.1-03, CRED-REQ-PROC-4.6.2.1-05
 
 ## Profile applicability
 

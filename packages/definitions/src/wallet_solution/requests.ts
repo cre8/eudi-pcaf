@@ -12,6 +12,7 @@ import {
   type IcsCondition,
   pidQueryOf,
   preconditions,
+  protocols,
   QUERY_PID,
   type Relevancy,
   type RequestCheck,
@@ -30,6 +31,8 @@ export interface RequestTestCase {
   flow?: Flow;
   objective: string;
   references: string[];
+  /** The item of the Implementing Regulation (catalogue section 0); default the request of the flow, and the signed request for `RpIntegrity`. */
+  anchor?: string;
   /** Default `EUDI_generic | EUDI_required`. */
   relevancy?: Relevancy;
   profile?: IcsCondition[];
@@ -57,7 +60,7 @@ export const requestTestCase = (testCase: RequestTestCase) => {
   return defineTestCase({
     id: testCaseId('WS', testCase.layer, testCase.area, testCase.number, testCase.format?.letter ?? '', false),
     objective: testCase.objective,
-    references: [...testCase.references, '[CIR 2024/2982 amended] Annex II'],
+    references: [...testCase.references, testCase.anchor ?? (testCase.area === 'RpIntegrity' ? protocols.requestAuthentication(testCase.flow) : protocols.request(testCase.flow))],
     profile: [...(testCase.format ? [testCase.format.profile] : []), ...(testCase.flow ? [flows[testCase.flow].profile] : []), ...(testCase.profile ?? [])],
     relevancy: testCase.relevancy ?? relevancy.genericRequired,
     technology: [...(testCase.format ? [testCase.format.technology] : []), ...(testCase.flow ? [flows[testCase.flow].technology] : [])],

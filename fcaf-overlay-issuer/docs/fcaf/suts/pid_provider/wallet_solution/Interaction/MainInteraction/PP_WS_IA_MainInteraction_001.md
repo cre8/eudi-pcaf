@@ -12,6 +12,7 @@
 - [ARF] Annex 2, ISSU_01a, ISSU_14, ISSU_15
 - [OpenID4VCI] sections 6, 7 and 8
 - [HAIP] section 4
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

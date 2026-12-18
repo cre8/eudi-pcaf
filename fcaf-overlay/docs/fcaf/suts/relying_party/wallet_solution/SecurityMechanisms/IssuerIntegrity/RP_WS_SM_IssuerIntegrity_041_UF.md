@@ -9,7 +9,7 @@ Verify that the Relying Party handles a credential in mdoc format whose IssuerAu
 - [RFC9053] section 2.1
 - [RFC9864] section 2.1, 4.2.2, 4.4, 7
 - [ISO/IEC 18013-5] section 9.1.2 (not verified)
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

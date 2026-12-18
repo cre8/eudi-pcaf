@@ -6,10 +6,12 @@ Verify that the PID in SD-JWT VC format follows the claim metadata of its publis
 
 ## References
 
-- [SD-JWT VC] section 4.6.1.2
-- [SD-JWT VC] section 4.6.3
-- [SD-JWT VC] section 4.6.4
-- [SD-JWT VC] section 4.6.5
+- [SD-JWT VC draft-28] section 5.6
+- [SD-JWT VC draft-28] section 5.6.1.2
+- [SD-JWT VC draft-28] section 5.6.3
+- [SD-JWT VC draft-28] section 5.6.4
+- [SD-JWT VC draft-28] section 5.6.5
+- [SD-JWT VC draft-28] section 5.7
 
 ## Profile applicability
 
@@ -41,13 +43,13 @@ EUDI_generic | EUDI_optional
 
 ## Expected results
 
-1. The Provider issues the credential (HTTP 200) in SD-JWT VC format, it passes every check of the reference validator, and with every Disclosure applied, each `path` of the claim metadata of the type and of the types it extends is processed as section 4.6.1.2 says, without a component that selects a key of a value that is no object or an element of a value that is no array; a claim with `mandatory` `true` selects at least one element; every element a claim with `sd` `always` selects has a Disclosure of its own, and no element a claim with `sd` `never` selects has one (`type-metadata-claims`).
+1. The Provider issues the credential (HTTP 200) in SD-JWT VC format, it passes every check of the reference validator, and with every Disclosure applied, each `path` of the claim metadata of the type and of the types it extends is processed as section 5.6.1.2 says, without a component that selects a key of a value that is no object or an element of a value that is no array; for a claim with `mandatory` `true`, no object the path traverses lacks its key and no array its index (an empty array under a null component is no missing claim); every element a claim with `sd` `always` selects has a Disclosure of its own, and no element a claim with `sd` `never` selects has one (`type-metadata-claims`).
 
 ## Comments
 
-NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 4.3.1 makes the retrieval from the `vct` URL a MAY. A URL the ICS declares must serve the document.
+NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 5.3.1 says only that Type Metadata "might be retrievable" from an https `vct`, so a type without it there is no failure. A URL the ICS declares must serve the document.
 
-SD-JWT VC section 4.6.3: "if set to true, the claim MUST be included in the credential by the Issuer"; section 4.6.4: `always`, "The Issuer MUST make the claim selectively disclosable", and `never`, "The Issuer MUST NOT make the claim selectively disclosable". `PP_WS_DM_PidSdJwt_002` and `PP_WS_SM_IssuerIntegrity_005` check the same properties against the PID Rulebook; this test case checks them against what the Provider itself publishes.
+SD-JWT VC section 5.6.3: "if set to true, the claim MUST be included in the credential by the Issuer"; section 5.6.1.2: for a mandatory claim "every object traversed contains the respective key and every array traversed contains the respective index", and "A null component applied to an empty array selects nothing without violating this requirement"; section 5.6.4: `always`, "The Issuer MUST make the claim selectively disclosable", and `never`, "The Issuer MUST NOT make the claim selectively disclosable". `PP_WS_DM_PidSdJwt_002` and `PP_WS_SM_IssuerIntegrity_005` check the same properties against the PID Rulebook; this test case checks them against what the Provider itself publishes. Section 5.7 has a Holder or Verifier that processes Type Metadata reject such a credential: "If claim metadata processing or validation fails, the SD-JWT VC MUST be rejected."
 
 NOT APPLICABLE also where the published Type Metadata has no `claims`.
 

@@ -7,7 +7,7 @@ Verify that the Relying Party accepts two presentations in SD-JWT VC format for 
 ## References
 
 - [OpenID4VP] section 6.1, 8.1, 8.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

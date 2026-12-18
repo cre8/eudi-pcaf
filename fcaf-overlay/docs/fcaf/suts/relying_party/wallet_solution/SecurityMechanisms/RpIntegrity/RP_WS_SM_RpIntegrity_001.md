@@ -11,7 +11,7 @@ Verify that the request object of the Relying Party is a JWS of type `oauth-auth
 - [RFC9101] section 10.8
 - [RFC7518] section 3.4
 - [ARF] Annex 2, OIA_03
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 3(1), 3(3), Annex II point (14) OIDFVP-HAIP-GEN-01, point (16) OIDFVP-HAIP-COMMON-REQ-RO-23, clause 6.4.2 OIDFVP-HAIP-REDIRECTS_RO-01, OIDFVP-HAIP-REDIRECTS_RO-02
 
 ## Profile applicability
 

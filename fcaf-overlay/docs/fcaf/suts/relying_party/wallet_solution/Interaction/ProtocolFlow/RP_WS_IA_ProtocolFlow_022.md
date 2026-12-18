@@ -7,7 +7,7 @@ Verify that the Relying Party ignores a parameter of the POST to `request_uri` a
 ## References
 
 - [OpenID4VP] section 5.10, 10.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01, clause 6.2 OIDFVP-HAIP-SUPPORT-04, clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01
 
 ## Profile applicability
 

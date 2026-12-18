@@ -7,7 +7,7 @@ Verify that the Relying Party rejects a presentation in mdoc format that satisfi
 ## References
 
 - [OpenID4VP] section 6.2, 6.4.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

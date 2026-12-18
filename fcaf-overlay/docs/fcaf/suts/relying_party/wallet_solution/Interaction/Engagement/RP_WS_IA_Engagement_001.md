@@ -8,9 +8,8 @@ Verify that the Relying Party invokes the wallet on the same device with the cus
 
 - [HAIP] section 5.1
 - [OpenID4VP] section 9
-- [CIR 2024/2982 amended] Annex II OIDFVP-HAIP-REDIRECTS-03
-- [ETSI TS 119 472-2] section 6.4.1
-- [CIR 2024/2982 amended] Annex II
+- [ETSI TS 119 472-2] clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01, OIDFVP-HAIP-REDIRECTS-03
+- [CIR 2024/2982 amended] Article 5(1), Annex II clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01, OIDFVP-HAIP-REDIRECTS-03
 
 ## Profile applicability
 

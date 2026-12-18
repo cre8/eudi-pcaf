@@ -7,9 +7,9 @@ Verify that the request of the Relying Party carries its registration certificat
 ## References
 
 - [ETSI TS 119 475]
-- [ETSI TS 119 472-2]
+- [ETSI TS 119 472-2] clause 6.3.2.2 OIDFVP-HAIP-COMMON-REQ-RO-01, OIDFVP-HAIP-COMMON-REQ-RO-15, OIDFVP-HAIP-COMMON-REQ-RO-16
 - [ARF] Annex 2, RPRC_07a, RPRC_10, RPRC_19, RPRC_20
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 3(4), Annex II point (16) OIDFVP-HAIP-COMMON-REQ-RO-13, clause 6.3.2.2 OIDFVP-HAIP-COMMON-REQ-RO-01, OIDFVP-HAIP-COMMON-REQ-RO-14, OIDFVP-HAIP-COMMON-REQ-RO-15, OIDFVP-HAIP-COMMON-REQ-RO-16
 
 ## Profile applicability
 

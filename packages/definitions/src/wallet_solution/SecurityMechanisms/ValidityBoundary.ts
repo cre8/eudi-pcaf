@@ -19,6 +19,7 @@ import {
   positiveControlOf,
   preconditions,
   presentationStep,
+  protocols,
   recorded,
   rej,
   type Relevancy,
@@ -31,8 +32,8 @@ import {
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 
-const SD_JWT_VC = ['[RFC9901] section 7.1', '[SD-JWT VC] section 2.2.2.2', '[OpenID4VP] section 8.6', '[CIR 2024/2982 amended] Annex II'];
-const MDOC = ['[ISO/IEC 18013-5] section 9.1.2.4, 9.3.1 (not verified)', '[OpenID4VP] section 8.6', '[HAIP] section 5.3.1', '[CIR 2024/2982 amended] Annex II'];
+const SD_JWT_VC = ['[RFC9901] section 7.1', '[SD-JWT VC draft-28] section 2.2.2.3', '[OpenID4VP] section 8.6', protocols.response('dc+sd-jwt')];
+const MDOC = ['[ISO/IEC 18013-5] section 9.1.2.4, 9.3.1 (not verified)', '[OpenID4VP] section 8.6', '[HAIP] section 5.3.1', protocols.response('mso_mdoc')];
 
 interface ValidityCase {
   number: number;
@@ -125,7 +126,7 @@ const sdJwtVcCases = [
     references: ['[RFC9901] section 9.7'],
     steps: [record('credential.no-exp'), record('credential.no-iat')],
     comments: [
-      'Informational (catalogue section 8.7): [SD-JWT VC] section 2.2.2.2 makes `exp` and `iat` optional. [RFC9901] section 7.1 step 6 requires rejection only "If a required validity-controlling claim is missing (see Section 9.7)", and section 9.7 leaves to the Verifier which claims it deems "necessary for checking the validity of an SD-JWT in the given context". No specification read names `exp` or `iat` as a claim the Relying Party must require of a PID. In step 1 the credential keeps its status reference, so its revocation status can still be checked; in step 2 it keeps `nbf` and `exp`, so its validity period is the one of the valid credential.',
+      'Informational (catalogue section 8.7): [SD-JWT VC draft-28] section 2.2.2.3 makes `exp` and `iat` optional. [RFC9901] section 7.1 step 6 requires rejection only "If a required validity-controlling claim is missing (see Section 9.7)", and section 9.7 leaves to the Verifier which claims it deems "necessary for checking the validity of an SD-JWT in the given context". No specification read names `exp` or `iat` as a claim the Relying Party must require of a PID. In step 1 the credential keeps its status reference, so its revocation status can still be checked; in step 2 it keeps `nbf` and `exp`, so its validity period is the one of the valid credential.',
     ],
   }),
   validity({

@@ -8,6 +8,7 @@ Verify that the metadata offers no server retrieval and no endpoint that release
 
 - [ARF] Annex 2, ProxId_02
 - [ISO/IEC 18013-5] section 8.3.3.2
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (8) ISO/IEC 18013-SUPPORT-01
 
 ## Profile applicability
 

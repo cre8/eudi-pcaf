@@ -9,7 +9,7 @@ Verify that the Relying Party releases an attribute value of a PID in SD-JWT VC 
 - [PID rulebook]
 - [ARF] Annex 2, ARB_06
 - [RFC8259] section 7
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

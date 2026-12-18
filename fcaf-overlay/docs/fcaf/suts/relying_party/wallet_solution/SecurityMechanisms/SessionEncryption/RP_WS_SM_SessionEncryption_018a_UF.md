@@ -11,7 +11,7 @@ Verify that the Relying Party does not release altered attributes from an Author
 - [RFC7516] section 4.1.3, 5.2
 - [RFC8725] section 3.6
 - [ARF] Annex 2, OIA_03b, OIA_03c
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01
 
 ## Profile applicability
 

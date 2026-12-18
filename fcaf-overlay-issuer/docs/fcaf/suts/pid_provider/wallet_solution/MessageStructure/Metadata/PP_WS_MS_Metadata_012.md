@@ -7,6 +7,7 @@ Verify that `display` contains a name consistent with the trade name in the acce
 ## References
 
 - [ARF] Annex 2, ISSU_11, Reg_31
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

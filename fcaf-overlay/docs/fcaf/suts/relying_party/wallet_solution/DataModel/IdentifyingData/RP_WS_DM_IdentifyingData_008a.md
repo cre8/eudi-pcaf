@@ -6,9 +6,9 @@ Verify that the Relying Party accepts a PID in SD-JWT VC format that has no sele
 
 ## References
 
-- [SD-JWT VC] section 2.2, 2.2.2.4
+- [SD-JWT VC draft-28] section 2.2, 2.2.2.5
 - [RFC9901] section 4.1, 7.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -38,6 +38,6 @@ EUDI_generic | EUDI_required
 
 ## Comments
 
-[SD-JWT VC] section 2.2.2.4: "An SD-JWT VC MAY have no selectively disclosable claims. In that case, the SD-JWT VC MUST NOT contain the `_sd` claim". The presented SD-JWT is the Issuer-signed JWT, a `~` and the KB-JWT.
+[SD-JWT VC draft-28] section 2.2.2.5: "An SD-JWT VC can have no selectively disclosable claims. In that case, the SD-JWT VC MUST NOT contain the `_sd` claim in the JWT body." The presented SD-JWT is the Issuer-signed JWT, a `~` and the KB-JWT.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

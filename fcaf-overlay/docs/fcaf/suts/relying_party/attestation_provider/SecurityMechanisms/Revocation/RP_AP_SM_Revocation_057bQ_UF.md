@@ -10,7 +10,7 @@ Verify that the Relying Party does not use a Status List Token in CWT format sig
 - [ECCG ACM]
 - [HAIP] section 6.1, 7
 - [ARF] Annex 2, OIA_03, VCR_13
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-07, EAA-6.2.10.1-08
 
 ## Profile applicability
 

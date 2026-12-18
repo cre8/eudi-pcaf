@@ -11,6 +11,7 @@ import {
   positiveControlOf,
   preconditions,
   presentationStep,
+  protocols,
   type Relevancy,
   rej,
   relevancy,
@@ -47,7 +48,7 @@ export const bindingTestCase = (area: 'SessionBinding' | 'DeviceBinding', testCa
   defineTestCase({
     id: testCaseId('WS', 'SM', area, testCase.number, testCase.variant ?? '', testCase.unhappyFlow ?? true),
     objective: testCase.objective,
-    references: [...testCase.references, '[CIR 2024/2982 amended] Annex II'],
+    references: [...testCase.references, area === 'DeviceBinding' ? protocols.deviceBinding(testCase.format.credentialFormat) : protocols.response(testCase.format.credentialFormat)],
     profile: [testCase.format.profile, ...(testCase.flow ? [flows[testCase.flow].profile] : []), ...(testCase.profile ?? [])],
     relevancy: testCase.relevancy ?? relevancy.genericRequired,
     technology: [testCase.format.technology, ...(testCase.flow ? [flows[testCase.flow].technology] : [])],

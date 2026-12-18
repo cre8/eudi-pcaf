@@ -6,8 +6,9 @@ Verify that `vct#integrity` of the PID in SD-JWT VC format, if present, is an in
 
 ## References
 
-- [SD-JWT VC] section 4.3.1
-- [SD-JWT VC] section 5
+- [SD-JWT VC draft-28] section 5.3
+- [SD-JWT VC draft-28] section 5.3.1
+- [SD-JWT VC draft-28] section 6
 
 ## Profile applicability
 
@@ -43,9 +44,9 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
-SD-JWT VC section 4.3.1: "If the type is a URL using the HTTPS scheme, Type Metadata MAY be retrieved from it" (section 6.3.1 in draft 13). The earlier drafts' `/.well-known/vct` path is gone from the specification, and the suite no longer requests it.
+SD-JWT VC section 5.3.1: "If the type is a URL using the HTTPS scheme, Type Metadata might be retrievable from that URL, and it is at the consumer's discretion whether to attempt to retrieve Type Metadata from the URL." The `/.well-known/vct` path of the first drafts is not part of the specification, and the suite does not request it.
 
-The retrieval from the `vct` URL is a MAY, beside a registry, a defined retrieval method and a local cache (sections 4.3.2 to 4.3.4): a URL that does not answer HTTP 200 is recorded, not failed. What it serves must be right: "A successful response MUST use an HTTP 200 status code and return a JSON object", and section 5 has the Consumer verify the document against `vct#integrity`.
+No sentence has the issuer publish Type Metadata at the `vct` URL, and sections 5.3.2 to 5.3.4 name a registry, a defined retrieval method and a local cache beside it: a URL that does not answer HTTP 200 is recorded, not failed. What it serves must be right. Section 5.3.1: "A successful response carries a JSON object as defined in Section 5.2 as its content, using the application/json media type." Section 5.3: "A Consumer retrieving Type Metadata MUST ensure that the vct value in the retrieved document is identical to the reference used to retrieve it", and "If the claim vct#integrity is present in the SD-JWT VC, its value MUST be an "integrity metadata" string as defined in Section 6." Section 6 has the Consumer verify the document against `vct#integrity`, with "the hash expressions with the strongest hash algorithm it supports".
 
 The named check runs in this test case only; the other checks of the reference validator run as in `PP_WS_IA_MainInteraction_001` and must pass too.
 

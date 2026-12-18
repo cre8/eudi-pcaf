@@ -7,6 +7,7 @@ Verify that the PID Provider rejects a pre-authorized code after its lifetime wi
 ## References
 
 - [OpenID4VCI] sections 4.1.1 and 6.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

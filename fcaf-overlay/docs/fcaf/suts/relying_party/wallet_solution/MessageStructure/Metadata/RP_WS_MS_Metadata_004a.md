@@ -9,7 +9,7 @@ Verify that the `vp_formats_supported` of the Relying Party's request covers the
 - [OpenID4VP] section 11.1, B.2.2, B.3.4
 - [ECCG ACM]
 - [ARF] Annex 2, OIA_03
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

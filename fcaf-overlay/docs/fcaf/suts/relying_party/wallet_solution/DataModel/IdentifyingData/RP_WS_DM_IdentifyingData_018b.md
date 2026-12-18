@@ -10,7 +10,7 @@ Verify that the Relying Party releases the optional attributes of a PID in mdoc 
 - [ARF] Annex 2, ARB_06
 - [ISO/IEC 18013-5] section 8.3.2.1.2.2
 - [RFC8943]
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

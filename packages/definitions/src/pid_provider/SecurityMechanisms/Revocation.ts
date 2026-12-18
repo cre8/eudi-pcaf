@@ -3,6 +3,7 @@ import {
   acc,
   all,
   comments,
+  coreFunctions,
   defineTestCase,
   type FaultId,
   type FormatWording,
@@ -37,11 +38,12 @@ const TOKEN_REFERENCES = {
   jwt: ['[Token Status List] section 5.1, 8.3', '[RFC7519] section 7.2'],
   cwt: ['[Token Status List] section 5.2, 8.3', '[RFC8392] section 7.2'],
 };
-const COMMON_REFERENCES = ['[ARF] Annex 2, PPNot_05, VCR_13, VCR_14', '[ETSI TS 119 602]', '[CIR 2024/2979 amended] Annex II'];
+const COMMON_REFERENCES = ['[ARF] Annex 2, PPNot_05, VCR_13, VCR_14', '[ETSI TS 119 602]'];
 const referencesOf = (format: FormatWording, ...extra: string[]) => [
   ...(format === sdJwtVc ? TOKEN_REFERENCES.jwt : TOKEN_REFERENCES.cwt),
   ...extra,
   ...COMMON_REFERENCES,
+  coreFunctions.statusListToken(format.credentialFormat),
 ];
 
 /** `x5c` or `x5chain`. */
@@ -436,7 +438,7 @@ export const IDENTIFIER_LIST_REFERENCES = [
   '[RFC8392] section 7.2',
   '[ARF] Annex 2, PPNot_05, VCR_11, VCR_12, VCR_14',
   '[ETSI TS 119 602]',
-  '[CIR 2024/2979 amended] Annex II',
+  coreFunctions.identifierList,
 ];
 
 /**

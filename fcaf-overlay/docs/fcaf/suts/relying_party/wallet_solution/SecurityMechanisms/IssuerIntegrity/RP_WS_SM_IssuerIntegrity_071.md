@@ -6,10 +6,10 @@ Record how the Relying Party handles a credential in SD-JWT VC format that carri
 
 ## References
 
-- [SD-JWT VC] section 2.2.2.2, 2.5
+- [SD-JWT VC draft-28] section 2.2.2.3, 2.5
 - [HAIP] section 6.1.1
 - [RFC9901] section 7.1, 9.7
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -39,7 +39,7 @@ EUDI_generic | EUDI_undefined
 
 ## Comments
 
-Informational (catalogue section 8.12). The `iss` claim is optional ([SD-JWT VC] section 2.2.2.2), and the key that verifies the Issuer-signed JWT is that of the certificate in `x5c` ([HAIP] section 6.1.1), whose subject is then the issuer of the credential ([SD-JWT VC] section 2.5). A Relying Party that compares `iss` with the signing certificate (ICS RP.P.13) has nothing to compare here, and one that takes the issuer from the certificate accepts the credential.
+Informational (catalogue section 8.12). The `iss` claim is optional ([SD-JWT VC draft-28] section 2.2.2.3), and the key that verifies the Issuer-signed JWT is that of the certificate in `x5c` ([HAIP] section 6.1.1), whose subject is then the issuer of the credential ([SD-JWT VC draft-28] section 2.5). A Relying Party that compares `iss` with the signing certificate (ICS RP.P.13) has nothing to compare here, and one that takes the issuer from the certificate accepts the credential.
 
 These clauses bind the issuer and say where the key comes from; none requires a Verifier to accept a credential without `iss`. [RFC9901] section 9.7 leaves to the Verifier which claims it deems "necessary for checking the validity of an SD-JWT in the given context", as for a credential without `exp` or `iat` (`RP_WS_SM_Validity_025`), so a Relying Party that requires `iss` and rejects conforms as well. The outcome is recorded.
 

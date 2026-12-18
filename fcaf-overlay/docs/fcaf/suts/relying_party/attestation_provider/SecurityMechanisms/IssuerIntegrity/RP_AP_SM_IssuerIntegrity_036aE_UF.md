@@ -8,11 +8,11 @@ Verify that the Relying Party rejects a non-qualified EAA in SD-JWT VC format si
 
 - [RFC5280] section 6.1
 - [RFC7515] section 4.1.6
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [HAIP] section 6.1.1
 - [ECCG ACM]
 - [ARF] Annex 2, OIA_03
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

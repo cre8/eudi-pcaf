@@ -52,14 +52,15 @@ export function checkValiditySigner(
 const URI = /^[A-Za-z][A-Za-z0-9+.-]*:[\x21-\x7E]*$/;
 
 /**
- * `issuer-identifier`: the `iss` claim of an issued SD-JWT VC. SD-JWT VC section 2.2.2.2 makes `iss` OPTIONAL: it
+ * `issuer-identifier`: the `iss` claim of an issued SD-JWT VC. SD-JWT VC section 2.2.2.3 makes `iss` OPTIONAL: it
  * "explicitly indicates the Issuer ... when it is not conveyed by other means (e.g., the subject of the end-entity
  * certificate of an x5c header)", and with `x5c`, which HAIP 1.0 section 6.1.1 requires, "the Issuer of the Verifiable
  * Digital Credential is the subject of the end-entity certificate" (section 2.5). So an absent `iss` passes. Where it is
  * present it is a StringOrURI (RFC 7519 sections 2 and 4.1.1: a JSON string, and "any value containing a ":" character
  * MUST be a URI"). Whether it names the signing certificate (a URI or the host among its subject alternative names) is
- * recorded: no sentence of the specification says how the two are compared (RP catalogue, `POLICY` for the Relying
- * Party side).
+ * recorded: section 2.5 (draft 28) says that with `x5c` an `iss` claim "is not authenticated by this mechanism" and that
+ * "Issuers using this mechanism should not include an iss claim without such a binding", a lower-case "should", and no
+ * sentence says how the two are compared (RP catalogue, `POLICY` for the Relying Party side).
  */
 export function checkIssuerIdentifier(payload: Record<string, unknown>, certificate: string | Uint8Array | undefined): string {
   const iss = payload.iss;
@@ -88,7 +89,7 @@ const JP2_BOX = [0x00, 0x00, 0x00, 0x0c, 0x6a, 0x50, 0x20, 0x20];
 const J2K_CODESTREAM = [0xff, 0x4f, 0xff, 0x51];
 const startsWith = (bytes: Uint8Array, magic: number[]) => magic.every((byte, i) => bytes[i] === byte);
 
-/** The size above which the portrait is noted in the detail: SD-JWT VC section 6.8 has Consumers "enforce reasonable size and content limits" (SHOULD). */
+/** The size above which the portrait is noted in the detail: SD-JWT VC section 7.9 says implementations "should ... enforce reasonable size and content limits" (lower case in draft 28). */
 export const PORTRAIT_NOTED_BYTES = 1024 * 1024;
 
 /** What the bytes of a portrait are: a JPEG passes, a JPEG 2000 is recorded, anything else fails. */

@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a presentation in SD-JWT VC format via red
 
 - [OpenID4VP] section 5.9.3, 14.1.2, 14.8, B.3.6
 - [RFC9901] section 7.3
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

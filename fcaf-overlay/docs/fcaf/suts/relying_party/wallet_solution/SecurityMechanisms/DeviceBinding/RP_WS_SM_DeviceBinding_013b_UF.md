@@ -11,7 +11,7 @@ Verify that the Relying Party rejects device authentication in mdoc format with 
 - [ARF] Annex 2, OIA_03
 - [ISO/IEC 18013-5] section 9.1.3
 - [OpenID4VP] section B.2.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(3), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

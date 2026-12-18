@@ -8,9 +8,9 @@ Record how the Relying Party handles a credential in SD-JWT VC format that carri
 
 - [RFC9901] section 9.7
 - [RFC9901] section 7.1
-- [SD-JWT VC] section 2.2.2.2
+- [SD-JWT VC draft-28] section 2.2.2.3
 - [OpenID4VP] section 8.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -42,6 +42,6 @@ EUDI_generic | EUDI_undefined
 
 ## Comments
 
-Informational (catalogue section 8.7): [SD-JWT VC] section 2.2.2.2 makes `exp` and `iat` optional. [RFC9901] section 7.1 step 6 requires rejection only "If a required validity-controlling claim is missing (see Section 9.7)", and section 9.7 leaves to the Verifier which claims it deems "necessary for checking the validity of an SD-JWT in the given context". No specification read names `exp` or `iat` as a claim the Relying Party must require of a PID. In step 1 the credential keeps its status reference, so its revocation status can still be checked; in step 2 it keeps `nbf` and `exp`, so its validity period is the one of the valid credential.
+Informational (catalogue section 8.7): [SD-JWT VC draft-28] section 2.2.2.3 makes `exp` and `iat` optional. [RFC9901] section 7.1 step 6 requires rejection only "If a required validity-controlling claim is missing (see Section 9.7)", and section 9.7 leaves to the Verifier which claims it deems "necessary for checking the validity of an SD-JWT in the given context". No specification read names `exp` or `iat` as a claim the Relying Party must require of a PID. In step 1 the credential keeps its status reference, so its revocation status can still be checked; in step 2 it keeps `nbf` and `exp`, so its validity period is the one of the valid credential.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

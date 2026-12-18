@@ -8,6 +8,7 @@ Verify that `nonce_endpoint` is advertised and returns a `c_nonce` with `Cache-C
 
 - [OpenID4VCI] section 7.2
 - [HAIP] section 4.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

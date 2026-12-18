@@ -16,6 +16,7 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   QUERY_PID,
   recorded,
   type Relevancy,
@@ -34,7 +35,7 @@ const REFERENCES: Record<Flow, string[]> = {
   'dc-api': ['[HAIP] section 5, 5.2', '[OpenID4VP] section 8.3, A.4'],
 };
 const ARF: Record<Flow, string> = { redirect: '[ARF] Annex 2, OIA_03b, OIA_03c', 'dc-api': '[ARF] Annex 2, OIA_08, OIA_08a' };
-const referencesOf = (flow: Flow, ...extra: string[]) => [...REFERENCES[flow], ...extra, ARF[flow], '[CIR 2024/2982 amended] Annex II'];
+const referencesOf = (flow: Flow, ...extra: string[]) => [...REFERENCES[flow], ...extra, ARF[flow], protocols.encryption(flow)];
 
 const CONTROLS: [string, string] = [positiveControlOf(formats.sdJwtVc), positiveControlOf(formats.mdoc)];
 

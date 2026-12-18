@@ -8,7 +8,7 @@ Verify that the Relying Party accepts a PID in mdoc format that carries no attri
 
 - [PID rulebook]
 - [ARF] Annex 2, ARB_09
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

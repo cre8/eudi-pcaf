@@ -6,9 +6,10 @@
 #     (fcaf-overlay-issuer/docs/fcaf, or ISSUER_OVERLAY_DIR) over the `submitted` content,
 #  4. applies fcaf-overlay/fcaf_lint-rp.patch and fcaf-overlay-issuer/fcaf_lint-issuer.patch to tools/fcaf_lint.py and
 #     lints every RP_*, PP_* and AP_* test case; any finding fails, except those of the checks in LINT_WARN (both
-#     suites: FC105 to FC108, the checks on the regulation behind a test case that the FCAF lint itself reports as
-#     warnings since December 2026) and in ISSUER_LINT_WARN (the PID Provider and Attestation Provider test cases
-#     only), which are reported as warnings (fcaf-overlay/README.md and fcaf-overlay-issuer/README.md say why).
+#     suites; empty by default) and in ISSUER_LINT_WARN (the PID Provider and Attestation Provider test cases only;
+#     FC100 by default), which are reported as warnings (fcaf-overlay-issuer/README.md says why). FC105 to FC108, the
+#     checks on the regulation behind a test case that the FCAF lint itself reports as warnings since December 2026,
+#     are enforced: both suites cite the article and the point of the annex (packages/core/src/regulation.ts).
 #
 #   scripts/fcaf-lint.sh [work-dir]
 set -euo pipefail
@@ -41,9 +42,10 @@ rp=($(find docs/fcaf/suts/relying_party -name 'RP_*.md' | sort))
 issuer=($( (find docs/fcaf/suts/pid_provider -name 'PP_*.md'; find docs/fcaf/suts/attestation_provider -name 'AP_*.md' 2>/dev/null) | sort))
 # Every check the lint has, except the given ones (comma-separated; empty: every check).
 enforced() { grep -o '"FC[0-9]*"' "$work/site/tools/fcaf_lint.py" | tr -d '"' | sort -u | grep -vxE "${1//,/|}" | paste -sd, -; }
-# FC105 to FC108: the FCAF lint reports them as warnings (they are not in its ENFORCED set), and neither suite's
-# definitions name the article of the Implementing Regulation or the ETSI requirement identifier yet.
-warn=${LINT_WARN-FC105,FC106,FC107,FC108}
+# No check is a warning for both suites by default. FC105 to FC108, which the FCAF lint itself reports as warnings (they
+# are not in its ENFORCED set), are enforced here: the definitions name the article of the Implementing Regulation and
+# the ETSI requirement identifier.
+warn=${LINT_WARN-}
 echo "linting ${#rp[@]} Relying Party test cases${warn:+ (warnings only: $warn)}"
 status=0
 lint --enforce "$(enforced "${warn:-none}")" "${rp[@]}" || status=1

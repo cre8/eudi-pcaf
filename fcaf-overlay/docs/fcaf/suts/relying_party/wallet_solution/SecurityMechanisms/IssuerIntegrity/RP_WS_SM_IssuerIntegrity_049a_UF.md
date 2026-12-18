@@ -8,7 +8,7 @@ Record whether the Relying Party accepts a credential in SD-JWT VC format whose 
 
 - [HAIP] section 6.1.1
 - [RFC7515] section 4.1.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -38,6 +38,6 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
-Informational (catalogue section 8.6): [HAIP] section 6.1.1 says "The X.509 certificate of the trust anchor MUST NOT be included in the `x5c` JOSE header of the SD-JWT VC", which binds the party that builds the SD-JWT VC. No sentence of [HAIP], [SD-JWT VC] or [RFC7515] requires the Relying Party to refuse such a credential; the path still ends in the anchor the Relying Party trusts. `IssuerIntegrity_005_UF` covers a chain that ends in a root the Relying Party does not trust.
+Informational (catalogue section 8.6): [HAIP] section 6.1.1 says "The X.509 certificate of the trust anchor MUST NOT be included in the `x5c` JOSE header of the SD-JWT VC", which binds the party that builds the SD-JWT VC. No sentence of [HAIP], [SD-JWT VC draft-28] or [RFC7515] requires the Relying Party to refuse such a credential; the path still ends in the anchor the Relying Party trusts. `IssuerIntegrity_005_UF` covers a chain that ends in a root the Relying Party does not trust.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

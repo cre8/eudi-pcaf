@@ -145,7 +145,7 @@ export const PID_SD_JWT_ATTRIBUTES: Record<string, AttributeSpec> = {
 };
 
 /** Claims of the SD-JWT VC and JWT layer, not attributes of the PID. */
-const SD_JWT_REGISTERED = new Set(['iss', 'sub', 'iat', 'nbf', 'exp', 'jti', 'aud', 'cnf', 'status', 'vct', 'vct#integrity', '_sd', '_sd_alg']);
+const SD_JWT_REGISTERED = new Set(['iss', 'sub', 'iat', 'nbf', 'exp', 'jti', 'aud', 'cnf', 'status', 'vct', 'vct#integrity', 'aka_vcts', '_sd', '_sd_alg']);
 
 const isAgeOver = (identifier: string) => /^age_over_\d{2}$/.test(identifier);
 

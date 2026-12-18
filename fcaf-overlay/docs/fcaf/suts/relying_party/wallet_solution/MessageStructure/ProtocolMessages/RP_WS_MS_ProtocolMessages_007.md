@@ -8,7 +8,7 @@ Verify that the request object of the Relying Party carries no parameter that a 
 
 - [RFC9101] section 4
 - [OpenID4VP] section 5.1, 8.5
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

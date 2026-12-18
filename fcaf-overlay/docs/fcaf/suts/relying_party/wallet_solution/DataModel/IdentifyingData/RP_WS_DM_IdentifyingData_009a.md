@@ -8,7 +8,7 @@ Verify that the Relying Party releases a requested attribute of a PID in SD-JWT 
 
 - [RFC9901] section 4.1, 7.1
 - [OpenID4VP] section 6.4, 7.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

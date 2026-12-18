@@ -15,6 +15,7 @@ import {
   type IcsCondition,
   ics,
   keyFetchRecorded,
+  protocols,
   recorded,
   PID,
   pid,
@@ -36,7 +37,7 @@ import { oidf } from './binding';
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 
-const SD_JWT = ['[RFC9901] section 7.1', '[SD-JWT VC] section 2.5'];
+const SD_JWT = ['[RFC9901] section 7.1', '[SD-JWT VC draft-28] section 2.5'];
 const MSO = ['[ISO/IEC 18013-5] section 9.1.2, 9.3.1'];
 
 interface IssuerIntegrityCase {
@@ -58,7 +59,7 @@ const issuerIntegrity = (testCase: IssuerIntegrityCase) =>
   defineTestCase({
     id: testCaseId('WS', 'SM', 'IssuerIntegrity', testCase.number, testCase.variant ?? '', testCase.unhappyFlow ?? true),
     objective: testCase.objective,
-    references: [...testCase.references, '[CIR 2024/2982 amended] Annex II'],
+    references: [...testCase.references, protocols.response(testCase.format.credentialFormat)],
     profile: [testCase.format.profile, ...(testCase.profile ?? [])],
     relevancy: testCase.relevancy ?? relevancy.genericRequired,
     technology: [testCase.format.technology],
@@ -86,7 +87,7 @@ const rejectedWithKeyReference = (fault: FaultId): StepDefinition =>
   step({ ...presentationStep.credentialFault(fault), expect: all(rej(), keyFetchRecorded()) });
 
 const KEY_REFERENCE_COMMENT =
-  'The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC] section 7.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.';
+  'The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC draft-28] section 8.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.';
 
 /** The fault of a path objective in the format of the test case: `credential.<name>` or `mdoc.<name>`. */
 const faultOf = (format: FormatWording, name: string) => `${format === sdJwtVc ? 'credential' : 'mdoc'}.${name}` as FaultId;
@@ -104,7 +105,7 @@ const pathReferences = (format: FormatWording) => [
   '[RFC5280] section 6.1',
   // RFC 7515 section 4.1.6: "The recipient MUST validate the certificate chain according to RFC 5280" binds the `x5c`
   // of the SD-JWT VC to RFC 5280. The ISO/IEC 18013-5 clause was not available to the spec review of 2026-11-20.
-  ...(format === sdJwtVc ? ['[RFC7515] section 4.1.6', '[SD-JWT VC] section 2.5', '[HAIP] section 6.1.1'] : ['[ISO/IEC 18013-5] section 9.3.1 (not verified)']),
+  ...(format === sdJwtVc ? ['[RFC7515] section 4.1.6', '[SD-JWT VC draft-28] section 2.5', '[HAIP] section 6.1.1'] : ['[ISO/IEC 18013-5] section 9.3.1 (not verified)']),
 ];
 
 /** The objectives of the certificate path, for both formats (IssuerIntegrity_030 to _037). */
@@ -203,7 +204,7 @@ const pathCases = (format: FormatWording) => {
       references: format === sdJwtVc ? ['[HAIP] section 6.1.1', '[RFC7515] section 4.1.6'] : ['[ISO/IEC 18013-5] section 9.1.2.4 (not verified)', '[RFC9360] section 2'],
       comments: [
         format === sdJwtVc
-          ? 'Informational (catalogue section 8.6): [HAIP] section 6.1.1 says "The X.509 certificate of the trust anchor MUST NOT be included in the `x5c` JOSE header of the SD-JWT VC", which binds the party that builds the SD-JWT VC. No sentence of [HAIP], [SD-JWT VC] or [RFC7515] requires the Relying Party to refuse such a credential; the path still ends in the anchor the Relying Party trusts. `IssuerIntegrity_005_UF` covers a chain that ends in a root the Relying Party does not trust.'
+          ? 'Informational (catalogue section 8.6): [HAIP] section 6.1.1 says "The X.509 certificate of the trust anchor MUST NOT be included in the `x5c` JOSE header of the SD-JWT VC", which binds the party that builds the SD-JWT VC. No sentence of [HAIP], [SD-JWT VC draft-28] or [RFC7515] requires the Relying Party to refuse such a credential; the path still ends in the anchor the Relying Party trusts. `IssuerIntegrity_005_UF` covers a chain that ends in a root the Relying Party does not trust.'
           : 'Informational (catalogue section 8.6): [HAIP] has no rule for the `x5chain` of an mdoc, and [ISO/IEC 18013-5] was not available to verify whether it forbids the IACA certificate in `x5chain` or requires the reader to refuse it; the path still ends in the anchor the Relying Party trusts. `IssuerIntegrity_026_UF` covers a chain that ends in a root the Relying Party does not trust.',
       ],
     }),
@@ -300,7 +301,7 @@ function signatureCases() {
         rejectedWithKeyReference('credential.other-key-x5u'),
       ],
       comments: [
-        'The signature is a valid `ES256` signature and the certificate chain is the valid one of `PP-A`: only the key differs. [HAIP] section 6.1.1 resolves the key of the Issuer from `x5c`, and [SD-JWT VC] section 2.5 requires the SD-JWT VC to be rejected when the key cannot be validated as that of the Issuer by a permitted mechanism. A Relying Party that takes the key from `jwk`, or retrieves it from `kid`, `jku` or `x5u`, accepts a credential anyone can sign.',
+        'The signature is a valid `ES256` signature and the certificate chain is the valid one of `PP-A`: only the key differs. [HAIP] section 6.1.1 resolves the key of the Issuer from `x5c`, and [SD-JWT VC draft-28] section 2.5 requires the SD-JWT VC to be rejected when the key cannot be validated as that of the Issuer by a permitted mechanism. A Relying Party that takes the key from `jwk`, or retrieves it from `kid`, `jku` or `x5u`, accepts a credential anyone can sign.',
         KEY_REFERENCE_COMMENT,
       ],
     }),
@@ -308,7 +309,7 @@ function signatureCases() {
       number: 51,
       format: sdJwtVc,
       objective: 'Verify that the Relying Party rejects a credential in SD-JWT VC format whose Issuer-signed JWT has an empty signature while its header keeps the signature algorithm.',
-      references: [...JWS, '[SD-JWT VC] section 2.5'],
+      references: [...JWS, '[SD-JWT VC draft-28] section 2.5'],
       steps: [rejected('credential.signature-empty')],
       comments: ['`IssuerIntegrity_002_UF` covers the empty signature of an unsecured JWT (`alg` `none`); here the header is that of the valid credential.'],
     }),
@@ -459,9 +460,9 @@ const namesIssuer = (fault: FaultId): StepDefinition =>
 
 /** The test cases of the negative vectors of issue 10 that had no row. */
 function issue10Cases() {
-  const namesIssuerReferences = ['[SD-JWT VC] section 2.5, 6.2', '[RFC5280] section 4.2.1.6'];
+  const namesIssuerReferences = ['[SD-JWT VC draft-28] section 2.5, 7.3', '[RFC5280] section 4.2.1.6'];
   const namesIssuerComment =
-    "[SD-JWT VC] section 2.5 makes the Issuer the subject of the end-entity certificate and requires the SD-JWT VC to be rejected when the key cannot be validated as the Issuer's, but no sentence of [SD-JWT VC] says how `iss` is compared with that certificate. Whether the Relying Party checks it is declared in ICS RP.P.13. A certificate names `iss` by a URI subject alternative name equal to it, or, when it names no URI, by a DNS name equal to the host of `iss`, in ASCII and lower case and with the port only when it is not the default port of the scheme, as a URL parser gives it.";
+    "[SD-JWT VC draft-28] section 2.5 makes the Issuer the subject of the end-entity certificate and requires the SD-JWT VC to be rejected when the key cannot be validated as the Issuer's. Of `iss` it says that the claim \"is not authenticated by this mechanism\" and that \"a recipient MAY reject an SD-JWT VC whose iss value is not bound to the end-entity certificate according to its policy\"; as a binding it names \"a Subject Alternative Name (Section 4.2.1.6 of [RFC5280]) or a configured mapping\", without saying how the two are compared. So the check is a policy of the Relying Party, declared in ICS RP.P.13, and the comparison is the one of this test suite. A certificate names `iss` by a URI subject alternative name equal to it, or, when it names no URI, by a DNS name equal to the host of `iss`, in ASCII and lower case and with the port only when it is not the default port of the scheme, as a URL parser gives it.";
   return [
     issuerIntegrity({
       number: 16,
@@ -476,7 +477,7 @@ function issue10Cases() {
       format: sdJwtVc,
       objective:
         'Record whether the Relying Party accepts a credential in SD-JWT VC format whose `exp` claim is in a disclosure instead of the Issuer-signed JWT.',
-      references: ['[SD-JWT VC] section 2.2.2.2', '[RFC9901] section 9.7'],
+      references: ['[SD-JWT VC draft-28] section 2.2.2.3', '[RFC9901] section 9.7'],
       relevancy: relevancy.genericOptional,
       steps: [
         step({
@@ -485,7 +486,7 @@ function issue10Cases() {
         }),
       ],
       comments: [
-        'Informational (catalogue section 8.4): [SD-JWT VC] section 2.2.2.2 forbids the Issuer to put `exp` in a disclosure, and no sentence of [SD-JWT VC] or [RFC9901] requires the Relying Party to refuse the credential. [RFC9901] section 9.7 requires that Verifiers "ensure that all claims they deem necessary for checking the validity of an SD-JWT in the given context are present (or disclosed, respectively)".',
+        'Informational (catalogue section 8.4): [SD-JWT VC draft-28] section 2.2.2.3 forbids the Issuer to put `exp` in a disclosure, and no sentence of [SD-JWT VC draft-28] or [RFC9901] requires the Relying Party to refuse the credential. [RFC9901] section 9.7 requires that Verifiers "ensure that all claims they deem necessary for checking the validity of an SD-JWT in the given context are present (or disclosed, respectively)".',
       ],
     }),
     issuerIntegrity({
@@ -493,7 +494,7 @@ function issue10Cases() {
       format: sdJwtVc,
       objective:
         'Record whether the Relying Party accepts a credential in SD-JWT VC format whose `iss` claim is in a disclosure instead of the Issuer-signed JWT.',
-      references: ['[SD-JWT VC] section 2.2.2.2', '[RFC9901] section 9.7'],
+      references: ['[SD-JWT VC draft-28] section 2.2.2.3', '[RFC9901] section 9.7'],
       relevancy: relevancy.genericOptional,
       steps: [
         step({
@@ -502,7 +503,7 @@ function issue10Cases() {
         }),
       ],
       comments: [
-        'Informational (catalogue section 8.4): [SD-JWT VC] section 2.2.2.2 forbids the Issuer to put `iss` in a disclosure, and no sentence of [SD-JWT VC] or [RFC9901] requires the Relying Party to refuse the credential. [RFC9901] section 9.7 requires that Verifiers "ensure that all claims they deem necessary for checking the validity of an SD-JWT in the given context are present (or disclosed, respectively)".',
+        'Informational (catalogue section 8.4): [SD-JWT VC draft-28] section 2.2.2.3 forbids the Issuer to put `iss` in a disclosure, and no sentence of [SD-JWT VC draft-28] or [RFC9901] requires the Relying Party to refuse the credential. [RFC9901] section 9.7 requires that Verifiers "ensure that all claims they deem necessary for checking the validity of an SD-JWT in the given context are present (or disclosed, respectively)".',
       ],
     }),
     issuerIntegrity({
@@ -619,7 +620,7 @@ const receivedCases = () => [
     number: 70,
     format: sdJwtVc,
     objective: 'Verify that the Relying Party rejects a credential in SD-JWT VC format whose `vct` claim is missing or is not a string.',
-    references: ['[SD-JWT VC] section 2.2.2.1, 2.2.2.2', '[OpenID4VP] section 8.6, B.3'],
+    references: ['[SD-JWT VC draft-28] section 2.2.2.1, 2.2.2.3', '[OpenID4VP] section 8.6, B.3'],
     steps: [rejected('credential.vct-missing'), rejected('credential.vct-number'), rejected('credential.vct-array')],
     comments: [
       'In the third step the array holds the requested type: a Relying Party that converts the claim to a string before comparing it with `vct_values`, or that tests membership loosely, accepts it.',
@@ -631,10 +632,10 @@ const receivedCases = () => [
     unhappyFlow: false,
     relevancy: relevancy.genericUndefined,
     objective: 'Record how the Relying Party handles a credential in SD-JWT VC format that carries no `iss` claim.',
-    references: ['[SD-JWT VC] section 2.2.2.2, 2.5', '[HAIP] section 6.1.1', '[RFC9901] section 7.1, 9.7'],
+    references: ['[SD-JWT VC draft-28] section 2.2.2.3, 2.5', '[HAIP] section 6.1.1', '[RFC9901] section 7.1, 9.7'],
     steps: [record('credential.iss-missing')],
     comments: [
-      'Informational (catalogue section 8.12). The `iss` claim is optional ([SD-JWT VC] section 2.2.2.2), and the key that verifies the Issuer-signed JWT is that of the certificate in `x5c` ([HAIP] section 6.1.1), whose subject is then the issuer of the credential ([SD-JWT VC] section 2.5). A Relying Party that compares `iss` with the signing certificate (ICS RP.P.13) has nothing to compare here, and one that takes the issuer from the certificate accepts the credential.',
+      'Informational (catalogue section 8.12). The `iss` claim is optional ([SD-JWT VC draft-28] section 2.2.2.3), and the key that verifies the Issuer-signed JWT is that of the certificate in `x5c` ([HAIP] section 6.1.1), whose subject is then the issuer of the credential ([SD-JWT VC draft-28] section 2.5). A Relying Party that compares `iss` with the signing certificate (ICS RP.P.13) has nothing to compare here, and one that takes the issuer from the certificate accepts the credential.',
       'These clauses bind the issuer and say where the key comes from; none requires a Verifier to accept a credential without `iss`. [RFC9901] section 9.7 leaves to the Verifier which claims it deems "necessary for checking the validity of an SD-JWT in the given context", as for a credential without `exp` or `iat` (`RP_WS_SM_Validity_025`), so a Relying Party that requires `iss` and rejects conforms as well. The outcome is recorded.',
     ],
   }),
@@ -643,7 +644,7 @@ const receivedCases = () => [
     format: sdJwtVc,
     relevancy: relevancy.genericOptional,
     objective: 'Record whether the Relying Party accepts a credential in SD-JWT VC format whose `iss` claim is not a string.',
-    references: ['[RFC7519] section 4.1.1', '[SD-JWT VC] section 2.2.2.2'],
+    references: ['[RFC7519] section 4.1.1', '[SD-JWT VC draft-28] section 2.2.2.3'],
     steps: [record('credential.iss-number')],
     comments: [
       '[RFC7519] section 4.1.1 defines the value of `iss` as a string and leaves the processing of the claim to the application; no clause was found that requires a Relying Party to refuse a credential for it (catalogue section 8.9). A Relying Party that compares `iss` with the signing certificate (ICS RP.P.13) refuses it because the certificate names another value.',
@@ -655,10 +656,10 @@ const receivedCases = () => [
     format: sdJwtVc,
     relevancy: relevancy.genericUndefined,
     objective: 'Record whether the Relying Party accepts a credential in SD-JWT VC format whose `typ` header is the media type with its `application/` prefix.',
-    references: ['[SD-JWT VC] section 2.2.1', '[RFC7515] section 4.1.9'],
+    references: ['[SD-JWT VC draft-28] section 2.2.1', '[RFC7515] section 4.1.9'],
     steps: [record('credential.typ-application-prefix')],
     comments: [
-      'Informational (catalogue section 8.10): [SD-JWT VC] section 2.2.1 says of the `typ` header parameter that its "value MUST use `dc+sd-jwt`", which binds the issuer. [RFC7515] section 4.1.9 recommends that producers omit the `application/` prefix and has a recipient that uses the media type "treat it as if "application/" were prepended to any "typ" value not containing a \'/\'", so both values name the media type `application/dc+sd-jwt`. Neither text says whether a Verifier that compares the value refuses the long form; `RP_WS_SM_IssuerIntegrity_007_UF` presents values that name another type.',
+      'Informational (catalogue section 8.10): [SD-JWT VC draft-28] section 2.2.1 says of the `typ` header parameter that its "value MUST use `dc+sd-jwt`", which binds the issuer. [RFC7515] section 4.1.9 recommends that producers omit the `application/` prefix and has a recipient that uses the media type "treat it as if "application/" were prepended to any "typ" value not containing a \'/\'", so both values name the media type `application/dc+sd-jwt`. Neither text says whether a Verifier that compares the value refuses the long form; `RP_WS_SM_IssuerIntegrity_007_UF` presents values that name another type.',
     ],
   }),
 ];
@@ -713,10 +714,10 @@ export const definitions = [
     format: sdJwtVc,
     relevancy: relevancy.specificRequired,
     objective: 'Verify that the Relying Party rejects a credential in SD-JWT VC format whose type header is not `dc+sd-jwt`.',
-    references: ['[SD-JWT VC] section 2.2.1', '[HAIP] section 5.3.2'],
+    references: ['[SD-JWT VC draft-28] section 2.2.1', '[HAIP] section 5.3.2'],
     steps: [rejected('credential.typ-missing'), rejected('credential.typ-jwt'), rejected('credential.typ-vc-sd-jwt')],
     comments: [
-      '[SD-JWT VC] section 2.2.1 recommends accepting `vc+sd-jwt` during a transition period. The EUDI profile of this test suite takes no transition period, so step 3 expects a rejection.',
+      '[SD-JWT VC draft-28] section 2.2.1: "The typ value MUST use dc+sd-jwt." Drafts up to 18 asked that both `vc+sd-jwt` and `dc+sd-jwt` be accepted for a transitional period (draft 13, section 3.2.1: "it is RECOMMENDED that Verifiers and Holders accept both"). Draft 19 removed that note, and draft 28, which this test suite follows, does not have it, so step 3 expects a rejection as steps 1 and 2 do.',
     ],
   }),
   issuerIntegrity({

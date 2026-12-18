@@ -10,6 +10,7 @@ import {
   type FormatWording,
   type IcsCondition,
   ics,
+  protocols,
   type Relevancy,
   formats,
   PID,
@@ -116,7 +117,7 @@ const identifyingData = (options: Options) =>
   defineTestCase({
     id: testCaseId('WS', 'DM', 'IdentifyingData', options.number, options.format.letter, options.unhappyFlow ?? false),
     objective: options.objective,
-    references: [...options.references, CIR_PRESENTATION],
+    references: [...options.references, protocols.attributes(options.format.credentialFormat)],
     profile: [options.format.profile, ...(options.profile ?? [])],
     relevancy: options.relevancy ?? relevancy.specificRequired,
     technology: [options.format.technology],
@@ -128,7 +129,7 @@ const identifyingData = (options: Options) =>
 
 const PID_RULEBOOK = '[PID rulebook]';
 /** The EUDI anchor of the presentation test cases. */
-export const CIR_PRESENTATION = '[CIR 2024/2982 amended] Annex II';
+export const CIR_PRESENTATION = protocols.attributes();
 
 const forFormat = (format: FormatWording) => {
   const name = format.name;
@@ -138,7 +139,7 @@ const forFormat = (format: FormatWording) => {
       number: 1,
       format,
       objective: `Verify that the Relying Party releases every mandatory attribute of a PID in ${name} format with its value and data type, including names with characters outside Latin-1.`,
-      references: [PID_RULEBOOK, '[ARF] Annex 2, ARB_06', ...(format === sdJwtVc ? ['[SD-JWT VC] section 2.2'] : ['[ISO/IEC 18013-5] section 8.3.2.1.2.2'])],
+      references: [PID_RULEBOOK, '[ARF] Annex 2, ARB_06', ...(format === sdJwtVc ? ['[SD-JWT VC draft-28] section 2.2'] : ['[ISO/IEC 18013-5] section 8.3.2.1.2.2'])],
       preconditions: [queryVariant.mandatory(format)],
       steps: [
         variantStep(faultOf({ a: 'credential.pid-mandatory-utf8', b: 'mdoc.pid-mandatory-utf8' }, format), format, (query) =>
@@ -233,7 +234,7 @@ export const definitions = [
     format: sdJwtVc,
     relevancy: relevancy.genericRequired,
     objective: 'Verify that the Relying Party accepts a PID in SD-JWT VC format that carries a claim it does not know.',
-    references: ['[SD-JWT VC] section 2.2.2', '[OpenID4VP] section 6.4, 8.6'],
+    references: ['[SD-JWT VC draft-28] section 2.2.2', '[OpenID4VP] section 6.4, 8.6'],
     steps: [
       variantStep('credential.private-claim', sdJwtVc, () =>
         acc({ credential: 'the presented variant', extra: 'Whether it also passes the unknown claim along is not judged: the claim is not selectively disclosable.' }),
@@ -251,14 +252,14 @@ export const definitions = [
     format: sdJwtVc,
     relevancy: relevancy.genericRequired,
     objective: 'Verify that the Relying Party accepts a PID in SD-JWT VC format that has no selectively disclosable claim.',
-    references: ['[SD-JWT VC] section 2.2, 2.2.2.4', '[RFC9901] section 4.1, 7.1'],
+    references: ['[SD-JWT VC draft-28] section 2.2, 2.2.2.5', '[RFC9901] section 4.1, 7.1'],
     steps: [
       variantStep('credential.no-selective-disclosure', sdJwtVc, () =>
         acc({ credential: 'the presented variant', extra: 'Whether it also passes along the attributes that `default_query_pid` does not request is not judged: no claim of this credential can be withheld.' }),
       ),
     ],
     comments: [
-      '[SD-JWT VC] section 2.2.2.4: "An SD-JWT VC MAY have no selectively disclosable claims. In that case, the SD-JWT VC MUST NOT contain the `_sd` claim". The presented SD-JWT is the Issuer-signed JWT, a `~` and the KB-JWT.',
+      '[SD-JWT VC draft-28] section 2.2.2.5: "An SD-JWT VC can have no selectively disclosable claims. In that case, the SD-JWT VC MUST NOT contain the `_sd` claim in the JWT body." The presented SD-JWT is the Issuer-signed JWT, a `~` and the KB-JWT.',
     ],
   }),
   identifyingData({
@@ -289,7 +290,7 @@ export const definitions = [
     format: sdJwtVc,
     relevancy: relevancy.specificOptional,
     objective: 'Verify that the Relying Party releases an attribute of a PID in SD-JWT VC format whose value is a data URL, unchanged.',
-    references: [PID_RULEBOOK, '[SD-JWT VC] section 2.2.2.3', '[RFC2397]'],
+    references: [PID_RULEBOOK, '[SD-JWT VC draft-28] section 2.2.2.4', '[RFC2397]'],
     preconditions: [queryVariant.picture],
     steps: [
       variantStep('credential.picture-data-url', sdJwtVc, (query) =>
@@ -394,7 +395,7 @@ export const definitions = [
       format,
       relevancy: relevancy.specificOptional,
       objective: `Verify that the Relying Party releases the optional attributes of a PID in ${format.name} format with their values and data types.`,
-      references: [PID_RULEBOOK, '[ARF] Annex 2, ARB_06', ...(format === sdJwtVc ? ['[SD-JWT VC] section 2.2', '[RFC2397]'] : ['[ISO/IEC 18013-5] section 8.3.2.1.2.2', '[RFC8943]'])],
+      references: [PID_RULEBOOK, '[ARF] Annex 2, ARB_06', ...(format === sdJwtVc ? ['[SD-JWT VC draft-28] section 2.2', '[RFC2397]'] : ['[ISO/IEC 18013-5] section 8.3.2.1.2.2', '[RFC8943]'])],
       preconditions: [queryVariant.optional(format)],
       steps: [
         variantStep(faultOf({ a: 'credential.pid-optional', b: 'mdoc.pid-optional' }, format), format, (query) =>

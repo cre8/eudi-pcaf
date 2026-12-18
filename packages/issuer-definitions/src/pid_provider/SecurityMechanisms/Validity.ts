@@ -12,7 +12,7 @@ const validity001 = (format: FormatVariant, grant: GrantVariant) =>
     id: 'PP_WS_SM_Validity_001',
     variants: [format, grant],
     objective: `Verify that the PID in ${FORMAT_NAMES[format]} format carries a validity period (${format === 'SD' ? '`iat`, `exp`, optionally `nbf`' : 'the MSO `validityInfo`'}) and is valid at the time of issuance within \`T_skew\`.`,
-    references: ['[SD-JWT VC] section 2.2.2', '[ISO/IEC 18013-5] section 9.1.2.4'],
+    references: ['[SD-JWT VC draft-28] section 2.2.2.3', '[ISO/IEC 18013-5] section 9.1.2.4'],
     profile: pidProfile(format, grant),
     relevancy: relevancy.genericRequired,
     technology: technologyOf(format),

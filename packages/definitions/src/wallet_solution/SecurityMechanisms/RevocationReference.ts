@@ -2,14 +2,14 @@
 // 2026-12-17, catalogue section 8.8). `_005_UF` covers a missing `idx` or `uri`, a negative or textual `idx` and a
 // `uri` that is no URI at all; these add the reference of the wrong structure, the `idx` that is a number and no
 // integer, and the classes of malformed `uri`. A Relying Party must not read such a credential as "not revoked".
-import { comments, defineTestCase, type FaultId, type FormatWording, formats, ics, nostat, positiveControlOf, preconditions, presentationStep, relevancy, step, testCaseId } from '@eudi-pcaf/core';
+import { comments, coreFunctions, defineTestCase, type FaultId, type FormatWording, formats, ics, nostat, positiveControlOf, preconditions, presentationStep, relevancy, step, testCaseId } from '@eudi-pcaf/core';
 
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 
 const REFERENCES = {
-  a: ['[Token Status List] section 6.2, 8.3', '[RFC3986] section 2, 3', '[SD-JWT VC] section 2.4', '[HAIP] section 6.1', '[ARF] Annex 2, VCR_01b, VCR_13, VCR_14', '[CIR 2024/2979 amended] Annex II'],
-  b: ['[Token Status List] section 6.3, 8.3', '[RFC3986] section 2, 3', '[ISO/IEC 18013-5 ed2]', '[HAIP] section 5.3.1', '[ARF] Annex 2, VCR_01b, VCR_13, VCR_14', '[CIR 2024/2979 amended] Annex II'],
+  a: ['[Token Status List] section 6.2, 8.3', '[RFC3986] section 2, 3', '[SD-JWT VC draft-28] section 2.4', '[HAIP] section 6.1', '[ARF] Annex 2, VCR_01b, VCR_13, VCR_14', coreFunctions.status('dc+sd-jwt')],
+  b: ['[Token Status List] section 6.3, 8.3', '[RFC3986] section 2, 3', '[ISO/IEC 18013-5 ed2]', '[HAIP] section 5.3.1', '[ARF] Annex 2, VCR_01b, VCR_13, VCR_14', coreFunctions.status('mso_mdoc')],
 };
 
 /** The faults of each test case, the same kinds in both formats. */

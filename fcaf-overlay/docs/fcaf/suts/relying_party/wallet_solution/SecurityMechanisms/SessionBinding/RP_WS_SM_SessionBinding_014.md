@@ -8,7 +8,7 @@ Record how the Relying Party handles a presentation in SD-JWT VC format whose KB
 
 - [RFC9901] section 7.3
 - [OpenID4VP] section 14.1.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

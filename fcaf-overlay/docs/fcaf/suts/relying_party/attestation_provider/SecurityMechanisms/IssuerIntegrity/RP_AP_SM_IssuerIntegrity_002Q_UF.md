@@ -7,9 +7,9 @@ Verify that the Relying Party rejects a QEAA in SD-JWT VC format whose Issuer-si
 ## References
 
 - [RFC9901] section 7.1
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [RFC8725] section 3.1, 3.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

@@ -7,6 +7,7 @@ Verify that the PID Provider rejects its DPoP-bound access token presented as a 
 ## References
 
 - [RFC 9449] section 7.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

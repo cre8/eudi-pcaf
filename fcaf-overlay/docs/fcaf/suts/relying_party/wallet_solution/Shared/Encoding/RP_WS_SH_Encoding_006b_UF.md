@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a credential in mdoc format whose `x5chain
 
 - [RFC5280] section 6.1
 - [ISO/IEC 18013-5] section 9.3.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

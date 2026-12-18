@@ -8,6 +8,7 @@ Verify that the deferred credential endpoint of the PID Provider rejects a reque
 
 - [RFC 9449] sections 4.3 and 7.1
 - [OpenID4VCI] section 9
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

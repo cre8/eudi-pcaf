@@ -8,8 +8,8 @@ Verify that the Relying Party releases every mandatory attribute of a PID in SD-
 
 - [PID rulebook]
 - [ARF] Annex 2, ARB_06
-- [SD-JWT VC] section 2.2
-- [CIR 2024/2982 amended] Annex II
+- [SD-JWT VC draft-28] section 2.2
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

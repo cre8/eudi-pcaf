@@ -11,7 +11,7 @@ Verify that the Relying Party rejects an Authorization Response via the W3C Digi
 - [RFC7516] section 4.1.13
 - [RFC7515] section 4.1.11
 - [ARF] Annex 2, OIA_08, OIA_08a
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, clause 6.5.1 OIDFVP-HAIP-API-01
 
 ## Profile applicability
 

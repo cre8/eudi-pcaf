@@ -6,9 +6,9 @@ Verify that the Relying Party rejects a credential in SD-JWT VC format whose typ
 
 ## References
 
-- [SD-JWT VC] section 2.2.1
+- [SD-JWT VC draft-28] section 2.2.1
 - [HAIP] section 5.3.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -42,6 +42,6 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-[SD-JWT VC] section 2.2.1 recommends accepting `vc+sd-jwt` during a transition period. The EUDI profile of this test suite takes no transition period, so step 3 expects a rejection.
+[SD-JWT VC draft-28] section 2.2.1: "The typ value MUST use dc+sd-jwt." Drafts up to 18 asked that both `vc+sd-jwt` and `dc+sd-jwt` be accepted for a transitional period (draft 13, section 3.2.1: "it is RECOMMENDED that Verifiers and Holders accept both"). Draft 19 removed that note, and draft 28, which this test suite follows, does not have it, so step 3 expects a rejection as steps 1 and 2 do.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

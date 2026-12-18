@@ -11,6 +11,7 @@
 - [OpenID4VCI] Appendix F.1
 - [OpenID4VCI] Appendix F.4
 - [RFC7515] sections 5.2 and 7.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-02, CRED-REQ-PROC-4.6.2.1-03, CRED-REQ-PROC-4.6.2.1-05
 
 ## Profile applicability
 

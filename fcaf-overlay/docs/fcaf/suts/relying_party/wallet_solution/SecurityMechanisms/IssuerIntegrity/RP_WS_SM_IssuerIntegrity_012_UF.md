@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a credential in SD-JWT VC format whose dig
 
 - [RFC9901] section 4.1.1, 7.1
 - [HAIP] section 8
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

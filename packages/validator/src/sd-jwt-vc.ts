@@ -154,9 +154,12 @@ function signatureDefect(segment: string | undefined, what: string): string | un
 const DAY = 24 * 60 * 60;
 
 /**
- * SD-JWT VC section 2.5 under ICS RP.P.13: the signing certificate names `iss`, by a URI subject alternative name equal
- * to it, or, when it names no URI, by a DNS name equal to its host as `URL.host` gives it. Without `iss` the issuer is
- * the subject of the certificate and there is nothing to compare (section 2.2.2.2).
+ * SD-JWT VC section 2.5 (draft 28) under ICS RP.P.13: with `x5c` the `iss` claim "is not authenticated by this
+ * mechanism", and "a recipient MAY reject an SD-JWT VC whose iss value is not bound to the end-entity certificate
+ * according to its policy", for example "through a Subject Alternative Name". The binding the suite takes: the signing
+ * certificate names `iss`, by a URI subject alternative name equal to it, or, when it names no URI, by a DNS name equal
+ * to its host as `URL.host` gives it. Without `iss` the issuer is the subject of the certificate and there is nothing
+ * to compare (`iss` is OPTIONAL, section 2.2.2.3).
  */
 function checkIssuerInCertificate(leaf: Certificate, iss: unknown): void {
   if (iss === undefined) return;
@@ -207,9 +210,15 @@ export async function validateSdJwtVcPresentation(presentation: string, options:
       if (header.typ !== 'dc+sd-jwt') fail(`typ is ${String(header.typ)}, expected dc+sd-jwt`);
       if (!Array.isArray(header.x5c) || header.x5c.length === 0 || header.x5c.some((c) => typeof c !== 'string')) fail('x5c is missing');
       x5c = header.x5c as string[];
-      // SD-JWT VC section 2.2.2.1, 2.2.2.2: `vct` is REQUIRED and a string; an array with the requested type is not that type.
+      // SD-JWT VC section 2.2.2.1, 2.2.2.3: `vct` is REQUIRED and a string; an array with the requested type is not that type.
       if (typeof payload.vct !== 'string') fail(payload.vct === undefined ? 'the issuer-signed JWT has no vct' : `vct ${JSON.stringify(payload.vct)} is not a string`);
-      if (!options.expectedVct.includes(String(payload.vct))) fail(`vct ${String(payload.vct)} was not requested`);
+      // SD-JWT VC section 2.2.2.2 (draft 28): "a Holder or Verifier treats an SD-JWT VC as being of a given type, if that
+      // type is the vct value or one of the values of the aka_vcts array". An `aka_vcts` that is not the "non-empty array
+      // of case-sensitive strings" of that section names no further type.
+      const akaVcts = Array.isArray(payload.aka_vcts) && payload.aka_vcts.every((type) => typeof type === 'string') ? (payload.aka_vcts as string[]) : [];
+      if (![payload.vct as string, ...akaVcts].some((type) => options.expectedVct.includes(type))) {
+        fail(`vct ${String(payload.vct)} was not requested${akaVcts.length ? `, and neither was a type of aka_vcts (${akaVcts.join(', ')})` : ''}`);
+      }
       // A missing KB-JWT is a failure of key-binding, not of the format (RFC 9901 section 7.3).
       kbJwt = parts[parts.length - 1] ?? '';
       if (kbJwt) {
@@ -283,7 +292,7 @@ export async function validateSdJwtVcPresentation(presentation: string, options:
       const expiry = claims?.date_of_expiry;
       if (options.rejectPastExpiryDate && typeof expiry === 'string' && expiry < now.toISOString().slice(0, 10)) fail(`the administrative expiry date ${expiry} has passed`);
       if (typeof payload.iat === 'number' && payload.iat > nowSeconds + skew) return `iat ${payload.iat} lies in the future (informative)`;
-      // SD-JWT VC section 2.2.2.2 makes `exp` optional, and no clause requires a Relying Party to refuse a credential
+      // SD-JWT VC section 2.2.2.3 makes `exp` optional, and no clause requires a Relying Party to refuse a credential
       // without it, so its absence is recorded and not failed. A PID without `exp` and without a status reference
       // fails `status-reference` (validity period unbounded).
       if (payload.exp === undefined) return 'no exp: the credential does not expire by itself (recorded)';

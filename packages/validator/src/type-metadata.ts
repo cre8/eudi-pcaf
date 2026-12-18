@@ -1,8 +1,10 @@
-// SD-JWT VC Type Metadata as a Provider publishes it (issuer catalogue section 8.7; SD-JWT VC draft 16 sections 4 to 6):
+// SD-JWT VC Type Metadata as a Provider publishes it (issuer catalogue section 8.7; SD-JWT VC draft 28 sections 5 to 7):
 // the document itself, the `extends` chain, the credential against the claim metadata of its type, and the rendering
-// resources. Every check applies only where the Type Metadata is published: at an https `vct` (section 4.3.1), or at
-// the URL the ICS declares for the type (a "defined retrieval method", section 4.3.3). SD-JWT VC makes the retrieval a
-// MAY, so a type whose Type Metadata is not published is not applicable, not a failure.
+// resources. Every check applies only where the Type Metadata is published: at an https `vct` (section 5.3.1), or at
+// the URL the ICS declares for the type (a "defined retrieval method", section 5.3.3). SD-JWT VC does not require a type
+// to have Type Metadata (section 2.2.2.2: "Type Metadata, which is optional and may not be available"; section 5.3.1:
+// it "might be retrievable" from an https `vct`), so a type whose Type Metadata is not published is not applicable, not
+// a failure.
 import { createHash } from 'node:crypto';
 import { base64url } from '@eudi-pcaf/forge';
 import { CheckFailure, NotApplicable } from './checks';
@@ -35,7 +37,7 @@ export interface TypeMetadataSource {
 const SRI_HASH = /^(sha256|sha384|sha512)-([A-Za-z0-9+/_-]+={0,2})(?:\?[\x21-\x7E]*)?$/;
 
 /**
- * The hash expressions of an `#integrity` value. SD-JWT VC section 5: "The value MUST be an "integrity metadata" string
+ * The hash expressions of an `#integrity` value. SD-JWT VC section 6: "The value MUST be an "integrity metadata" string
  * as defined in Section 3 of [W3C.SRI]": one or more `sha256-`, `sha384-` or `sha512-` hash expressions separated by
  * white space.
  */
@@ -54,8 +56,9 @@ function integrityMetadata(value: unknown, claim: string): { algorithm: string; 
 const unpadded = (value: string) => value.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
 
 /**
- * Whether `body` matches an integrity metadata string (W3C Subresource Integrity section 3.3.4: only the hash expressions
- * of the strongest algorithm named count).
+ * Whether `body` matches an integrity metadata string (SD-JWT VC section 6, draft 28: the digest of "the octets of the
+ * retrieved document", and "the Consumer MUST use the hash expressions with the strongest hash algorithm it supports;
+ * verification succeeds if the computed digest matches the digest value of any of those hash expressions").
  */
 export function matchesIntegrity(integrity: { algorithm: string; digest: string }[], body: Uint8Array): boolean {
   const strongest = ['sha512', 'sha384', 'sha256'].find((algorithm) => integrity.some((e) => e.algorithm === algorithm));
@@ -101,16 +104,17 @@ const parseDocument = (response: FetchedDocument, url: string): Record<string, u
 };
 
 /**
- * Retrieves the Type Metadata of a credential's type and of every type it extends (SD-JWT VC sections 4.3 and 4.4).
+ * Retrieves the Type Metadata of a credential's type and of every type it extends (SD-JWT VC sections 5.3 and 5.4).
  * Returns `NotApplicable` where the type's own document is not published: a `vct` that is no https URL without a
- * declared URL, or an https `vct` that does not answer HTTP 200 (section 4.3.1: "MAY be retrieved from it"). A declared
+ * declared URL, or an https `vct` that does not answer HTTP 200 (section 5.3.1: "might be retrievable from that URL"). A declared
  * URL that does not serve the document fails: the Provider said it is there.
  *
  * The walk along `extends` records, as `problems`: an `extends` that is no string, an `extends#integrity` that is no
  * integrity metadata string or does not match the document retrieved, a document that names another `vct` than the
- * `extends` that led to it (section 4.3: the `vct` value is "identical to the vct value in the reference"), a type that
- * occurs twice (section 6.3: "A type MUST NOT extend another type that extends (either directly or with steps
- * in-between) the first type"), and a chain that does not end within `MAX_EXTENDS_DEPTH` types.
+ * `extends` that led to it (section 5.3: "the vct value in the retrieved document is identical to the reference used to
+ * retrieve it", which for a parent document is "the immediate child's extends property value"), a type that occurs
+ * twice (section 7.4: "A type MUST NOT extend another type that extends (either directly or with steps in-between) the
+ * first type"), and a chain that does not end within `MAX_EXTENDS_DEPTH` types.
  */
 export async function resolveTypeMetadata(payload: Record<string, unknown>, source: TypeMetadataSource): Promise<TypeMetadataChain | NotApplicable> {
   const vct = payload.vct;
@@ -123,7 +127,7 @@ export async function resolveTypeMetadata(payload: Record<string, unknown>, sour
   if (typeof first === 'string' || first.status !== 200) {
     const why = typeof first === 'string' ? first : `HTTP ${first.status}`;
     if (declared) return fail(`the URL ${url} the ICS declares for the Type Metadata of ${vct} does not serve it (${why})`);
-    return new NotApplicable(`${TYPE_METADATA_NOT_PUBLISHED}the Type Metadata is not retrievable from ${url} (${why}), which SD-JWT VC section 4.3.1 does not require`);
+    return new NotApplicable(`${TYPE_METADATA_NOT_PUBLISHED}the Type Metadata is not retrievable from ${url} (${why}), which SD-JWT VC section 5.3.1 does not require`);
   }
   const chain: TypeMetadataChain = { documents: [], problems: [], notes: [] };
   const json = parseDocument(first, url);
@@ -183,19 +187,30 @@ export async function resolveTypeMetadata(payload: Record<string, unknown>, sour
 
 /** A language tag in the syntax of RFC 5646 section 2.1: subtags of letters and digits, one to eight each, joined by `-`. */
 const LANGUAGE_TAG = /^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$/;
-/** SD-JWT VC section 4.6: `svg_id` "MUST consist of only alphanumeric characters and underscores and MUST NOT start with a digit". */
+/** SD-JWT VC section 5.6: `svg_id` "MUST consist of only alphanumeric characters and underscores and MUST NOT start with a digit". */
 const SVG_ID = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** SD-JWT VC sections 5.5 and 5.6.2 (draft 28): `dir` is "one of the strings ltr, rtl, or auto". */
+const DIR_VALUES = ['ltr', 'rtl', 'auto'];
+/** SD-JWT VC section 5.5.1 (draft 28): the `uri` properties of the rendering methods "MUST be either HTTPS URLs or data: URIs". */
+const isRenderingUri = (value: string) => /^https:\/\//i.test(value) || /^data:/i.test(value);
 const SD_VALUES = ['always', 'allowed', 'never'];
 const TEMPLATE_PROPERTIES: Record<string, string[]> = { orientation: ['portrait', 'landscape'], color_scheme: ['light', 'dark'], contrast: ['normal', 'high'] };
 
 const isPathComponent = (value: unknown) => typeof value === 'string' || value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0);
 const describePath = (path: unknown) => JSON.stringify(path);
 
-/** The problems of one Type Metadata document against SD-JWT VC sections 4.2, 4.5 and 4.6. */
+/** The problems of one Type Metadata document against SD-JWT VC sections 5.2, 5.5 and 5.6. */
 export function typeMetadataDocumentProblems(json: Record<string, unknown>): string[] {
   const problems: string[] = [];
   const stringIfPresent = (holder: Record<string, unknown>, name: string, where: string) => {
     if (holder[name] !== undefined && typeof holder[name] !== 'string') problems.push(`${where}${name} is not a string`);
+  };
+  const dirIfPresent = (holder: Record<string, unknown>, where: string) => {
+    if (holder.dir !== undefined && !DIR_VALUES.includes(holder.dir as string)) problems.push(`${where}dir is ${JSON.stringify(holder.dir)}, not ${DIR_VALUES.join(', ')}`);
+  };
+  const renderingUri = (holder: Record<string, unknown>, where: string) => {
+    if (typeof holder.uri !== 'string' || !holder.uri) problems.push(`${where}.uri is missing or not a string`);
+    else if (!isRenderingUri(holder.uri)) problems.push(`${where}.uri ${holder.uri.slice(0, 80)} is neither an HTTPS URL nor a data: URI`);
   };
   if (typeof json.vct !== 'string' || !json.vct) problems.push('vct is missing or not a string');
   stringIfPresent(json, 'name', '');
@@ -214,6 +229,7 @@ export function typeMetadataDocumentProblems(json: Record<string, unknown>): str
         if (typeof entry.locale !== 'string' || !LANGUAGE_TAG.test(entry.locale)) problems.push(`${where}.locale ${JSON.stringify(entry.locale)} is not a language tag`);
         if (typeof entry.name !== 'string' || !entry.name) problems.push(`${where}.name is missing or not a string`);
         stringIfPresent(entry, 'description', `${where}.`);
+        dirIfPresent(entry, `${where}.`);
         if (entry.rendering === undefined) continue;
         if (!isObject(entry.rendering)) {
           problems.push(`${where}.rendering is not an object`);
@@ -228,7 +244,7 @@ export function typeMetadataDocumentProblems(json: Record<string, unknown>): str
               if (value === undefined) continue;
               if (!isObject(value)) problems.push(`${where}.rendering.simple.${image} is not an object`);
               else {
-                if (typeof value.uri !== 'string' || !value.uri) problems.push(`${where}.rendering.simple.${image}.uri is missing or not a string`);
+                renderingUri(value, `${where}.rendering.simple.${image}`);
                 stringIfPresent(value, 'alt_text', `${where}.rendering.simple.${image}.`);
               }
             }
@@ -245,7 +261,7 @@ export function typeMetadataDocumentProblems(json: Record<string, unknown>): str
                 problems.push(`${at} is not an object`);
                 continue;
               }
-              if (typeof template.uri !== 'string' || !template.uri) problems.push(`${at}.uri is missing or not a string`);
+              renderingUri(template, at);
               if (template.properties === undefined) {
                 if (templates.length > 1) problems.push(`${at}.properties is missing although the type has ${templates.length} SVG templates`);
                 continue;
@@ -286,6 +302,9 @@ export function typeMetadataDocumentProblems(json: Record<string, unknown>): str
         if (claim.svg_id !== undefined) {
           if (typeof claim.svg_id !== 'string' || !SVG_ID.test(claim.svg_id)) problems.push(`${where}.svg_id ${JSON.stringify(claim.svg_id)} is not letters, digits and underscores that do not start with a digit`);
           else svgIds.set(claim.svg_id, (svgIds.get(claim.svg_id) ?? 0) + 1);
+          // Section 5.6 (draft 28): "It MUST NOT be used in a claim metadata object whose path contains a null component,
+          // since such a path can select more than one value."
+          if (Array.isArray(claim.path) && claim.path.includes(null)) problems.push(`${where} has an svg_id although its path ${describePath(claim.path)} contains a null component`);
         }
         if (claim.display === undefined) continue;
         if (!Array.isArray(claim.display)) {
@@ -300,6 +319,7 @@ export function typeMetadataDocumentProblems(json: Record<string, unknown>): str
           if (typeof entry.locale !== 'string' || !LANGUAGE_TAG.test(entry.locale)) problems.push(`${where}.display[${d}].locale ${JSON.stringify(entry.locale)} is not a language tag`);
           if (typeof entry.label !== 'string' || !entry.label) problems.push(`${where}.display[${d}].label is missing or not a string`);
           stringIfPresent(entry, 'description', `${where}.display[${d}].`);
+          dirIfPresent(entry, `${where}.display[${d}].`);
         }
       }
       for (const [id, count] of svgIds) if (count > 1) problems.push(`svg_id ${id} is used by ${count} claims`);
@@ -309,17 +329,18 @@ export function typeMetadataDocumentProblems(json: Record<string, unknown>): str
 }
 
 /**
- * `type-metadata-document` (SD-JWT VC sections 4.2, 4.3.1, 4.5 and 4.6): every Type Metadata document of the chain is as
+ * `type-metadata-document` (SD-JWT VC sections 5.2, 5.3.1, 5.5 and 5.6): every Type Metadata document of the chain is as
  * the specification defines it, and one served at the URL of its type has the `application/json` content type. For a
- * document at the URL the ICS declares, another content type is recorded: section 4.3.1 is about the retrieval from the
- * URL that is the type, and section 4.3.3 says nothing of the response of another retrieval method.
+ * document at the URL the ICS declares, another content type is recorded: section 5.3.1 is about the retrieval from the
+ * URL that is the type, and section 5.3.3 says nothing of the response of another retrieval method.
  */
 export function checkTypeMetadataDocument(chain: TypeMetadataChain): string {
   const problems: string[] = [];
   const notes: string[] = [];
   for (const document of chain.documents) {
     const at = chain.documents.length > 1 ? `${document.vct}: ` : '';
-    // Section 4.3.1: "return a JSON object as defined in Section 4.2 using the application/json content type".
+    // Section 5.3.1: "A successful response carries a JSON object as defined in Section 5.2 as its content, using the
+    // application/json media type".
     if (document.contentType !== undefined && !/^application\/json\s*(;|$)/i.test(document.contentType.trim())) {
       if (document.declared) notes.push(`${at}the declared URL serves it as ${document.contentType || 'no content type'}, not application/json`);
       else problems.push(`${at}the content type is ${document.contentType || 'absent'}, not application/json`);
@@ -329,7 +350,7 @@ export function checkTypeMetadataDocument(chain: TypeMetadataChain): string {
   if (problems.length) fail(problems.join('; '));
   const [first] = chain.documents;
   const count = (name: string) => (Array.isArray(first.json[name]) ? (first.json[name] as unknown[]).length : 0);
-  return `${chain.documents.length} Type Metadata document(s) as SD-JWT VC section 4.2 defines them; ${first.vct}: ${count('display')} display and ${count('claims')} claim entries${first.contentType !== undefined ? `, ${first.contentType}` : ''}${notes.length ? `; ${notes.join('; ')} (recorded)` : ''}`;
+  return `${chain.documents.length} Type Metadata document(s) as SD-JWT VC section 5.2 defines them; ${first.vct}: ${count('display')} display and ${count('claims')} claim entries${first.contentType !== undefined ? `, ${first.contentType}` : ''}${notes.length ? `; ${notes.join('; ')} (recorded)` : ''}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -350,9 +371,9 @@ const claimEntries = (json: Record<string, unknown>) =>
   );
 
 /**
- * The claim metadata that applies to a credential of the type (SD-JWT VC section 4.6.5): the claims of the extended
+ * The claim metadata that applies to a credential of the type (SD-JWT VC section 5.6.5): the claims of the extended
  * types, inherited, with the properties of an extending type taking precedence for the same `path`; and where an
- * extending type breaks the limits of section 4.6.5.1 (`sd` `always` or `never` changed, `mandatory` `true` made
+ * extending type breaks the limits of section 5.6.5.1 (`sd` `always` or `never` changed, `mandatory` `true` made
  * `false`).
  */
 export function effectiveClaims(chain: TypeMetadataChain): { claims: ClaimMetadata[]; violations: string[] } {
@@ -383,7 +404,7 @@ export function effectiveClaims(chain: TypeMetadataChain): { claims: ClaimMetada
 }
 
 /**
- * `type-metadata-extends` (SD-JWT VC sections 4.4, 4.6.5.1, 5 and 6.3): the chain of types ends without a cycle, each
+ * `type-metadata-extends` (SD-JWT VC sections 5.4, 5.6.5.1, 6 and 7.4): the chain of types ends without a cycle, each
  * document is the one its reference names and matches `extends#integrity`, and no extending type loosens `sd` or
  * `mandatory` of a type it extends.
  */
@@ -440,34 +461,43 @@ export function disclosedTree(payload: Record<string, unknown>, encoded: string[
 }
 
 /**
- * SD-JWT VC section 4.6.1.2, "Processing of path": the elements a `path` selects, an empty selection where the claim is
- * absent, or the error of a component that does not fit the credential (a key of a value that is no object, an index or
- * `null` of a value that is no array).
+ * SD-JWT VC section 5.6.1.2, "Processing of path": the elements a `path` selects, an empty selection where the claim is
+ * absent ("If the set of elements currently selected is empty, the result of processing is the empty set"), or the error
+ * of a component that does not fit the credential (a key of a value that is no object, an index or `null` of a value
+ * that is no array). `removed` says that a key or an index was missing in an element of the selection, which for a
+ * mandatory claim "means that a mandatory claim is absent"; "A null component applied to an empty array selects nothing
+ * without violating this requirement".
  */
-export function selectPath(root: Node, path: (string | number | null)[]): { selected: Node[]; error?: string } {
+export function selectPath(root: Node, path: (string | number | null)[]): { selected: Node[]; removed: boolean; error?: string } {
   let selected: Node[] = [root];
+  let removed = false;
   for (const [i, component] of path.entries()) {
     const next: Node[] = [];
     for (const node of selected) {
       if (typeof component === 'string') {
-        if (!node.members) return { selected: [], error: `component ${i + 1} (${JSON.stringify(component)}) selects a key of a value that is not an object` };
+        if (!node.members) return { selected: [], removed, error: `component ${i + 1} (${JSON.stringify(component)}) selects a key of a value that is not an object` };
         if (Object.hasOwn(node.members, component)) next.push(node.members[component]);
+        else removed = true;
       } else {
-        if (!node.elements) return { selected: [], error: `component ${i + 1} (${JSON.stringify(component)}) selects ${component === null ? 'the elements' : 'an index'} of a value that is not an array` };
+        if (!node.elements) return { selected: [], removed, error: `component ${i + 1} (${JSON.stringify(component)}) selects ${component === null ? 'the elements' : 'an index'} of a value that is not an array` };
         if (component === null) next.push(...node.elements);
         else if (component < node.elements.length) next.push(node.elements[component]);
+        else removed = true;
       }
     }
     selected = next;
     if (selected.length === 0) break;
   }
-  return { selected };
+  return { selected, removed };
 }
 
 /**
- * `type-metadata-claims` (SD-JWT VC sections 4.6.1.2, 4.6.3 and 4.6.4): the credential follows the claim metadata of its
- * type and of the types it extends. Every `path` fits the credential; a claim with `mandatory` `true` is present; one
- * with `sd` `always` has a Disclosure of its own wherever it occurs, one with `sd` `never` has none.
+ * `type-metadata-claims` (SD-JWT VC draft 28, sections 5.6, 5.6.1.2, 5.6.3 and 5.6.4): the credential follows the claim
+ * metadata of its type and of the types it extends. Every `path` fits the credential; a claim with `mandatory` `true`
+ * is present, that is, no object the path traverses lacks its key and no array its index (section 5.6.1.2; an empty
+ * array under a `null` component is not a missing claim); one with `sd` `always` has a Disclosure of its own wherever
+ * it occurs, one with `sd` `never` has none (section 5.6: "it is not selectively disclosable solely because one of its
+ * ancestors is").
  */
 export function checkTypeMetadataClaims(chain: TypeMetadataChain, payload: Record<string, unknown>, disclosures: string[]): string | NotApplicable {
   const { claims } = effectiveClaims(chain);
@@ -477,15 +507,13 @@ export function checkTypeMetadataClaims(chain: TypeMetadataChain, payload: Recor
   let present = 0;
   for (const claim of claims) {
     const name = describePath(claim.path);
-    const { selected, error } = selectPath(tree, claim.path);
+    const { selected, removed, error } = selectPath(tree, claim.path);
     if (error) {
       problems.push(`path ${name} does not fit the credential: ${error}`);
       continue;
     }
-    if (selected.length === 0) {
-      if (claim.mandatory) problems.push(`${name} is mandatory (${claim.from}) and absent from the credential`);
-      continue;
-    }
+    if (claim.mandatory && removed) problems.push(`${name} is mandatory (${claim.from}) and absent from the credential${selected.length ? ' in part: an element the path traverses lacks its key or index' : ''}`);
+    if (selected.length === 0) continue;
     present += 1;
     if (claim.sd === 'always' && selected.some((node) => !node.sd)) problems.push(`${name} has sd always (${claim.from}) and is not selectively disclosable`);
     if (claim.sd === 'never' && selected.some((node) => node.sd)) problems.push(`${name} has sd never (${claim.from}) and is selectively disclosable`);
@@ -505,7 +533,7 @@ interface RenderingResource {
   svg: boolean;
 }
 
-/** The logo, background image and SVG templates every document of the chain names (SD-JWT VC section 4.5.1). */
+/** The logo, background image and SVG templates every document of the chain names (SD-JWT VC section 5.5.1). */
 function renderingResources(chain: TypeMetadataChain): RenderingResource[] {
   const resources: RenderingResource[] = [];
   for (const document of chain.documents) {
@@ -535,7 +563,7 @@ function dataUrlBytes(uri: string): Uint8Array | undefined {
 }
 
 /**
- * The problems of the placeholders of an SVG template (SD-JWT VC section 4.5.1.2.2): `{{svg_id}}` "where svg_id is an
+ * The problems of the placeholders of an SVG template (SD-JWT VC section 5.5.1.2.2): `{{svg_id}}` "where svg_id is an
  * identifier defined in the claim metadata", and "Placeholders MUST only be used in the text content of the SVG template
  * and MUST NOT be used in any other part of the SVG template, e.g., in attributes or comments".
  */
@@ -560,7 +588,7 @@ export function svgTemplateProblems(svg: string, svgIds: Set<string>, undefinedA
 }
 
 /**
- * `type-metadata-rendering` (SD-JWT VC sections 4.5.1 and 5): every `uri#integrity` of a logo, background image or SVG
+ * `type-metadata-rendering` (SD-JWT VC sections 5.5.1 and 6): every `uri#integrity` of a logo, background image or SVG
  * template is an integrity metadata string and matches what its `uri` serves, and the placeholders of every SVG template
  * retrieved name an `svg_id` of the claim metadata and stand in text content only. A resource that cannot be retrieved
  * is recorded: the specification has the Consumer verify what it retrieves.
@@ -591,6 +619,7 @@ export async function checkTypeMetadataRendering(chain: TypeMetadataChain, fetch
     let body = dataUrlBytes(resource.uri);
     if (!body) {
       if (!isHttps(resource.uri)) {
+        // `type-metadata-document` fails such a `uri` (section 5.5.1); here it is only not retrieved.
         notes.push(`${resource.where}: ${resource.uri.slice(0, 80)} is neither an https nor a data URL and is not retrieved`);
         continue;
       }

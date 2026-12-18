@@ -736,7 +736,7 @@ function canonical(value: unknown): string {
 
 const cnfOf = (credential: string) => ((decodeSdJwt(credential).payload.cnf as { jwk?: JsonWebKey } | undefined)?.jwk);
 const statusOf = (credential: string) => (decodeSdJwt(credential).payload.status as { status_list?: { idx?: number; uri?: string } } | undefined)?.status_list;
-// `iat` may be selectively disclosed (SD-JWT VC section 2.2.2.2): it is read from its disclosure then.
+// `iat` may be selectively disclosed (SD-JWT VC section 2.2.2.3): it is read from its disclosure then.
 const validityOf = (credential: string) => {
   const { payload, disclosed } = decodeSdJwt(credential);
   return Object.fromEntries(VALIDITY.map((k) => [k, payload[k] ?? (k === 'iat' ? disclosed[k] : undefined)])) as Record<(typeof VALIDITY)[number], number | undefined>;

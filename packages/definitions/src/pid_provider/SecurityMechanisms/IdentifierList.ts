@@ -5,6 +5,7 @@
 // (the type header, `sub`, `iat`), and that text could not be read, the outcome is recorded (`INFO`).
 import {
   comments,
+  coreFunctions,
   defineTestCase,
   type FaultId,
   formats,
@@ -172,7 +173,7 @@ export const supportiveDefinitions = [
     relevancy: relevancy.specificRequired,
     objective:
       'Verify that the Relying Party makes no positive status statement when the endpoint of an identifier list in CWT format does not answer in time, refuses the connection or answers with an error, and decides within its declared timeout.',
-    references: ['[ISO/IEC 18013-5 ed2]', '[ARF] Annex 2, VCR_11, VCR_12, VCR_13, VCR_14', '[CIR 2024/2979 amended] Annex II'],
+    references: ['[ISO/IEC 18013-5 ed2]', '[ARF] Annex 2, VCR_11, VCR_12, VCR_13, VCR_14', coreFunctions.identifierList],
     ...base,
     steps: [
       failingEndpoint(

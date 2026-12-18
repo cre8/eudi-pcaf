@@ -298,7 +298,7 @@ async function applyDisclosureFault(fault: FaultId, parts: SdJwtParts, ctx: Cred
     }
     case 'credential.exp-disclosed':
     case 'credential.iss-disclosed': {
-      // SD-JWT VC section 2.2.2.2 forbids these claims in disclosures: the claim moves from the payload into one.
+      // SD-JWT VC section 2.2.2.3 forbids these claims in disclosures: the claim moves from the payload into one.
       const name = fault === 'credential.exp-disclosed' ? 'exp' : 'iss';
       let disclosure = '';
       const jwt = await resign((p) => {

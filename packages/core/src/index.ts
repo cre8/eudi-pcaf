@@ -4,6 +4,8 @@ export * from './definition';
 export * from './environment';
 export * from './faults';
 export * from './http';
+// How the test cases of both suites cite the Implementing Regulations
+export * from './regulation';
 // Relying Party
 export * from './rp/adapter';
 export * from './rp/definition';

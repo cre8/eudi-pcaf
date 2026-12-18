@@ -10,7 +10,7 @@ Verify that the Relying Party rejects a QEAA in mdoc format signed with a key of
 - [ISO/IEC 18013-5] section 9.3.1 (not verified)
 - [ECCG ACM]
 - [ARF] Annex 2, OIA_03
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

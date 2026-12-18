@@ -8,9 +8,9 @@ Verify that the Relying Party rejects a credential in SD-JWT VC format whose exp
 
 - [RFC7519] section 4.1.4
 - [RFC9901] section 7.1
-- [SD-JWT VC] section 2.2.2.2
+- [SD-JWT VC draft-28] section 2.2.2.3
 - [OpenID4VP] section 8.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

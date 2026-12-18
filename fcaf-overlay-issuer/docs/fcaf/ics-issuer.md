@@ -39,7 +39,7 @@ Surrogate items that select test cases through their Technology section.
 | ID | ICS item | Options | EUDI specifics |
 | --- | --- | --- | --- |
 | N/A | OpenID4VCI | Yes/No | Every Provider; [OpenID4VCI]. |
-| N/A | SD-JWT VC | Yes/No | Follows ICS-02 (`P-SD`); [SD-JWT VC]. |
+| N/A | SD-JWT VC | Yes/No | Follows ICS-02 (`P-SD`); [SD-JWT VC draft-28]. |
 | N/A | ISO/IEC 18013-5 mdoc | Yes/No | Follows ICS-02 (`P-MD`); [ISO/IEC 18013-5]. |
 | N/A | HAIP | Yes/No | Every Provider; [HAIP] section 4. |
 | N/A | Attestation-Based Client Authentication | Yes/No | Every Provider; Wallet Instance Attestation as client authentication, [IETF draft-attestation-based-client-auth]. |

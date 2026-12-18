@@ -7,10 +7,10 @@ Verify that the Relying Party rejects a presentation in SD-JWT VC format whose K
 ## References
 
 - [RFC9901] section 4.3.2, 7.3
-- [SD-JWT VC] section 2.4
+- [SD-JWT VC draft-28] section 2.4
 - [RFC7515] section 4.1.2, 4.1.3, 4.1.4, 4.1.5
 - [RFC8725] section 3.10
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(3), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -46,8 +46,8 @@ EUDI_generic | EUDI_required
 
 ## Comments
 
-[RFC9901] section 4.3.2: "the Verifier MUST ensure that the key with which it validates the signature on the Key Binding JWT is the key specified in the SD-JWT as the Holder's public key"; [SD-JWT VC] section 2.4: "To verify the KB-JWT, the `cnf` claim of the SD-JWT MUST be used." The signature is a valid `ES256` signature, so a Relying Party that takes the key from the header of the KB-JWT accepts a presentation anyone can make of a credential they do not hold. `DeviceBinding_002_UF` presents the same signature without an offer in the header.
+[RFC9901] section 4.3.2: "the Verifier MUST ensure that the key with which it validates the signature on the Key Binding JWT is the key specified in the SD-JWT as the Holder's public key"; [SD-JWT VC draft-28] section 2.4: "To verify the KB-JWT, the `cnf` claim of the SD-JWT MUST be used." The signature is a valid `ES256` signature, so a Relying Party that takes the key from the header of the KB-JWT accepts a presentation anyone can make of a credential they do not hold. `DeviceBinding_002_UF` presents the same signature without an offer in the header.
 
-The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC] section 7.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.
+The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC draft-28] section 8.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

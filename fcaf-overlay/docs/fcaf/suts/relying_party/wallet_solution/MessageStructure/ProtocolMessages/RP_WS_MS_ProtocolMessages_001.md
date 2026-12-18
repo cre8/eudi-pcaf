@@ -9,7 +9,7 @@ Verify that the Relying Party passes its Authorization Request by reference: the
 - [HAIP] section 5.1
 - [RFC9101] section 5.2
 - [OpenID4VP] section 5
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01, clause 6.2 OIDFVP-HAIP-SUPPORT-04, clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01
 
 ## Profile applicability
 

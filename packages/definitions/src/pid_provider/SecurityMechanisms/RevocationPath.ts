@@ -17,6 +17,7 @@ import {
   acc,
   all,
   comments,
+  coreFunctions,
   defineTestCase,
   type FaultId,
   type FormatWording,
@@ -45,7 +46,7 @@ import { IDENTIFIER_LIST_CONTROL, IDENTIFIER_LIST_REFERENCES } from './Revocatio
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 
-const COMMON_REFERENCES = ['[ARF] Annex 2, PPNot_05, VCR_13, VCR_14', '[ETSI TS 119 602]', '[CIR 2024/2979 amended] Annex II'];
+const COMMON_REFERENCES = ['[ARF] Annex 2, PPNot_05, VCR_13, VCR_14', '[ETSI TS 119 602]'];
 const tokenFormat = (format: FormatWording) => (format === sdJwtVc ? 'JWT' : 'CWT');
 const x5 = (format: FormatWording) => (format === sdJwtVc ? '`x5c`' : '`x5chain`');
 const NOSTAT_COMMENTS = [comments.nostat, comments.flow];
@@ -66,6 +67,7 @@ const intermediatePath = (format: FormatWording) => {
     '[HAIP] section 6.1',
     ...sections,
     ...COMMON_REFERENCES,
+    coreFunctions.statusListToken(format.credentialFormat),
   ];
   const negative = {
     profile: [format.profile, ics.checksPidRevocation],
@@ -145,7 +147,7 @@ const statusValues = (format: FormatWording) => {
     references: [
       format === sdJwtVc ? '[Token Status List] section 5.1, 7.1, 8.3' : '[Token Status List] section 5.2, 7.1, 8.3',
       '[ARF] Annex 2, PPNot_05, VCR_13',
-      '[CIR 2024/2979 amended] Annex II',
+      coreFunctions.statusListToken(format.credentialFormat),
     ],
   };
   const value = (text: string, status: number) => presentationStep.statusValue(text, status, format.credentialFormat);
@@ -193,7 +195,7 @@ const weakKey = (format: FormatWording) =>
       '[ECCG ACM]',
       '[HAIP] section 6.1, 7',
       '[ARF] Annex 2, OIA_03, PPNot_05, VCR_13',
-      '[CIR 2024/2979 amended] Annex II',
+      coreFunctions.statusListToken(format.credentialFormat),
     ],
     steps: [step({ ...presentationStep.statusListFault(format === sdJwtVc ? 'status-list.key-p192' : 'status-list-cwt.key-p192'), expect: nostat() })],
     comments: [

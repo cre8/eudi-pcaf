@@ -7,6 +7,7 @@ Verify that the PID Provider accepts a PAR `request_uri` only once and only befo
 ## References
 
 - [RFC 9126] sections 4 and 7.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

@@ -12,6 +12,7 @@
 - [RFC 6749] section 10.10
 - [FAPI 2.0 Security Profile] section 5.4.1
 - [HAIP] section 4
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

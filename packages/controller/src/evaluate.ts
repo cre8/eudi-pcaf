@@ -18,7 +18,7 @@ export interface Evaluation {
 }
 
 /** Technical claims of an SD-JWT VC that are not attributes of the subject (RFC 7519, SD-JWT VC, Token Status List). */
-const TECHNICAL_CLAIMS = new Set(['iss', 'sub', 'iat', 'nbf', 'exp', 'jti', 'vct', 'vct#integrity', 'cnf', 'status', '_sd', '_sd_alg']);
+const TECHNICAL_CLAIMS = new Set(['iss', 'sub', 'iat', 'nbf', 'exp', 'jti', 'vct', 'vct#integrity', 'aka_vcts', 'cnf', 'status', '_sd', '_sd_alg']);
 
 // An empty object is a value of its own, not nothing: an RP that releases an mdoc CBOR map as `{}` must show up as a
 // wrong or extra attribute, not vanish (RP_WS_DM_IdentifyingData_001b, spec review 2026-11-20).

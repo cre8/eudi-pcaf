@@ -10,7 +10,7 @@ Verify that the Relying Party does not use an identifier list in CWT format whos
 - [RFC8392] section 7.2
 - [ARF] Annex 2, VCR_11, VCR_12, VCR_14
 - [ETSI TS 119 612]
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-01.1, EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-08, EAA-6.2.10.1-09, EAA-6.2.10.1-10.1
 
 ## Profile applicability
 

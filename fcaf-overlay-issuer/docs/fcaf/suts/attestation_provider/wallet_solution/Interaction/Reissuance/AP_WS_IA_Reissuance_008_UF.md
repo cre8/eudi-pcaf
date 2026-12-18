@@ -12,6 +12,7 @@
 - [HAIP] section 4.4.1
 - [Attestation-Based Client Auth] section 6.2
 - [ARF] Annex 2, ISSU_21, ISSU_65
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

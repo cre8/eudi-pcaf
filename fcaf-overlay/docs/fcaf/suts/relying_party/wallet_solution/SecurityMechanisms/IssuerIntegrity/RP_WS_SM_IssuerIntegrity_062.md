@@ -8,7 +8,7 @@ Verify that the Relying Party accepts a credential in mdoc format whose value di
 
 - [ISO/IEC 18013-5] section 9.1.2.5 (not verified)
 - [HAIP] section 8
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

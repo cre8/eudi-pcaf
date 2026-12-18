@@ -6,11 +6,12 @@ Record whether the Relying Party accepts a credential in SD-JWT VC format whose 
 
 ## References
 
-- [SD-JWT VC] section 7.3
+- [SD-JWT VC draft-28] section 8.3
 - [RFC7517] section 4.6
 - [RFC7800] section 3.2, 3.5
-- [ETSI TS 119 472-1] clause 5.5
-- [CIR 2024/2982 amended] Annex II
+- [ETSI TS 119 472-1] clause 5.5 EAA-5.5-02, EAA-5.5-03
+- [CIR 2024/2979 amended] Article 8, Annex II clause 5.5 EAA-5.5-02, EAA-5.5-03
+- [CIR 2024/2982 amended] Article 5(3), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -42,8 +43,8 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
-Informational (catalogue section 8.6): the KB-JWT is valid and signed with the key in `cnf.jwk`. [SD-JWT VC] section 7.3 advises Verifiers "not to follow or resolve remote references for key material in the `cnf` claim" and says that only confirmation methods without remote retrieval SHOULD be supported; it requires neither a rejection nor an acceptance of a `cnf` that carries such a reference besides the key. The FCAF test case `WS_RP_SM_PrivacyMechanisms_002` checks the same recommendation for a Wallet Unit.
+Informational (catalogue section 8.6): the KB-JWT is valid and signed with the key in `cnf.jwk`. [SD-JWT VC draft-28] section 8.3 advises Verifiers "not to follow or resolve remote references for key material in the `cnf` claim" and says that only confirmation methods without remote retrieval "should be supported", in lower case; it requires neither a rejection nor an acceptance of a `cnf` that carries such a reference besides the key. The FCAF test case `WS_RP_SM_PrivacyMechanisms_002` checks the same recommendation for a Wallet Unit.
 
-The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC] section 7.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.
+The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC draft-28] section 8.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

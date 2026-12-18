@@ -6,8 +6,8 @@ Verify that the `iss` claim of the SD-JWT VC PID, where the PID carries one, is 
 
 ## References
 
-- [SD-JWT VC] section 2.2.2.2
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.2.2.3
+- [SD-JWT VC draft-28] section 2.5
 - [RFC 7519] sections 2 and 4.1.1
 - [HAIP] section 6.1.1
 
@@ -43,11 +43,11 @@ EUDI_generic | EUDI_required
 
 ## Comments
 
-SD-JWT VC section 2.2.2.2 makes `iss` OPTIONAL: it "explicitly indicates the Issuer of the Verifiable Digital Credential when it is not conveyed by other means (e.g., the subject of the end-entity certificate of an x5c header)". With `x5c`, which HAIP 1.0 section 6.1.1 requires, "the Issuer of the Verifiable Digital Credential is the subject of the end-entity certificate" (section 2.5). So neither an absent `iss` nor one that the certificate does not name fails.
+SD-JWT VC section 2.2.2.3 makes `iss` OPTIONAL: it "explicitly indicates the Issuer of the Verifiable Digital Credential when it is not conveyed by other means (e.g., the subject of the end-entity certificate of an x5c header)". With `x5c`, which HAIP 1.0 section 6.1.1 requires, "the Issuer of the Verifiable Digital Credential is the subject of the end-entity certificate" (section 2.5). The same section says that an `iss` claim "is not authenticated by this mechanism" and that "Issuers using this mechanism should not include an iss claim without such a binding", a lower-case "should". So neither an absent `iss` nor one that the certificate does not name fails; the second is recorded.
 
 RFC 7519 section 4.1.1: "The "iss" value is a case-sensitive string containing a StringOrURI value"; section 2: "any value containing a ":" character MUST be a URI". That `iss` is in no Disclosure is `disclosures` of `ISS`.
 
-How a Relying Party compares `iss` with the certificate is its policy (`POLICY` in the RP catalogue): no sentence of SD-JWT VC says how the two are compared. The JWT VC Issuer Metadata of SD-JWT VC section 3 (`/.well-known/jwt-vc-issuer`) is not used in this profile and is not requested.
+Whether a Relying Party compares `iss` with the certificate is its policy (`POLICY` in the RP catalogue): section 2.5 says that "a recipient MAY reject an SD-JWT VC whose iss value is not bound to the end-entity certificate according to its policy" and names "a Subject Alternative Name" or "a configured mapping" as a binding, without saying how the two are compared. The JWT VC Issuer Metadata of SD-JWT VC section 4 (`/.well-known/jwt-vc-issuer`) is not used in this profile and is not requested.
 
 The named check runs in this test case only; the other checks of the reference validator run as in `PP_WS_IA_MainInteraction_001` and must pass too.
 

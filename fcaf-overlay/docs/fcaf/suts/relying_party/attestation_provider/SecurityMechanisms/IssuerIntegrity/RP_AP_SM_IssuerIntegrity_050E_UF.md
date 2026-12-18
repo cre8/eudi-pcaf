@@ -7,11 +7,11 @@ Verify that the Relying Party rejects a non-qualified EAA in SD-JWT VC format wh
 ## References
 
 - [RFC9901] section 7.1
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [HAIP] section 6.1.1
 - [RFC7515] section 4.1.2, 4.1.3, 4.1.4, 4.1.5, 6
 - [RFC8725] section 3.10
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -52,8 +52,8 @@ EUDI_generic | EUDI_required
 
 This test case applies `RP_WS_SM_IssuerIntegrity_050_UF` to a non-qualified EAA: the same stimulus and expected result, for `default_credential_eaa` issued by `EP-A`, which the Relying Party validates against the root of trust of that category. It is gated by the positive baseline of the category, `RP_WS_IA_MainInteraction_004a`.
 
-The signature is a valid `ES256` signature and the certificate chain is the valid one of `EP-A`: only the key differs. [HAIP] section 6.1.1 resolves the key of the Issuer from `x5c`, and [SD-JWT VC] section 2.5 requires the SD-JWT VC to be rejected when the key cannot be validated as that of the Issuer by a permitted mechanism. A Relying Party that takes the key from `jwk`, or retrieves it from `kid`, `jku` or `x5u`, accepts a credential anyone can sign.
+The signature is a valid `ES256` signature and the certificate chain is the valid one of `EP-A`: only the key differs. [HAIP] section 6.1.1 resolves the key of the Issuer from `x5c`, and [SD-JWT VC draft-28] section 2.5 requires the SD-JWT VC to be rejected when the key cannot be validated as that of the Issuer by a permitted mechanism. A Relying Party that takes the key from `jwk`, or retrieves it from `kid`, `jku` or `x5u`, accepts a credential anyone can sign.
 
-The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC] section 7.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.
+The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC draft-28] section 8.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

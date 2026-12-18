@@ -6,10 +6,10 @@ Verify that the `extends` chain of the Type Metadata the PID Provider publishes 
 
 ## References
 
-- [SD-JWT VC] section 4.4
-- [SD-JWT VC] section 4.6.5.1
-- [SD-JWT VC] section 5
-- [SD-JWT VC] section 6.3
+- [SD-JWT VC draft-28] section 5.4
+- [SD-JWT VC draft-28] section 5.6.5.1
+- [SD-JWT VC draft-28] section 6
+- [SD-JWT VC draft-28] section 7.4
 
 ## Profile applicability
 
@@ -45,9 +45,9 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
-NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 4.3.1 makes the retrieval from the `vct` URL a MAY. A URL the ICS declares must serve the document.
+NOT APPLICABLE where the Provider publishes no Type Metadata for the type: a `vct` that is no https URL without a URL declared in the ICS (`ICS-02.type_metadata.SD`), or an https `vct` that does not answer HTTP 200. SD-JWT VC section 5.3.1 says only that Type Metadata "might be retrievable" from an https `vct`, so a type without it there is no failure. A URL the ICS declares must serve the document.
 
-SD-JWT VC section 6.3: "A type MUST NOT extend another type that extends (either directly or with steps in-between) the first type." Section 4.6.5.1: an extending type "MUST NOT change a claim that is marked as always or never in the extended type to a different value" and "MUST NOT change a claim that is mandatory in the extended type to false".
+SD-JWT VC section 7.4: "A type MUST NOT extend another type that extends (either directly or with steps in-between) the first type." Section 5.6.5.1: an extending type "MUST NOT change a claim that is marked as always or never in the extended type to a different value" and "MUST NOT change a claim that is mandatory in the extended type to false".
 
 The suite follows a chain of at most 16 types; a longer one fails as a chain that does not end. The specification names no limit.
 

@@ -8,6 +8,7 @@ Verify that the PID Provider answers a pushed authorization request as RFC 9126 
 
 - [RFC 9126] section 2.2
 - [HAIP] section 4
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

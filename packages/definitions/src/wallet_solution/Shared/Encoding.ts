@@ -18,6 +18,7 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   rej,
   rejOrAcc,
   relevancy,
@@ -30,7 +31,7 @@ import {
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 const CONTROLS: [string, string] = [positiveControlOf(sdJwtVc), positiveControlOf(mdoc)];
-const PRESENTATION = '[CIR 2024/2982 amended] Annex II';
+const PRESENTATION = protocols.response();
 
 /** `HTTP_4XX`: the `response_uri` answers with HTTP 4xx (redirects only). */
 const http4xx = (): Expectation => ({
@@ -89,7 +90,7 @@ const excessiveChain = (format: FormatWording) =>
     objective: `Verify that the Relying Party rejects a credential in ${format.name} format whose ${format === sdJwtVc ? '`x5c` header' : '`x5chain`'} carries an excessive number of certificates, and stays available.`,
     references: [
       '[RFC5280] section 6.1',
-      ...(format === sdJwtVc ? ['[RFC7515] section 4.1.6', '[SD-JWT VC] section 2.5', '[HAIP] section 6.1'] : ['[ISO/IEC 18013-5] section 9.3.1']),
+      ...(format === sdJwtVc ? ['[RFC7515] section 4.1.6', '[SD-JWT VC draft-28] section 2.5', '[HAIP] section 6.1'] : ['[ISO/IEC 18013-5] section 9.3.1']),
       PRESENTATION,
     ],
     ...ofFormat(format),

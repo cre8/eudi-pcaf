@@ -19,6 +19,7 @@ import {
   typeMetadataDocumentProblems,
   validateIssuedSdJwtVc,
 } from '../src/index';
+import { processDisclosures } from '../src/disclosures';
 
 const URL_TL_PID = 'https://trust.rp-test/type-metadata/TL-PID';
 const VCT = 'https://pp-t.rp-test/types/person/2';
@@ -220,6 +221,14 @@ describe('published Type Metadata: one defect fails exactly its check', () => {
     ['an sd value the specification does not define', (d) => void Object.assign(claimsOf(d)[6], { sd: 'sometimes' })],
     ['an svg_id that starts with a digit', (d) => void Object.assign(claimsOf(d)[6], { svg_id: '1mail' })],
     ['an svg_id used by two claims', (d) => void Object.assign(claimsOf(d)[6], { svg_id: 'street' })],
+    // SD-JWT VC draft 28, section 5.6: an svg_id "MUST NOT be used in a claim metadata object whose path contains a null component".
+    ['an svg_id on a path with a null component', (d) => void Object.assign(claimsOf(d)[3], { svg_id: 'nationality' })],
+    // Sections 5.5 and 5.6.2: dir is "one of the strings ltr, rtl, or auto".
+    ['a display dir the specification does not define', (d) => void Object.assign((d.display as Json[])[0], { dir: 'left' })],
+    ['a claim display dir the specification does not define', (d) => void Object.assign(claimsOf(d)[6], { display: [{ locale: 'en', label: 'E-mail', dir: 'LTR' }] })],
+    // Section 5.5.1: the uri properties "MUST be either HTTPS URLs or data: URIs".
+    ['a logo uri that is neither an HTTPS URL nor a data: URI', (d) => void Object.assign(renderingOf(d).simple.logo, { uri: 'http://pp-t.rp-test/assets/logo.png', 'uri#integrity': undefined })],
+    ['an SVG template uri that is neither an HTTPS URL nor a data: URI', (d) => void Object.assign(renderingOf(d).svg_templates[0], { uri: 'ipfs://card.svg', 'uri#integrity': undefined })],
     ['a claim display that is no array', (d) => void Object.assign(claimsOf(d)[6], { display: { locale: 'en', label: 'E-mail' } })],
     ['a claim display entry without label', (d) => void Object.assign(claimsOf(d)[6], { display: [{ locale: 'en' }] })],
     ['display that is no array', (d) => Object.assign(d, { display: (d.display as Json[])[0] })],
@@ -299,7 +308,7 @@ describe('published Type Metadata: one defect fails exactly its check', () => {
     const mandatory = await validate(await issue(), child((d) => void claimsOf(d).push({ path: ['given_name'], mandatory: false })));
     expect(mandatory.failures).toEqual(['type-metadata-extends']);
     expect(detailOf(mandatory, 'type-metadata-extends')).toMatch(/makes \["given_name"\] optional, which .* makes mandatory/);
-    // What section 4.6.5.1 allows: `allowed` to `always` (the child document does it for `address`), optional to mandatory.
+    // What section 5.6.5.1 allows: `allowed` to `always` (the child document does it for `address`), optional to mandatory.
     expect((await validate(await issue(), child((d) => void claimsOf(d).push({ path: ['nationalities'], mandatory: true })))).failures).toEqual([]);
   });
 
@@ -321,6 +330,21 @@ describe('published Type Metadata: one defect fails exactly its check', () => {
     const result = await validate(await issue(options), world());
     expect(result.failures).toEqual(['type-metadata-claims']);
     expect(detailOf(result, 'type-metadata-claims')).toMatch(reason);
+  });
+
+  // SD-JWT VC draft 28, section 5.6.1.2: for a mandatory claim "every object traversed contains the respective key and
+  // every array traversed contains the respective index", and "A null component applied to an empty array selects
+  // nothing without violating this requirement".
+  it('type-metadata-claims: a mandatory claim under a null component is absent where one element lacks it, not where the array is empty', async () => {
+    const mandatory = () => child((d) => void Object.assign(claimsOf(d)[5], { mandatory: true }));
+    const frame = { ...FRAME, _sd: ['given_name', 'address'] };
+    const partial = await validate(await issue({ claims: { ...CLAIMS, degrees: [{ name: 'BSc' }, {}] }, frame }), mandatory());
+    expect(partial.failures).toEqual(['type-metadata-claims']);
+    expect(detailOf(partial, 'type-metadata-claims')).toMatch(/\["degrees",null,"name"\] is mandatory .* and absent from the credential in part/);
+    expect((await validate(await issue({ claims: { ...CLAIMS, degrees: [{ name: 'BSc' }, { name: 'MSc' }] }, frame }), mandatory())).failures).toEqual([]);
+    expect((await validate(await issue({ claims: { ...CLAIMS, degrees: [] }, frame }), mandatory())).failures).toEqual([]);
+    // Without the array itself the key `degrees` is missing: the mandatory claim is absent.
+    expect((await validate(await issue(), mandatory())).failures).toEqual(['type-metadata-claims']);
   });
 
   it('type-metadata-claims: optional claims may be absent, and a path may select several elements', async () => {
@@ -383,7 +407,7 @@ describe('published Type Metadata: where it applies', () => {
     expect(notApplicable(gone)).toBe(true);
     const unreachable = await validate(await issue(), world(), { fetchTypeMetadata: async () => Promise.reject(new Error('ECONNREFUSED')) });
     expect(unreachable.failures).toEqual([]);
-    expect(detailOf(unreachable, 'type-metadata-extends')).toMatch(/not retrievable from .* \(ECONNREFUSED\), which SD-JWT VC section 4.3.1 does not require/);
+    expect(detailOf(unreachable, 'type-metadata-extends')).toMatch(/not retrievable from .* \(ECONNREFUSED\), which SD-JWT VC section 5.3.1 does not require/);
   });
 
   it('applies to a URN vct whose Type Metadata the ICS declares a URL for, and matches vct#integrity there', async () => {
@@ -405,7 +429,7 @@ describe('published Type Metadata: where it applies', () => {
     expect(absent.failures).toEqual(['type-metadata']);
     expect(detailOf(absent, 'type-metadata')).toMatch(/the ICS declares for the Type Metadata of .* does not serve it \(HTTP 404\)/);
     expect((await validate(await issue({ vct: URN }), world(), { fetchTypeMetadata: serve(childDocument()), typeMetadataUrl: declared }, URN)).failures).toEqual(['type-metadata']);
-    // The content type at a declared URL is recorded: section 4.3.1 requires application/json of the URL that is the type.
+    // The content type at a declared URL is recorded: section 5.3.1 requires application/json of the URL that is the type.
     const plain = await validate(await issue({ vct: URN }), world(), { fetchTypeMetadata: serve(document, 200, 'text/plain'), typeMetadataUrl: declared }, URN);
     expect(plain.failures).toEqual([]);
     expect(detailOf(plain, 'type-metadata-document')).toMatch(/the declared URL serves it as text\/plain, not application\/json \(recorded\)$/);
@@ -421,8 +445,42 @@ describe('published Type Metadata: where it applies', () => {
   });
 });
 
+// SD-JWT VC draft 28, sections 2.2.2.2 and 2.2.2.3: `aka_vcts` is "a non-empty array of case-sensitive strings" that
+// "MUST NOT contain the value of the vct claim", and it and the subclaims of the claims of section 2.2.2.3 "MUST NOT be
+// included in Disclosures".
+describe('aka_vcts and the claims that are not selectively disclosable', () => {
+  const none = { checks: [] };
+  it('an aka_vcts in the issuer-signed JWT passes; one that holds the vct, is empty or is no array of strings fails format', async () => {
+    expect((await validate(await issue({ claims: { ...CLAIMS, aka_vcts: [BASE] } }), world(), none)).failures).toEqual([]);
+    for (const aka of [[VCT], [BASE, VCT], [], BASE, [BASE, 1]]) {
+      const result = await validate(await issue({ claims: { ...CLAIMS, aka_vcts: aka } }), world(), none);
+      expect(result.failures, JSON.stringify(aka)).toEqual(['format']);
+      expect(detailOf(result, 'format')).toMatch(/aka_vcts/);
+    }
+  });
+
+  it('an aka_vcts in a Disclosure fails disclosures', async () => {
+    const whole = await validate(await issue({ claims: { ...CLAIMS, aka_vcts: [BASE] }, frame: { ...FRAME, _sd: [...FRAME._sd, 'aka_vcts'] } }), world(), none);
+    expect(whole.failures).toEqual(['disclosures']);
+    expect(detailOf(whole, 'disclosures')).toMatch(/a disclosure carries the claim aka_vcts/);
+  });
+
+  it('processDisclosures refuses a Disclosure of a subclaim of cnf or status and of an element of aka_vcts', () => {
+    const disclosure = (elements: unknown[]) => Buffer.from(JSON.stringify(elements)).toString('base64url');
+    const digest = (encoded: string) => createHash('sha256').update(encoded).digest('base64url');
+    const jwk = disclosure(['c2FsdC0x', 'jwk', { kty: 'EC' }]);
+    expect(() => processDisclosures({ cnf: { _sd: [digest(jwk)] } }, [jwk])).toThrow(/a disclosure carries the subclaim jwk of cnf/);
+    const idx = disclosure(['c2FsdC0y', 'idx', 7]);
+    expect(() => processDisclosures({ status: { status_list: { uri: 'https://status.rp-test/1', _sd: [digest(idx)] } } }, [idx])).toThrow(/a disclosure carries the subclaim idx of status/);
+    const type = disclosure(['c2FsdC0z', BASE]);
+    expect(() => processDisclosures({ aka_vcts: [{ '...': digest(type) }] }, [type])).toThrow(/a disclosure carries an element of the claim aka_vcts/);
+    // A decoy digest in such a claim is no Disclosure, and a subclaim of another claim may be disclosed.
+    expect(processDisclosures({ cnf: { jwk: { kty: 'EC' }, _sd: ['ZGVjb3k'] }, address: { _sd: [digest(jwk)] } }, [jwk]).claims).toEqual({ cnf: { jwk: { kty: 'EC' } }, address: { jwk: { kty: 'EC' } } });
+  });
+});
+
 describe('Type Metadata helpers', () => {
-  it('disclosedTree marks what has a Disclosure of its own, and selectPath follows section 4.6.1.2', async () => {
+  it('disclosedTree marks what has a Disclosure of its own, and selectPath follows section 5.6.1.2', async () => {
     const credential = await issue();
     const [jwt, ...rest] = credential.split('~');
     const payload = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString()) as Json;
@@ -433,9 +491,12 @@ describe('Type Metadata helpers', () => {
     expect(select(['address', 'country']).selected.map((n) => [n.value, n.sd])).toEqual([['DE', false]]);
     expect(select(['nationalities', null]).selected.map((n) => [n.value, n.sd])).toEqual([['DE', true], ['FR', true]]);
     expect(select(['nationalities', 1]).selected.map((n) => n.value)).toEqual(['FR']);
-    // An index that does not exist and a key that does not exist empty the selection without an error.
-    expect(select(['nationalities', 5])).toEqual({ selected: [] });
-    expect(select(['degrees', null, 'name'])).toEqual({ selected: [] });
+    // An index that does not exist and a key that does not exist empty the selection without an error, and are
+    // reported as removed; a null component over an empty array selects nothing and removes nothing.
+    expect(select(['nationalities', 5])).toEqual({ selected: [], removed: true });
+    expect(select(['degrees', null, 'name'])).toEqual({ selected: [], removed: true });
+    expect(select(['nationalities', null]).removed).toBe(false);
+    expect(selectPath(disclosedTree({ degrees: [] }, []), ['degrees', null, 'name'])).toEqual({ selected: [], removed: false });
     expect(select(['given_name', 'first']).error).toMatch(/component 2 \("first"\) selects a key of a value that is not an object/);
     expect(select(['address', 0]).error).toMatch(/selects an index of a value that is not an array/);
     // Registered claims of the issuer-signed payload are addressed the same way.

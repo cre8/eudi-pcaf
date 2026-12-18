@@ -2,7 +2,7 @@
 // metadata, plain and signed with its access certificate, and as Authorization Server metadata (`OBS-META`). The
 // metadata does not depend on the grant or the format of an issuance, so these test cases have no variant, except
 // `_013`, which concerns mdoc only.
-import { defineIssuerTestCase, type IssuerArtifactCheck, issuerProfiles, relevancy } from '@eudi-pcaf/core';
+import { defineIssuerTestCase, issuanceProtocol, type IssuerArtifactCheck, issuerProfiles, relevancy } from '@eudi-pcaf/core';
 import { preconditions } from '../../wording';
 import { conf } from './conf';
 
@@ -56,7 +56,7 @@ export const definitions = [
   metadata(
     '004',
     'Verify that the registration certificate is included in the metadata by value, valid, issued by `RC-A`, with the same entity identifier as the access certificate.',
-    ['[ARF] Annex 2, RPRC_22, RPRC_22b', '[ETSI TS 119 472-3] section 4.2.3'],
+    ['[ARF] Annex 2, RPRC_22, RPRC_22b', '[ETSI TS 119 472-3] clause 4.2.3 ISS-MDATA-REG_CERT-4.2.3-01, ISS-MDATA-REG_CERT-4.2.3-05, ISS-MDATA-REG_CERT-4.2.3-06', issuanceProtocol.registrationCertificate],
     {
       'metadata-registration-certificate':
         'exactly one `issuer_info` entry of format `registration_cert` carries the certificate by value; it validates to an anchor of `TL-RC`, its signature verifies, it is not expired, and it is valid for the entity identifier of the access certificate in the signed metadata',
@@ -99,7 +99,11 @@ export const definitions = [
   metadata(
     '009',
     'Verify that `credential_reuse_policy` is present per configuration and names method A or B as required, with the methods ordered by preference, and that batch size and thresholds are consistent with `batch_credential_issuance`.',
-    ['[ARF] Annex 2, ISSU_39, ISSU_40, ISSU_45, ISSU_50, ISSU_54', '[ETSI TS 119 472-3] section 4.2.4.2'],
+    [
+      '[ARF] Annex 2, ISSU_39, ISSU_40, ISSU_45, ISSU_50, ISSU_54',
+      '[ETSI TS 119 472-3] clause 4.2.4.1 ISS-MDATA-EAA-REUSE-POL-4.2.4.1-01, clause 4.2.4.2 ISS-MDATA-EAA-REUSE-POL-4.2.4.2-03, ISS-MDATA-EAA-REUSE-POL-4.2.4.2-07, ISS-MDATA-EAA-REUSE-POL-4.2.4.2-11',
+      issuanceProtocol.reusePolicy,
+    ],
     {
       'metadata-reuse-policy':
         'every configuration carries `credential_reuse_policy` (or `credential_metadata.credential_reuse_policy`) with `options`; an option names `once_only` (method A) or `limited_time` (method B); every `batch_size` is at most `batch_credential_issuance.batch_size`, and `reissue_trigger_unused` is below it',

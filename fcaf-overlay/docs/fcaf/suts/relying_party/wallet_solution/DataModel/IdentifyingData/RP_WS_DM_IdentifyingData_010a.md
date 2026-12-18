@@ -8,7 +8,7 @@ Verify that the Relying Party releases a claim of a credential in SD-JWT VC form
 
 - [RFC7519] section 4.2
 - [OpenID4VP] section 7.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

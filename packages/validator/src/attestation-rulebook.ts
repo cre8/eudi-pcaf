@@ -13,10 +13,12 @@ import { fail } from './status-list';
 const FULL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ATTRIBUTES = ['attribute_A', 'attribute_B', 'attribute_C'] as const;
 /**
- * Claims an SD-JWT VC must not make selectively disclosable (SD-JWT VC section 2.2.2.2; 3.2.2.2 in draft 13). `iat` and
- * `sub` are not among them: the same section lists both as claims that "MAY be included in Disclosures".
+ * Claims an SD-JWT VC must not make selectively disclosable (SD-JWT VC section 2.2.2.3, draft 28: "MUST NOT be included
+ * in Disclosures and therefore MUST NOT be selectively disclosed"; `aka_vcts` is among them since draft 18). `iat` and
+ * `sub` are not: the same section lists both as claims that "MAY be included in Disclosures". A disclosure of a subclaim
+ * of one of them ("including any of their subclaims") fails `disclosures` (`processDisclosures`).
  */
-const NEVER_DISCLOSABLE = ['iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'status'];
+const NEVER_DISCLOSABLE = ['iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'aka_vcts', 'status'];
 const DAY = 24 * 60 * 60;
 
 /** `attestation-type`: the `vct` (SD-JWT VC) or doctype (mdoc) is the one of `default_credential_A`. */
@@ -84,7 +86,7 @@ export function checkAttestationValues(source: Record<string, unknown> | IssuerS
 /**
  * `attestation-disclosure` (ARB_30, SD-JWT VC only): each attribute of `default_credential_A` is disclosed by a
  * disclosure of its own (the rulebook: MAY be disclosed selectively, so the Provider makes each one selectively
- * disclosable), and none of the claims SD-JWT VC section 2.2.2.2 forbids is selectively disclosable (`iat` may be).
+ * disclosable), and none of the claims SD-JWT VC section 2.2.2.3 forbids is selectively disclosable (`iat` may be).
  */
 export function checkAttestationDisclosure(payload: Record<string, unknown>, disclosures: string[]): string {
   const names: string[] = [];

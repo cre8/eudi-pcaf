@@ -13,6 +13,8 @@
 - [ARF] Annex 2, WUA_04
 - [TS3] sections 2.2.2.2 and 2.6
 - [RFC 8725] sections 3.1 and 3.2
+- [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-01, CRED-REQ-PROC-4.6.2.1-02, CRED-REQ-PROC-4.6.2.1-03, clause 4.6.2.2 CRED-REQ-PROC-4.6.2.2-01
+- [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR_KA-5, TR_KA-6, TR_KA-6.1, TR_KA-7
 
 ## Profile applicability
 

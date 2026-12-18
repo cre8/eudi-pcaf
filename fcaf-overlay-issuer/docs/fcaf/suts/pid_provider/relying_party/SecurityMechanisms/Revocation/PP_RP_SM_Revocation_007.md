@@ -8,6 +8,7 @@ Verify that the identifier list the mdoc PID references has a valid signature un
 
 - [ARF] Annex 2, VCR_11
 - [ISO/IEC 18013-5] second edition, section 12.3.6.4
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-01.1, EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-08, EAA-6.2.10.1-09, EAA-6.2.10.1-10.1
 
 ## Profile applicability
 

@@ -9,7 +9,7 @@
 ## References
 
 - [ARF] Annex 2, ARB_30
-- [SD-JWT VC] section 2.2.2.2
+- [SD-JWT VC draft-28] section 2.2.2.3
 
 ## Profile applicability
 
@@ -39,12 +39,12 @@ EUDI_specific | EUDI_required
 
 ## Expected results
 
-1. The Provider issues the attestation (HTTP 200) in SD-JWT VC format. It passes format, `issuer-trust` to the entity of the Provider's category, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. `attribute_A`, `attribute_B` and `attribute_C` are each in a disclosure of their own, none in the clear, and `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity` and `status` are not selectively disclosable (`attestation-disclosure`).
+1. The Provider issues the attestation (HTTP 200) in SD-JWT VC format. It passes format, `issuer-trust` to the entity of the Provider's category, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. `attribute_A`, `attribute_B` and `attribute_C` are each in a disclosure of their own, none in the clear, and `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity`, `aka_vcts` and `status` are not selectively disclosable (`attestation-disclosure`).
 
 ## Comments
 
 The FCAF defaults name no disclosure rule per attribute; the suite reads the rulebook as allowing each attribute to be disclosed on its own (MAY), which the Provider meets by making each one selectively disclosable.
 
-`iat` and `sub` may be selectively disclosable: SD-JWT VC section 2.2.2.2 lists them among the claims that "MAY be included in Disclosures" (section 3.2.2.2 in draft 13, the numbering the FCAF test cases of the same rule cite).
+`iat` and `sub` may be selectively disclosable: SD-JWT VC section 2.2.2.3 lists them among the claims that "MAY be included in Disclosures, i.e., can be selectively disclosed". The same section names the claims that "MUST NOT be included in Disclosures and therefore MUST NOT be selectively disclosed", "including any of their subclaims"; `aka_vcts` is among them since draft 18. The FCAF test cases of the same rule cite it as section 3.2.2.2, its number in draft 13.
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA+Q` (`P-Q`, `P-SD`, `P-PA`), `SD+PA+PB` (`P-PB`, `P-SD`, `P-PA`), `SD+PA+E` (`P-E`, `P-SD`, `P-PA`).

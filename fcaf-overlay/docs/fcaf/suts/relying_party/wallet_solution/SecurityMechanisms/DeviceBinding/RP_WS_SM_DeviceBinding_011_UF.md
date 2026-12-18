@@ -8,7 +8,7 @@ Verify that the Relying Party does not take a device-signed data element of a pr
 
 - [ISO/IEC 18013-5] section 9.1.3
 - [ARF] section 6.6.3.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(3), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

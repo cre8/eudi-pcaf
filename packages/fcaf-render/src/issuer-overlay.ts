@@ -53,7 +53,7 @@ export async function loadIssuerPages(): Promise<IssuerPages> {
 export const ISSUER_TECHNOLOGY: Record<string, string> = {
   OpenID4VCI: 'Every Provider; [OpenID4VCI].',
   HAIP: 'Every Provider; [HAIP] section 4.',
-  'SD-JWT VC': 'Follows ICS-02 (`P-SD`); [SD-JWT VC].',
+  'SD-JWT VC': 'Follows ICS-02 (`P-SD`); [SD-JWT VC draft-28].',
   'ISO/IEC 18013-5 mdoc': 'Follows ICS-02 (`P-MD`); [ISO/IEC 18013-5].',
   'Attestation-Based Client Authentication': 'Every Provider; Wallet Instance Attestation as client authentication, [IETF draft-attestation-based-client-auth].',
   'Token Status List': 'Follows ICS-05 (`P-REV`); [Token Status List].',

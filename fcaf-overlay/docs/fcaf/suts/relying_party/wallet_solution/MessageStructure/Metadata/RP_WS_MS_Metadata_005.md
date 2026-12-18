@@ -7,7 +7,7 @@ Verify that the request of the Relying Party carries its metadata in `client_met
 ## References
 
 - [OpenID4VP] section 5.1, 11.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01, clause 6.3.2.2 OIDFVP-HAIP-COMMON-REQ-RO-18, OIDFVP-HAIP-COMMON-REQ-RO-19, OIDFVP-HAIP-COMMON-REQ-RO-20, OIDFVP-HAIP-COMMON-REQ-RO-21
 
 ## Profile applicability
 
