@@ -7,13 +7,17 @@
 | [OWASP API Security Top 10] | 2023 | [OWASP API Security Top 10](https://owasp.org/API-Security/): the most critical security risks to APIs. |
 | [RFC 6749] | - | Same as [RFC6749]: The OAuth 2.0 Authorization Framework. |
 | [RFC 6750] | - | [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750): The OAuth 2.0 Authorization Framework: Bearer Token Usage. |
-| [RFC 7636] | - | [RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636): Proof Key for Code Exchange by OAuth Public Clients (PKCE). |
+| [RFC 7636] | - | Same as [RFC7636]: Proof Key for Code Exchange by OAuth Public Clients (PKCE). |
 | [RFC 9126] | - | Same as [RFC9126]: OAuth 2.0 Pushed Authorization Requests. |
 | [RFC 8725] | - | Same as [RFC8725]: JSON Web Token Best Current Practices. |
 | [RFC 9207] | - | [RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207): OAuth 2.0 Authorization Server Issuer Identification. |
 | [RFC 9449] | - | [RFC 9449](https://datatracker.ietf.org/doc/html/rfc9449): OAuth 2.0 Demonstrating Proof of Possession (DPoP). |
-| [RFC7517] | - | [RFC 7517](https://datatracker.ietf.org/doc/html/rfc7517): JSON Web Key (JWK). |
 | [TokenStatusList] | - | Same as [Token Status List]. |
 | [TS3] | - | EUDI Wallet Technical Specification 3: Wallet Unit Attestations, with the Wallet Instance Attestation and the key attestation, in the [EUDI Wallet standards and technical specifications](https://github.com/eu-digital-identity-wallet/eudi-doc-standards-and-technical-specifications). |
 | [ETSI TS 119 412-6] | - | ETSI TS 119 412-6: Electronic Signatures and Trust Infrastructures (ESI); Certificate profile requirements for PID, Wallet, EAA, QEAA and PSBEAA providers. |
 | [RFC 9111] | - | [RFC 9111](https://datatracker.ietf.org/doc/html/rfc9111): HTTP Caching. |
+| [FAPI 2.0 Security Profile] | 1.0 | [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html), which [HAIP] section 4 has the Authorization Server comply with: sender-constrained access tokens, PKCE with `S256`, pushed authorization requests, authorization codes that live at most 60 seconds. |
+| [RFC 7516] | - | [RFC 7516](https://datatracker.ietf.org/doc/html/rfc7516): JSON Web Encryption (JWE). |
+| [RFC 9110] | - | [RFC 9110](https://datatracker.ietf.org/doc/html/rfc9110): HTTP Semantics. |
+| [RFC 7519] | - | Same as [RFC7519]: JSON Web Token (JWT). |
+| [RFC 2397] | - | Same as [RFC2397]: The "data" URL scheme. |

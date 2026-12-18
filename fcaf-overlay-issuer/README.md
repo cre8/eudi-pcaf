@@ -4,7 +4,7 @@ Draft. This overlay adds a **PID Provider** System Under Test to the EU Function
 
 ## Base
 
-The overlay is laid over the content branch `submitted` of `eu-digital-identity-wallet/eudi-doc-functional-conformance-assessment` at commit `0ed4ab1` (2026-10-16) **with the Relying Party overlay**: copy `../fcaf-overlay/docs/fcaf/` and then `docs/fcaf/` over the `docs/fcaf/` of that branch. Its copies of the four modified FCAF pages contain the Relying Party additions too.
+The overlay is laid over the content branch `submitted` of `eu-digital-identity-wallet/eudi-doc-functional-conformance-assessment` at commit `570dcf9` (2026-12-17) **with the Relying Party overlay**: copy `../fcaf-overlay/docs/fcaf/` and then `docs/fcaf/` over the `docs/fcaf/` of that branch. Its copies of the four modified FCAF pages contain the Relying Party additions too.
 
 ## Contents
 
@@ -45,11 +45,15 @@ renders both overlays; `pnpm fcaf:render --check` and `pnpm test` fail when the 
 
 ## Lint
 
-`scripts/fcaf-lint.sh` lays both overlays over `submitted`, applies both lint patches and lints every `RP_*` and `PP_*` test case. Every check blocks, except one that the issuer definitions do not satisfy yet and that is reported as a warning (`ISSUER_LINT_WARN`, default `FC100`), an advisory check of the FCAF lint, not in its default blocking set:
+`scripts/fcaf-lint.sh` lays both overlays over `submitted`, applies both lint patches and lints every `RP_*`, `PP_*` and `AP_*` test case. Every check blocks, except those the definitions do not satisfy yet, which are reported as warnings: one for the issuer test cases only (`ISSUER_LINT_WARN`, default `FC100`) and four for both suites (`LINT_WARN`, default `FC105` to `FC108`). All five are advisory checks of the FCAF lint, not in its default blocking set:
 
 - `FC100`: most issuer test cases cite only [ARF] Annex 2, OpenID4VCI, HAIP and other specifications, and no `[CIR …]` or `[ETSI …]` item that anchors the test in the EUDI profile, as the Relying Party test cases do with `[CIR 2024/2982 amended]` and `[CIR 2024/2979 amended]`. Which Implementing Regulation anchors issuance needs deciding before the definitions can cite it.
 
-Once the definitions cite such an anchor, remove the code from `ISSUER_LINT_WARN`.
+- `FC105` and `FC107`, which the FCAF lint has had since December 2026 (`site` at `b0d0e32`): `PP_WS_MS_Metadata_004` and `_009`, `AP_WS_MS_Metadata_004`, `_009` and `_102` cite `[ETSI TS 119 472-3]` by clause, without a requirement identifier (`FC107`) and without `[CIR 2024/2982 amended]`, the regulation whose annex applies it (`FC105`). `FC106` and `FC108`, of the same group, have no finding in the issuer test cases; the Relying Party ones are in [../fcaf-overlay/README.md](../fcaf-overlay/README.md#verification-done).
+
+State of the working tree of 2026-12-18: 460 test case pages (233 `PP_*`, 227 `AP_*`) from 1,318 definitions, no blocking finding, 442 warnings (`FC100` 432, `FC105` 5, `FC107` 5).
+
+Once the definitions cite such an anchor, remove the code from `ISSUER_LINT_WARN`; once both suites name the requirement identifiers and the articles, remove `FC105` to `FC108` from `LINT_WARN`.
 
 ## Open points before an upstream pull request
 
