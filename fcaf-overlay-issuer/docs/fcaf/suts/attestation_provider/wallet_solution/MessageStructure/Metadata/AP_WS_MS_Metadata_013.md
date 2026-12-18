@@ -8,6 +8,7 @@ Verify that the metadata offers no server retrieval and no endpoint that release
 
 - [ARF] Annex 2, ProxId_02
 - [ISO/IEC 18013-5] section 8.3.3.2
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (8) ISO/IEC 18013-SUPPORT-01
 
 ## Profile applicability
 
@@ -32,7 +33,7 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends two requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
+1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends ten requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
 
 ## Expected results
 

@@ -4,6 +4,7 @@
 // defaults.md, references.md, .nav.yml and suts/index.md are the RP overlay's plus the issuer additions.
 import { readFile } from 'node:fs/promises';
 import { ISSUER_ICS_ITEMS, parseIssuerTestCaseId, type IssuerTestCaseDefinition } from '@eudi-pcaf/core';
+import { appendReferences } from './overlay';
 import {
   groupByTestCase,
   ISSUER_CLASS_DIR,
@@ -52,7 +53,7 @@ export async function loadIssuerPages(): Promise<IssuerPages> {
 export const ISSUER_TECHNOLOGY: Record<string, string> = {
   OpenID4VCI: 'Every Provider; [OpenID4VCI].',
   HAIP: 'Every Provider; [HAIP] section 4.',
-  'SD-JWT VC': 'Follows ICS-02 (`P-SD`); [SD-JWT VC].',
+  'SD-JWT VC': 'Follows ICS-02 (`P-SD`); [SD-JWT VC draft-28].',
   'ISO/IEC 18013-5 mdoc': 'Follows ICS-02 (`P-MD`); [ISO/IEC 18013-5].',
   'Attestation-Based Client Authentication': 'Every Provider; Wallet Instance Attestation as client authentication, [IETF draft-attestation-based-client-auth].',
   'Token Status List': 'Follows ICS-05 (`P-REV`); [Token Status List].',
@@ -155,7 +156,7 @@ export function renderIssuerOverlay(definitions: IssuerTestCaseDefinition[], rp:
   write('ics-issuer.md', renderIssuerIcs(pages.ics, technology));
 
   write('defaults.md', `${trimNewlines(fromRp('defaults.md'))}\n\n${pages.defaults}`);
-  write('references.md', `${trimNewlines(fromRp('references.md'))}\n${pages.references}`);
+  write('references.md', appendReferences(fromRp('references.md'), pages.references));
   let nav = insertAt(fromRp('.nav.yml'), '      - Shared: suts/shared/index.md\n', issuerNav(), 'before');
   nav = insertAt(nav, '  - ICS (Relying Party): ics-rp.md\n', '  - ICS (PID and Attestation Provider): ics-issuer.md\n', 'after');
   write('.nav.yml', nav);

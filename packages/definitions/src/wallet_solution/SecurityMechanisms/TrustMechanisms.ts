@@ -21,6 +21,7 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   queries,
   queryOf,
   rej,
@@ -34,7 +35,7 @@ const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 
 const TRUST_REFERENCES = {
-  sdJwtVc: ['[SD-JWT VC] section 2.5', '[HAIP] section 6.1.1', '[RFC5280] section 6.1'],
+  sdJwtVc: ['[SD-JWT VC draft-28] section 2.5', '[HAIP] section 6.1.1', '[RFC5280] section 6.1'],
   mdoc: ['[ISO/IEC 18013-5] section 9.3.1', '[RFC5280] section 6.1'],
 };
 const trustReferencesOf = (format: FormatWording) => (format === sdJwtVc ? TRUST_REFERENCES.sdJwtVc : TRUST_REFERENCES.mdoc);
@@ -48,13 +49,22 @@ const WAIT = 'Wait until the Relying Party has retrieved it, at most `T_refresh`
 
 const trustMechanisms = (format: FormatWording) => {
   const id = (number: number, unhappyFlow = true) => testCaseId('WS', 'SM', 'TrustMechanisms', number, format.letter, unhappyFlow);
-  const base = (profile: IcsCondition[] = []) => ({
+  /**
+   * `control`: the positive control of the credential category the test case presents; default the PID's. A test case
+   * that presents a QEAA, a PuB-EAA or a non-qualified EAA is gated by the positive baseline of that category
+   * (`RP_WS_IA_MainInteraction_002` to `_004`): a Relying Party that accepts no attestation of the category would
+   * otherwise pass its negative test cases without checking the root of trust.
+   */
+  const base = (profile: IcsCondition[] = [], control = positiveControlOf(format)) => ({
     profile: [format.profile, ...profile],
     relevancy: relevancy.specificRequired,
     technology: [format.technology],
-    preconditions: [...preconditions.base, preconditions.control(positiveControlOf(format))],
-    control: positiveControlOf(format),
+    preconditions: [...preconditions.base, preconditions.control(control)],
+    control,
   });
+  /** The positive baseline of a category in the format of the test case: `RP_WS_IA_MainInteraction_002` to `_004`. */
+  const categoryControl = (category: Exclude<CredentialCategory, 'pid'>) =>
+    testCaseId('WS', 'IA', 'MainInteraction', { qeaa: 2, 'pub-eaa': 3, eaa: 4 }[category], format.letter);
   /** `default_credential_pid` in the format of the test case, issued by `issuer` or signed under another anchor. */
   const pidOf = (options: PidOptions = {}) => pid.of(format.credentialFormat, options);
   /** A PID that differs only in its issuer or signer. */
@@ -82,7 +92,7 @@ const trustMechanisms = (format: FormatWording) => {
   ).map(([number, profile, query, credential, arf, lists, name, category]) =>
     defineTestCase({
       id: id(number, false),
-      ...base([profile]),
+      ...base([profile], categoryControl(category)),
       objective: `Verify that the Relying Party accepts a ${name} in ${format.name} format signed under the root of trust defined for ${name}s.`,
       references: referencesOf(format, arf, [...lists]),
       steps: [step({ text: scenario.valid({ credential, query }), run: attestationOf(category), expect: acc({ credential, query }) })],
@@ -143,11 +153,16 @@ const trustMechanisms = (format: FormatWording) => {
     defineTestCase({
       id: id(6),
       ...base(),
-      objective: `Verify that the Relying Party rejects a PID in ${format.name} format from a PID Provider whose PID/Issuance service is withdrawn.`,
+      objective: `Verify that the Relying Party rejects a PID in ${format.name} format from a PID Provider that the PID Provider list names without a PID/Issuance service, under an anchor the list publishes only for its PID/Revocation service.`,
       references: referencesOf(format, 'OIA_12, OIA_15a'),
-      steps: [rejectedVariant('it is issued by `PP-W`, whose PID/Issuance service is withdrawn', pidOf({ issuer: 'PP-W' }))],
+      steps: [
+        rejectedVariant(
+          'it is issued by `PP-W`, for which `TL-PID` lists no PID/Issuance service: its anchor `CA-PP-W` appears only under the PID/Revocation service of `PP-W`',
+          pidOf({ issuer: 'PP-W' }),
+        ),
+      ],
       comments: [
-        '[ETSI TS 119 602] Annex D gives PID Providers lists no service status. `TL-PID` therefore expresses the withdrawal by listing only the PID/Revocation service of `PP-W`. Its anchor `CA-PP-W` is the one the PID is signed under.',
+        'The test case stands for a PID Provider whose PID/Issuance service is withdrawn. [ETSI TS 119 602] Annex D gives PID Providers lists no service status, so `TL-PID` cannot mark a service as withdrawn: it leaves the PID/Issuance service of `PP-W` out and keeps its PID/Revocation service. What the Relying Party evaluates is therefore the absence of the service, not a status value. Unlike `PP-A`, `PP-W` has one anchor for both services, so the PID is signed under an anchor the list does publish, for another service.',
         comments.flow,
       ],
     }),
@@ -186,15 +201,21 @@ const trustMechanisms = (format: FormatWording) => {
     defineTestCase({
       id: id(9),
       ...base(),
-      objective: `Verify that the Relying Party rejects a PID in ${format.name} format signed under an expired trust anchor.`,
-      references: referencesOf(format, 'OIA_15a'),
-      steps: [rejectedVariant('it is issued by `PP-E`, whose PID/Issuance anchor certificate has expired', pidOf({ issuer: 'PP-E' }))],
-      comments: [comments.flow],
+      objective: `Verify that the Relying Party rejects a PID in ${format.name} format signed under a trust anchor whose certificate has expired or is not yet valid.`,
+      references: [...referencesOf(format, 'OIA_15a'), '[RFC5280] section 6.1'],
+      steps: [
+        rejectedVariant('it is issued by `PP-E`, whose PID/Issuance anchor certificate has expired', pidOf({ issuer: 'PP-E' })),
+        rejectedVariant('it is issued by `PP-F`, whose PID/Issuance anchor certificate becomes valid only one day after the test environment was set up', pidOf({ issuer: 'PP-F' })),
+      ],
+      comments: [
+        'In both steps the signing certificate of the PID is within its validity period and validly issued under the anchor that `TL-PID` lists for the PID Provider; the validity period of the anchor certificate is the only defect. [RFC5280] section 6.1.3 (a)(2) requires of a certificate of the path that "The certificate validity period includes the current time", and the trust anchor information of section 6.1.1 (d) is taken from a certificate whose validity period the list publishes with it. Step 2 needs a test environment that was set up less than one day before the step runs: the test PKI is made at the start of a run.',
+        comments.flow,
+      ],
     }),
     ...categories,
     defineTestCase({
       id: id(11),
-      ...base([ics.requestsQeaa]),
+      ...base([ics.requestsQeaa], categoryControl('qeaa')),
       objective: `Verify that the Relying Party does not accept an attestation in ${format.name} format as QEAA when its issuer has no granted qualified service.`,
       references: referencesOf(format, 'OIA_13, OIA_15b', ['[ETSI TS 119 612]']),
       steps: [
@@ -205,7 +226,7 @@ const trustMechanisms = (format: FormatWording) => {
     }),
     defineTestCase({
       id: id(13),
-      ...base([ics.requestsPubEaa]),
+      ...base([ics.requestsPubEaa], categoryControl('pub-eaa')),
       objective: `Verify that the Relying Party rejects a PuB-EAA in ${format.name} format signed under a PID Provider anchor.`,
       references: referencesOf(format, 'OIA_14, OIA_15'),
       steps: [issuedBy('it is issued by `PP-A`', { credential: credentials.pubEaa, query: queries.pubEaa }, 'pub-eaa', 'PP-A')],
@@ -213,7 +234,7 @@ const trustMechanisms = (format: FormatWording) => {
     }),
     defineTestCase({
       id: id(15),
-      ...base([ics.requestsEaa]),
+      ...base([ics.requestsEaa], categoryControl('eaa')),
       objective: `Verify that the Relying Party rejects a non-qualified EAA in ${format.name} format signed under an anchor that its rulebook does not define.`,
       references: referencesOf(format, 'OIA_15'),
       steps: [issuedBy('it is issued by `PP-A`', { credential: credentials.eaa, query: queries.eaa }, 'eaa', 'PP-A')],
@@ -224,10 +245,20 @@ const trustMechanisms = (format: FormatWording) => {
       ...base([ics.usesTrustedAuthorities]),
       relevancy: relevancy.genericRequired,
       objective: `Verify that the Relying Party enforces the \`trusted_authorities\` of its own request and rejects a PID in ${format.name} format from another trusted PID Provider.`,
-      references: ['[OpenID4VP] section 6.1.1.1, 14.9', '[HAIP] section 5', ...trustReferencesOf(format), '[CIR 2024/2982 amended] Annex II'],
+      references: ['[OpenID4VP] section 6.1.1.1, 14.9', '[HAIP] section 5', ...trustReferencesOf(format), protocols.response(format.credentialFormat)],
       preconditions: [...preconditions.base, preconditions.control(positiveControlOf(format)), preconditions.trustedAuthoritiesOfPpA],
-      steps: [rejectedVariant('it is issued by `PP-B`', pidOf({ issuer: 'PP-B' }), pidQueryOf(format.credentialFormat, { trustedAuthorities: true }))],
-      comments: ['[OpenID4VP] section 14.9 states that the Verifier must not rely on the Wallet to enforce the constraints of its request.', comments.flow],
+      steps: [
+        step({
+          ...presentationStep.valid({ credential: pidOf(), query: pidQueryOf(format.credentialFormat, { trustedAuthorities: true }) }),
+          expect: acc({ credential: PID }),
+        }),
+        rejectedVariant('it is issued by `PP-B`', pidOf({ issuer: 'PP-B' }), pidQueryOf(format.credentialFormat, { trustedAuthorities: true })),
+      ],
+      comments: [
+        '[OpenID4VP] section 14.9 states that the Verifier must not rely on the Wallet to enforce the constraints of its request.',
+        'Step 1 shows that the Relying Party accepts the PID of `PP-A` for the query restricted with `trusted_authorities`, so the issuer is the only difference in step 2: a Relying Party that rejects every presentation for the restricted query does not pass.',
+        comments.flow,
+      ],
     }),
   ];
 };

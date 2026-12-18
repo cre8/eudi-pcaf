@@ -9,7 +9,7 @@ Verify that the Relying Party, which checks the revocation status of mdocs, supp
 - [ARF] Annex 2, VCR_11, VCR_12
 - [ISO/IEC 18013-5 ed2]
 - [Token Status List] section 7.1, 8.3
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-02, EAA-6.2.10.1-05.1
 
 ## Profile applicability
 

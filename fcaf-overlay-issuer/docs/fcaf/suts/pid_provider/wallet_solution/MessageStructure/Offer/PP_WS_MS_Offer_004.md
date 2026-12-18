@@ -7,6 +7,7 @@ Verify that the `issuer_state` of an authorization code offer, if present, is bo
 ## References
 
 - [OpenID4VCI] sections 4.1.1 and 5.1.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-06, clause 4.3 ISS-CRED-OFFER-4.3-01
 
 ## Profile applicability
 

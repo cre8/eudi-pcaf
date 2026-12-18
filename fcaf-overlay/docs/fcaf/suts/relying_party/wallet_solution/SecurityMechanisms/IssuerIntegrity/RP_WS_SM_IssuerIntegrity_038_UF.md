@@ -6,9 +6,9 @@ Verify that the Relying Party handles a credential in SD-JWT VC format whose sig
 
 ## References
 
-- [SD-JWT VC] section 2.5, 6.2
+- [SD-JWT VC draft-28] section 2.5, 7.3
 - [RFC5280] section 4.2.1.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -38,6 +38,6 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
-[SD-JWT VC] section 2.5 makes the Issuer the subject of the end-entity certificate and requires the SD-JWT VC to be rejected when the key cannot be validated as the Issuer's, but no sentence of [SD-JWT VC] says how `iss` is compared with that certificate. Whether the Relying Party checks it is declared in ICS RP.P.13. A certificate names `iss` by a URI subject alternative name equal to it, or, when it names no URI, by a DNS name equal to the host of `iss`, in ASCII and lower case and with the port only when it is not the default port of the scheme, as a URL parser gives it.
+[SD-JWT VC draft-28] section 2.5 makes the Issuer the subject of the end-entity certificate and requires the SD-JWT VC to be rejected when the key cannot be validated as the Issuer's. Of `iss` it says that the claim "is not authenticated by this mechanism" and that "a recipient MAY reject an SD-JWT VC whose iss value is not bound to the end-entity certificate according to its policy"; as a binding it names "a Subject Alternative Name (Section 4.2.1.6 of [RFC5280]) or a configured mapping", without saying how the two are compared. So the check is a policy of the Relying Party, declared in ICS RP.P.13, and the comparison is the one of this test suite. A certificate names `iss` by a URI subject alternative name equal to it, or, when it names no URI, by a DNS name equal to the host of `iss`, in ASCII and lower case and with the port only when it is not the default port of the scheme, as a URL parser gives it.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

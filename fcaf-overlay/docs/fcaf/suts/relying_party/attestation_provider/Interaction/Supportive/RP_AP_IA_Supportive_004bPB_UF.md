@@ -8,7 +8,7 @@ Verify that the Relying Party makes no positive status statement when the endpoi
 
 - [Token Status List] section 8.1, 8.3
 - [ARF] Annex 2, VCR_13, VCR_14
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-07, EAA-6.2.10.1-08
 
 ## Profile applicability
 
@@ -29,7 +29,7 @@ EUDI_specific | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_003b` passed in the same environment.
+3. Test case `RP_AP_SM_Revocation_001bPB` passed in the same environment.
 4. Every credential presented in this test case references a status list URI from which the Relying Party has not retrieved a status list before.
 
 ## Test Scenario

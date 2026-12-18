@@ -360,13 +360,17 @@ export class IssuerEudiploAdapter implements IssuerAdapter {
     // (limited_time), consistent with the batch size (ICS-08.credential_reuse_policy), on every configuration.
     const reuse = batchSize >= 2 ? { credentialReusePolicy: reusePolicy(batchSize) } : {};
     const display = (name: string) => [{ name, locale: 'en-US', description: 'Person identification data of the conformance test subject' }];
+    // HAIP 1.0 section 4.1 ("The Credential Issuer metadata MUST include a scope for every Credential Configuration it
+    // supports", PP_WS_MS_Metadata_014): EUDIPLO publishes the optional `config.scope` of a configuration as its `scope`
+    // (credentials.service.ts), and none where it is not set. Every configuration gets its own identifier as scope, so
+    // the value maps to one credential type.
     // Revocation chaining (WURevocation_18): EUDIPLO follows the status of the key attestation (the wallet unit
     // attestation) and revokes the PID with it. 9.1.0 does not know the field.
     const sdJwt = async (id: string, short: boolean, description?: string) => {
       const dropped = await this.postWithoutUnknownKeys('/api/issuer/credentials', {
         id,
         description: description ?? `PID in SD-JWT VC format (PID Rulebook), default_configuration_PP_1${short ? ', short-lived without status reference' : ''}`,
-        config: { format: 'dc+sd-jwt', display: display(short ? 'PID (short-lived)' : 'PID'), keyAttestationsRequired, ...reuse },
+        config: { format: 'dc+sd-jwt', scope: id, display: display(short ? 'PID (short-lived)' : 'PID'), keyAttestationsRequired, ...reuse },
         vct: PID_VCT,
         keyBinding: true,
         statusManagement: !short,
@@ -384,7 +388,7 @@ export class IssuerEudiploAdapter implements IssuerAdapter {
       await this.postWithoutUnknownKeys('/api/issuer/credentials', {
         id,
         description: `PID in mdoc format (PID Rulebook), default_configuration_PP_1${short ? ', short-lived without status reference' : ''}`,
-        config: { format: 'mso_mdoc', docType: PID_DOCTYPE, display: display(short ? 'PID mdoc (short-lived)' : 'PID mdoc'), keyAttestationsRequired, ...reuse },
+        config: { format: 'mso_mdoc', scope: id, docType: PID_DOCTYPE, display: display(short ? 'PID mdoc (short-lived)' : 'PID mdoc'), keyAttestationsRequired, ...reuse },
         keyBinding: true,
         statusManagement: !short,
         keyChainId: mdocAttestation,
@@ -450,8 +454,8 @@ export class IssuerEudiploAdapter implements IssuerAdapter {
         description: `FCAF default_credential_A as ${name} (${what}), default_configuration_PP_1`,
         config:
           c.format === 'SD'
-            ? { format: 'dc+sd-jwt', display, ...proof, ...o.reuse }
-            : { format: 'mso_mdoc', docType: ATTESTATION_DOCTYPE, display, ...proof, ...o.reuse },
+            ? { format: 'dc+sd-jwt', scope: id, display, ...proof, ...o.reuse }
+            : { format: 'mso_mdoc', scope: id, docType: ATTESTATION_DOCTYPE, display, ...proof, ...o.reuse },
         ...(c.format === 'SD' ? { vct: ATTESTATION_VCT } : {}),
         keyBinding: c.deviceBound,
         statusManagement: !c.short,

@@ -9,7 +9,7 @@ Verify that the Relying Party handles a PID in mdoc format whose administrative 
 - [PID rulebook]
 - [ARF] section 5
 - [ISO/IEC 18013-5] section 9.3.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 
@@ -27,7 +27,7 @@ EUDI_specific | EUDI_optional
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_001b` passed in the same environment.
+3. Test case `RP_WS_SM_Validity_036b` passed in the same environment.
 4. The Relying Party is configured to request, with `default_query_pid` in mdoc format, also the administrative expiry date of the PID, `expiry_date`.
 
 ## Test Scenario

@@ -10,7 +10,7 @@ Verify that the Relying Party rejects a presentation in mdoc format whose Device
 - [RFC9052] section 3, 4.1
 - [ISO/IEC 18013-5] section 8.3.2.1.2.2, 9.1.2, 9.1.3
 - [OpenID4VP] section B.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

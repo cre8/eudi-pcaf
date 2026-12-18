@@ -48,7 +48,11 @@ export class ReferenceAdapter implements RelyingPartyAdapter {
       },
       rejectPastExpiryDate: /^reject/i.test(String(env.ics.items['RP.P.12'] ?? '')),
       requireIssuerInCertificate: env.ics.items['RP.P.13'] === 'Yes',
+      acceptSha384And512: env.ics.items['RP.P.15'] === 'Yes',
+      acceptEsp256: env.ics.items['RP.P.16'] === 'Yes',
       transactionLifetimeMs: durationMs(String(env.ics.items['RP.P.7'] ?? '')),
+      transactionData: env.ics.items['RP.P.19'] === 'Yes' ? env.transactionData : undefined,
+      encryptRequestObject: env.ics.items['RP.P.20'] === 'Yes',
     }).start();
     const failed = (await this.rp.refreshTrust()).filter((list) => list.error);
     if (failed.length > 0) throw new Error(`reference RP could not load: ${failed.map((l) => l.error).join('; ')}`);

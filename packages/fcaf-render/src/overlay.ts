@@ -68,6 +68,19 @@ function insertAfter(text: string, anchor: string, insertion: string, where: 'be
 }
 
 /**
+ * The references page of an overlay: the given page with the overlay's rows appended to its table. A reference key
+ * (`| [Key] | ...`) that both define fails rendering: after a move to a newer FCAF commit that defines the key itself,
+ * the row is removed from the overlay's page (upstream/README.md).
+ */
+export function appendReferences(base: string, additions: string): string {
+  const page = `${trimNewlines(base)}\n${additions}`;
+  const keys = [...page.matchAll(/^\| (\[[^\]]+\]) \|/gm)].map((m) => m[1]);
+  const twice = [...new Set(keys.filter((key, i) => keys.indexOf(key) !== i))];
+  if (twice.length) throw new Error(`reference keys defined twice in references.md: ${twice.join(', ')}`);
+  return page;
+}
+
+/**
  * Renders the overlay as a map from path below `docs/fcaf` to file content. Every definition is a test case page; the
  * baseline lists name those in `baseline` (default: all), in the order of `definitions`.
  */
@@ -118,7 +131,7 @@ export function renderOverlay(
 
   write('ics-rp.md', pages.icsRp);
   write('defaults.md', `${trimNewlines(upstream.defaults)}\n\n${pages.defaultsRp}`);
-  write('references.md', `${trimNewlines(upstream.references)}\n${pages.referencesRp}`);
+  write('references.md', appendReferences(upstream.references, pages.referencesRp));
   const sharedAnchor = '      - Shared: suts/shared/index.md\n';
   const icsAnchor = '  - ICS: ics.md\n';
   let nav = insertAfter(upstream.nav, sharedAnchor, pages.navRp, 'before');

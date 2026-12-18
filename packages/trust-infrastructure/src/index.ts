@@ -7,11 +7,24 @@ export interface TrustInfrastructureOptions extends ServerOptions {
   publicHost?: string;
 }
 
+/**
+ * How the service answers for a version of a list instead of serving it (RP_Inf_SM_TrustMechanisms_029, _030): with
+ * another HTTP status, another body or content type, or not at all (`unreachable`: the connection is closed without
+ * an answer). The request is logged in every case.
+ */
+export interface TrustListBehaviour {
+  status?: number;
+  contentType?: string;
+  body?: string;
+  unreachable?: boolean;
+}
+
 interface PublishedVersion {
   version: number;
   body: string | Uint8Array;
   contentType: string;
   publishedAt: string;
+  behaviour?: TrustListBehaviour;
 }
 
 /**
@@ -33,10 +46,14 @@ export class TrustInfrastructure {
       const match = /^\/([^/]+)\/([^/]+)(?:\/v(\d+))?$/.exec(path);
       const versions = match ? this.lists.get(`${match[1]}/${match[2]}`) : undefined;
       const entry = versions && (match?.[3] ? versions.find((v) => v.version === Number(match[3])) : versions[versions.length - 1]);
-      this.log.push({ at: new Date().toISOString(), method: req.method ?? 'GET', url: `${this.publicBaseUrl}${path}`, headers: req.headers, status: entry ? 200 : 404, version: entry?.version });
+      const behaviour = entry?.behaviour;
+      // An unreachable list is logged with status 0: the request arrived and got no answer.
+      const status = !entry ? 404 : behaviour?.unreachable ? 0 : (behaviour?.status ?? 200);
+      this.log.push({ at: new Date().toISOString(), method: req.method ?? 'GET', url: `${this.publicBaseUrl}${path}`, headers: req.headers, status, version: entry?.version });
       if (!entry) return sendJson(res, 404, { error: 'not_found' });
-      res.writeHead(200, { 'content-type': entry.contentType, 'cache-control': 'no-store', 'x-lote-version': String(entry.version) });
-      res.end(entry.body);
+      if (behaviour?.unreachable) return void req.socket.destroy();
+      res.writeHead(status, { 'content-type': behaviour?.contentType ?? entry.contentType, 'cache-control': 'no-store', 'x-lote-version': String(entry.version) });
+      res.end(behaviour?.body ?? entry.body);
     });
     const server = this.server;
     const fromHost = options.publicHost && `${new URL(server.localUrl).protocol}//${options.publicHost}:${server.port}`;
@@ -52,12 +69,15 @@ export class TrustInfrastructure {
     return `${this.publicBaseUrl}/${namespace}/${listId}`;
   }
 
-  /** Publishes a new version of a list and returns its URL and version number. */
-  publish(namespace: string, listId: string, body: string | Uint8Array, contentType = 'application/jwt'): { url: string; version: number } {
+  /**
+   * Publishes a new version of a list and returns its URL and version number. With `behaviour`, the service answers for
+   * this version as it says; the next version published is served again.
+   */
+  publish(namespace: string, listId: string, body: string | Uint8Array, contentType = 'application/jwt', behaviour?: TrustListBehaviour): { url: string; version: number } {
     const key = `${namespace}/${listId}`;
     const versions = this.lists.get(key) ?? [];
     const version = versions.length + 1;
-    versions.push({ version, body, contentType, publishedAt: new Date().toISOString() });
+    versions.push({ version, body, contentType, publishedAt: new Date().toISOString(), ...(behaviour ? { behaviour } : {}) });
     this.lists.set(key, versions);
     return { url: this.urlOf(namespace, listId), version };
   }

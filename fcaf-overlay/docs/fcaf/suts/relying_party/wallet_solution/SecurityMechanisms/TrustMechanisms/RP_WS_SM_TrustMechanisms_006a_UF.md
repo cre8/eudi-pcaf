@@ -2,12 +2,12 @@
 
 ## Objective
 
-Verify that the Relying Party rejects a PID in SD-JWT VC format from a PID Provider whose PID/Issuance service is withdrawn.
+Verify that the Relying Party rejects a PID in SD-JWT VC format from a PID Provider that the PID Provider list names without a PID/Issuance service, under an anchor the list publishes only for its PID/Revocation service.
 
 ## References
 
 - [ARF] Annex 2, OIA_12, OIA_15a
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [HAIP] section 6.1.1
 - [RFC5280] section 6.1
 - [ETSI TS 119 602]
@@ -32,7 +32,7 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is issued by `PP-W`, whose PID/Issuance service is withdrawn.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is issued by `PP-W`, for which `TL-PID` lists no PID/Issuance service: its anchor `CA-PP-W` appears only under the PID/Revocation service of `PP-W`.
 
 ## Expected results
 
@@ -40,6 +40,6 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-[ETSI TS 119 602] Annex D gives PID Providers lists no service status. `TL-PID` therefore expresses the withdrawal by listing only the PID/Revocation service of `PP-W`. Its anchor `CA-PP-W` is the one the PID is signed under.
+The test case stands for a PID Provider whose PID/Issuance service is withdrawn. [ETSI TS 119 602] Annex D gives PID Providers lists no service status, so `TL-PID` cannot mark a service as withdrawn: it leaves the PID/Issuance service of `PP-W` out and keeps its PID/Revocation service. What the Relying Party evaluates is therefore the absence of the service, not a status value. Unlike `PP-A`, `PP-W` has one anchor for both services, so the PID is signed under an anchor the list does publish, for another service.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

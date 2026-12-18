@@ -11,7 +11,7 @@ Verify that the Relying Party accepts a PID in mdoc format without revocation in
 - [HAIP] section 5.3.1
 - [ARF] Annex 2, VCR_11, VCR_12, VCR_13
 - [ARF] Annex 2, VCR_01, VCR_01b
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (3) EAA-4.2.13-03, point (6) EAA-6.2.10.1-02.1
 
 ## Profile applicability
 

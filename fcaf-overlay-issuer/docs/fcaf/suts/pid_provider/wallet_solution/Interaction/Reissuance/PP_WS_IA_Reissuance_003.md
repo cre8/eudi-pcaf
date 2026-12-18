@@ -7,6 +7,7 @@ Verify that a re-issued credential has the same attributes, new unique elements 
 ## References
 
 - [ARF] Annex 2, ISSU_35, ISSU_59, ISSU_63
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

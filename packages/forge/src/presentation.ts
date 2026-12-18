@@ -2,11 +2,12 @@
 // (RFC 9901 section 4.3), or an mdoc DeviceResponse with a device signature over the SessionTranscript of OpenID4VP
 // Appendix B.2.6, valid or with one presentation fault. The Conformance Wallet and the self-validation build it with the
 // same function, so the self-validated presentations are the ones the Relying Party receives.
-import { createHmac, generateKeyPairSync, type KeyObject, randomBytes, sign as nodeSign } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, type KeyObject, randomBytes, sign as nodeSign } from 'node:crypto';
 import { type FaultId, faultInfo } from '@eudi-pcaf/core';
 import { type CborMap, COSE_ALG, coseValue, decodeCbor, encodeCbor, readCose } from './cbor';
-import { base64url, type EcKeyPair, generateEcKeyPair, publicJwkToPem, sha256 } from './crypto';
-import { flipBitInBytes, OTHER_DOCTYPE } from './faults-cose';
+import { base64url, type EcKeyPair, generateEcKeyPair, publicJwkToPem, sha256, signEs256 } from './crypto';
+import { justOutside, keyReferenceUriOf, otherKeyOffer, withinSkew } from './faults';
+import { flipBitInBytes, OTHER_DOCTYPE, withNilSignature } from './faults-cose';
 import { decodeJws, flipBitInSegment, resignJws } from './jose';
 import { encodeDeviceResponse, jwkThumbprint, type Oid4vpHandover, PID_NAMESPACE, presentMdoc } from './mdoc';
 import { presentSdJwtVc } from './pid';
@@ -45,6 +46,31 @@ export interface PresentationBinding {
   handover: Oid4vpHandover;
   /** Thumbprint of the request's encryption key, for the SessionTranscript of an encrypted response. */
   jwkThumbprint: Uint8Array | null;
+  /**
+   * The strings of the request's `transaction_data` that name the credential query this presentation answers (OpenID4VP
+   * 1.0 section 5.1): the KB-JWT then carries their hashes (Appendix B.3.3.1). SD-JWT VC only.
+   */
+  transactionData?: string[];
+}
+
+/** The hash algorithms the Conformance Wallet computes `transaction_data_hashes` with, in its order of preference. */
+const TRANSACTION_DATA_HASHES: Record<string, string> = { 'sha-256': 'sha256', 'sha-384': 'sha384', 'sha-512': 'sha512' };
+const transactionDataHash = (entry: string | Uint8Array, algorithm = 'sha-256') => base64url.encode(createHash(TRANSACTION_DATA_HASHES[algorithm] as string).update(entry).digest());
+
+/**
+ * The transaction data claims of a KB-JWT (OpenID4VP 1.0 Appendix B.3.3.1): the hash of each `transaction_data` string,
+ * with the first algorithm of the request's `transaction_data_hashes_alg` the wallet computes, or SHA-256 when the
+ * request names none; `transaction_data_hashes_alg` only when the request named it.
+ */
+export function transactionDataClaims(transactionData: string[]): Record<string, unknown> {
+  const requested = transactionData.map((entry) => base64url.decodeJson<{ transaction_data_hashes_alg?: string[] }>(entry).transaction_data_hashes_alg);
+  const named = requested.filter((algorithms): algorithms is string[] => Array.isArray(algorithms));
+  const algorithm = named.length ? Object.keys(TRANSACTION_DATA_HASHES).find((name) => named.every((algorithms) => algorithms.includes(name))) : 'sha-256';
+  if (!algorithm) throw new Error(`the Conformance Wallet computes none of the hash algorithms the transaction_data names (${named.flat().join(', ')})`);
+  return {
+    transaction_data_hashes: transactionData.map((entry) => transactionDataHash(entry, algorithm)),
+    ...(named.length ? { transaction_data_hashes_alg: algorithm } : {}),
+  };
 }
 
 /** What the request asks for: the claims of an SD-JWT VC to disclose, the elements of an mdoc by namespace. */
@@ -132,7 +158,7 @@ async function presentSdJwtVcWithFault(
   options: PresentationOptions,
 ): Promise<string> {
   const now = options.now ?? new Date();
-  const valid = await presentSdJwtVc(credential, {
+  const plain = await presentSdJwtVc(credential, {
     holderPrivateKey: keys.holder.privateKey,
     disclose: requested.disclose,
     paths: requested.paths,
@@ -141,6 +167,14 @@ async function presentSdJwtVcWithFault(
     now,
   });
   const { fault } = options;
+  const transactionData = binding.transactionData?.length ? binding.transactionData : undefined;
+  if (fault?.startsWith('presentation.kb-transaction-data-') && !transactionData) throw new Error(`the request carries no transaction_data for the credential, which ${fault} changes the hashes of`);
+  // The KB-JWT of a request with transaction data carries the hashes of that data.
+  const withClaims = async (presentation: string, claims: Record<string, unknown>) => {
+    const at = presentation.lastIndexOf('~') + 1;
+    return presentation.slice(0, at) + (await resignJws(presentation.slice(at), ({ payload }) => void Object.assign(payload, claims), keys.holder.privateKey));
+  };
+  const valid = transactionData ? await withClaims(plain, transactionDataClaims(transactionData)) : plain;
   if (!fault) return valid;
   if (isRobustSdJwtPresentationFault(fault)) return robustSdJwtPresentation(valid, fault, keys.holder.privateKey);
   const cut = valid.lastIndexOf('~') + 1;
@@ -154,6 +188,37 @@ async function presentSdJwtVcWithFault(
     return `${base64url.encode(JSON.stringify({ ...decoded.header, ...header }))}.${base64url.encode(JSON.stringify(decoded.payload))}`;
   };
   switch (fault) {
+    // The transaction data binding (OpenID4VP 1.0 Appendix B.3.3.1): the hashes are missing, empty, or not those of the
+    // request's transaction data under an algorithm the request names.
+    case 'presentation.kb-transaction-data-hashes-missing':
+      return resign(({ payload }) => void delete payload.transaction_data_hashes);
+    case 'presentation.kb-transaction-data-hashes-empty':
+      return resign(({ payload }) => void (payload.transaction_data_hashes = []));
+    case 'presentation.kb-transaction-data-hash-other':
+      return resign(({ payload }) => {
+        const algorithm = (payload.transaction_data_hashes_alg as string | undefined) ?? 'sha-256';
+        const other = (entry: string) => base64url.encode(JSON.stringify({ ...base64url.decodeJson(entry), rp_conformance: 'other' }));
+        payload.transaction_data_hashes = (transactionData as string[]).map((entry) => transactionDataHash(other(entry), algorithm));
+      });
+    case 'presentation.kb-transaction-data-hash-decoded':
+      return resign(({ payload }) => {
+        const algorithm = (payload.transaction_data_hashes_alg as string | undefined) ?? 'sha-256';
+        payload.transaction_data_hashes = (transactionData as string[]).map((entry) => transactionDataHash(base64url.decode(entry), algorithm));
+      });
+    case 'presentation.kb-transaction-data-hash-alg-other': {
+      // An algorithm the request does not allow: one its `transaction_data_hashes_alg` does not list, or, when it
+      // names none, another than SHA-256. SHA-384 unless the request lists it.
+      const allowed = new Set((transactionData as string[]).flatMap((entry) => base64url.decodeJson<{ transaction_data_hashes_alg?: string[] }>(entry).transaction_data_hashes_alg ?? ['sha-256']));
+      const other = ['sha-384', 'sha-512', 'sha-256'].find((name) => !allowed.has(name));
+      if (!other) throw new Error(`the transaction_data of the request lists every hash algorithm the Conformance Wallet computes, so ${fault} has none to use`);
+      return resign(({ payload }) => {
+        payload.transaction_data_hashes = (transactionData as string[]).map((entry) => transactionDataHash(entry, other));
+        payload.transaction_data_hashes_alg = other;
+      });
+    }
+    case 'presentation.kb-transaction-data-hashes-alg-missing':
+      if (hasNoHashAlgorithm(valid)) throw new Error(`the transaction_data of the request names no transaction_data_hashes_alg, so the KB-JWT carries none that ${fault} could leave out`);
+      return resign(({ payload }) => void delete payload.transaction_data_hashes_alg);
     case 'presentation.kb-nonce-other':
       return resign(({ payload }) => void (payload.nonce = base64url.encode(randomBytes(16))));
     case 'presentation.kb-aud-other-client':
@@ -185,6 +250,27 @@ async function presentSdJwtVcWithFault(
       return resign(({ payload }) => void (payload.iat = nowSeconds - options.kbMaxAgeSeconds - HOUR));
     case 'presentation.kb-iat-future':
       return resign(({ payload }) => void (payload.iat = nowSeconds + options.skewSeconds + HOUR));
+    // Time values of the KB-JWT inside and just outside the windows the Relying Party declares, of another type, and
+    // the `exp` and `nbf` a KB-JWT may carry (catalogue section 8.7).
+    case 'presentation.kb-iat-within-kb':
+      return resign(({ payload }) => void (payload.iat = nowSeconds - Math.floor(options.kbMaxAgeSeconds / 2)));
+    case 'presentation.kb-iat-within-skew':
+      return resign(({ payload }) => void (payload.iat = nowSeconds + withinSkew(options.skewSeconds)));
+    case 'presentation.kb-iat-just-past':
+      return resign(({ payload }) => void (payload.iat = nowSeconds - options.kbMaxAgeSeconds - justOutside(options.skewSeconds)));
+    case 'presentation.kb-iat-just-future':
+      return resign(({ payload }) => void (payload.iat = nowSeconds + justOutside(options.skewSeconds)));
+    case 'presentation.kb-iat-string':
+      return resign(({ payload }) => void (payload.iat = String(payload.iat)));
+    case 'presentation.kb-nbf-string':
+      return resign(({ payload }) => void (payload.nbf = String(payload.iat)));
+    case 'presentation.kb-exp-past':
+      // `iat` stays the time of the presentation. Moving it before `exp` would make the KB-JWT `T_skew` plus the
+      // boundary margin old: older than a short `T_kb` allows (always, for the largest `T_skew` and `T_kb` the ICS
+      // admits), and issued before the request whose nonce it carries, so its age would be a second reason to refuse it.
+      return resign(({ payload }) => void (payload.exp = nowSeconds - justOutside(options.skewSeconds)));
+    case 'presentation.kb-nbf-future':
+      return resign(({ payload }) => void (payload.nbf = nowSeconds + justOutside(options.skewSeconds)));
     case 'presentation.kb-signature-bitflip':
       return sdJwt + flipBitInSegment(kbJwt, 2);
     case 'presentation.kb-other-key':
@@ -201,6 +287,32 @@ async function presentSdJwtVcWithFault(
       const shorter = [...parts.slice(0, -2), ''].join('~');
       return resign(({ payload }) => void (payload.sd_hash = base64url.encode(sha256(shorter))));
     }
+    case 'presentation.kb-other-key-jwk':
+    case 'presentation.kb-other-key-kid':
+    case 'presentation.kb-other-key-jku':
+    case 'presentation.kb-other-key-x5u': {
+      // A valid ES256 signature by a key other than `cnf.jwk`, which the header of the KB-JWT offers or points to.
+      const other = await generateEcKeyPair();
+      const offer = otherKeyOffer(fault, other.publicJwk, () => keyReferenceUriOf(sdJwt));
+      return resign(({ header }) => void Object.assign(header, offer), other.privateKey);
+    }
+    case 'presentation.kb-signature-empty':
+      return `${sdJwt}${kbJwt.split('.').slice(0, 2).join('.')}.`;
+    case 'presentation.kb-signature-padded':
+      return `${sdJwt}${kbJwt}==`;
+    case 'presentation.kb-two-segments':
+      return `${sdJwt}${kbJwt.split('.').slice(0, 2).join('.')}`;
+    case 'presentation.kb-four-segments':
+      return `${sdJwt}${kbJwt}.AAAA`;
+    case 'presentation.kb-alg-missing':
+      return resign(({ header }) => void delete header.alg);
+    case 'presentation.kb-iat-missing':
+      return resign(({ payload }) => void delete payload.iat);
+    case 'presentation.kb-sd-hash-missing':
+      return resign(({ payload }) => void delete payload.sd_hash);
+    case 'presentation.kb-sd-hash-sha384':
+      // RFC 9901 section 4.3.1: the hash algorithm is that of `_sd_alg`, which is `sha-256` in the credential.
+      return resign(({ payload }) => void (payload.sd_hash = base64url.encode(createHash('sha384').update(sdJwt).digest())));
     case 'presentation.kb-alg-none':
       return `${sdJwt}${unsigned({ alg: 'none' })}.`;
     case 'presentation.kb-hs256-public-key': {
@@ -229,6 +341,11 @@ async function presentMdocWithFault(
 ): Promise<string> {
   if (isRobustDeviceResponseFault(fault)) {
     const valid = await presentMdocWithFault(issuerSigned, requested, binding, keys, undefined, docType);
+    if (fault === 'presentation.device-response-not-base64url') {
+      // The valid DeviceResponse, with two characters outside the base64url alphabet in the middle of its encoding.
+      const at = Math.floor(valid.length / 2);
+      return `${valid.slice(0, at)}*!${valid.slice(at)}`;
+    }
     return encodeDeviceResponse(robustDeviceResponse(base64url.decode(valid), fault as FaultId));
   }
   let handover = binding.handover;
@@ -244,9 +361,17 @@ async function presentMdocWithFault(
   switch (fault) {
     case undefined:
     case 'presentation.device-signature-bitflip':
+    case 'presentation.device-signature-empty':
+    case 'presentation.device-signature-nil':
     case 'presentation.no-device-auth':
     case 'presentation.device-signature-missing':
       break;
+    case 'presentation.device-signature-esp256': {
+      // RFC 9864 section 2.1: ESP256 (-9) is ECDSA on P-256 with SHA-256, the signature ES256 makes with the device key.
+      const key = holderPrivateKey;
+      deviceSigner = { alg: COSE_ALG.ESP256, sign: (data) => signEs256(key, data) };
+      break;
+    }
     case 'presentation.transcript-nonce':
       nonce = base64url.encode(randomBytes(16));
       break;
@@ -319,7 +444,13 @@ async function presentMdocWithFault(
     docType,
     deviceAuthentication,
   });
-  if (fault === 'presentation.device-signature-bitflip' || fault === 'presentation.no-device-auth' || fault === 'presentation.device-signature-missing') {
+  if (
+    fault === 'presentation.device-signature-bitflip' ||
+    fault === 'presentation.device-signature-empty' ||
+    fault === 'presentation.device-signature-nil' ||
+    fault === 'presentation.no-device-auth' ||
+    fault === 'presentation.device-signature-missing'
+  ) {
     const response = decodeCbor<CborMap>(deviceResponse);
     const deviceSigned = ((response.get('documents') as CborMap[])[0]?.get('deviceSigned') ?? new Map()) as CborMap;
     if (fault === 'presentation.no-device-auth') {
@@ -329,9 +460,19 @@ async function presentMdocWithFault(
     } else {
       const deviceAuth = deviceSigned.get('deviceAuth') as CborMap;
       const signature = readCose(deviceAuth.get('deviceSignature'));
-      deviceAuth.set('deviceSignature', coseValue({ ...signature, signature: flipBitInBytes(signature.signature) }));
+      deviceAuth.set(
+        'deviceSignature',
+        fault === 'presentation.device-signature-nil'
+          ? withNilSignature(signature)
+          : coseValue({ ...signature, signature: fault === 'presentation.device-signature-empty' ? new Uint8Array(0) : flipBitInBytes(signature.signature) }),
+      );
     }
     return encodeDeviceResponse(encodeCbor(response));
   }
   return encodeDeviceResponse(deviceResponse);
+}
+
+/** Whether the KB-JWT of a presentation carries no `transaction_data_hashes_alg`. */
+function hasNoHashAlgorithm(presentation: string): boolean {
+  return decodeJws(presentation.slice(presentation.lastIndexOf('~') + 1)).payload.transaction_data_hashes_alg === undefined;
 }

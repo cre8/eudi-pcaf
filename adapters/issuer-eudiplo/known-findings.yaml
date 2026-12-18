@@ -25,8 +25,25 @@
 # bound the PID; an Attestation Provider that chains is tested by AP_WS_SM_Revocation_101, ISSU_12d).
 #
 # One known finding against the reference image, Deferred_001, already fixed on EUDIPLO's main (the nightly run passes
-# it, which a run only names). The AuthorizationCode_006_UF entries are a regression on EUDIPLO's main that the nightly
-# run shows (the reference image passes them); reported as EUDIPLO/eudiplo#1847 (issue text in upstream-findings/).
+# it, which a run only names). The AuthorizationCode_006_UF entries were found as a regression on EUDIPLO's main in the
+# nightly run and reported as EUDIPLO/eudiplo#1847 (issue text in upstream-findings/). Since the audit corrections of
+# 2026-12-17 (issuer catalogue section 8.4: a fault of the grant must leave no access token) the reference image fails
+# the step as well, for the cause the same issue names: PAR and the authorization endpoint do not check
+# authorization_details. It passed there only because the rejection of the later credential request was counted.
+#
+# Findings of the run of 2026-12-18 against the reference image (README, "After the audit corrections of 2026-12-17" and
+# the table of PP_WS_SM_ClientAttestation_020_UF to _027_UF), reported upstream the same day as EUDIPLO/eudiplo#1948 to
+# #1951 (issue texts in upstream-findings/). Each finding has an entry for the PID Provider test case and one, under
+# the AP_* id, for its Attestation Provider form in Q, PB and E; both hold for every variant the test case runs in:
+# - #1948: PP_WS_SM_ClientAttestation_020_UF and PP_WS_SM_KeyAttestation_017_UF, steps 6 to 8 of each (the CA
+#   constraints of the certification path of a wallet attestation and of a key attestation are not checked).
+# - #1949: PP_WS_SM_ClientAttestation_027_UF step 1 and PP_WS_SM_KeyAttestation_020_UF step 1 (an attestation without
+#   its status object is accepted in the strict status check mode; basis profile).
+# - #1950: PP_WS_SM_ClientAttestation_025_UF step 4 (a Client Attestation PoP without iss is accepted; a requirement of
+#   draft 07 of Attestation-Based Client Authentication only).
+# - #1951: PP_WS_SH_Encoding_001_UF step 1 and PP_WS_SH_Encoding_006_UF step 3 (HTTP 400 with the framework body
+#   "error":"Bad Request" for a credential request with truncated JSON; minor).
+# PP_WS_MS_Metadata_014 was no finding: the adapter set no scope. It gives every configuration one since 2026-12-18.
 
 - testCase: PP_WS_IA_Deferred_001
   finding: >-
@@ -46,14 +63,125 @@
 - testCase: PP_WS_IA_AuthorizationCode_006_UF
   finding: >-
     An authorization request whose authorization_details name only an unknown credential_configuration_id is not
-    refused: the access token falls back to every configuration of the offer and the credential is issued (EUDIPLO main
-    since 5e3d99d, #1783).
+    refused: PAR, the authorization endpoint and the token endpoint accept it and an access token is issued (RFC 9396
+    section 5). The reference image then refuses the credential request (invalid_credential_request); on EUDIPLO main
+    since 5e3d99d (#1783) the access token falls back to every configuration of the offer and the credential is issued.
   reference: EUDIPLO/eudiplo#1847
   basis: confirmed
 - testCase: AP_WS_IA_AuthorizationCode_006_UF
   finding: >-
     An authorization request whose authorization_details name only an unknown credential_configuration_id is not
-    refused: the access token falls back to every configuration of the offer and the credential is issued (EUDIPLO main
-    since 5e3d99d, #1783).
+    refused: PAR, the authorization endpoint and the token endpoint accept it and an access token is issued (RFC 9396
+    section 5). The reference image then refuses the credential request (invalid_credential_request); on EUDIPLO main
+    since 5e3d99d (#1783) the access token falls back to every configuration of the offer and the credential is issued.
   reference: EUDIPLO/eudiplo#1847
+  basis: confirmed
+
+- testCase: PP_WS_SM_ClientAttestation_020_UF
+  finding: >-
+    A wallet attestation whose signing certificate stands under an intermediate certificate with cA false, without
+    keyCertSign, or below a pathLenConstraint of 0 is accepted at the token endpoint and the pushed authorization
+    request, and the credential is issued (steps 6 to 8): the certification path is not checked for the CA constraints
+    of RFC 5280 section 6.1.4 (k), (l) and (n), which RFC 7515 section 4.1.6 requires for an x5c chain.
+  reference: EUDIPLO/eudiplo#1948
+  basis: confirmed
+- testCase: AP_WS_SM_ClientAttestation_020_UF
+  finding: >-
+    A wallet attestation whose signing certificate stands under an intermediate certificate with cA false, without
+    keyCertSign, or below a pathLenConstraint of 0 is accepted at the token endpoint and the pushed authorization
+    request, and the credential is issued (steps 6 to 8): the certification path is not checked for the CA constraints
+    of RFC 5280 section 6.1.4 (k), (l) and (n), which RFC 7515 section 4.1.6 requires for an x5c chain.
+  reference: EUDIPLO/eudiplo#1948
+  basis: confirmed
+
+- testCase: PP_WS_SM_KeyAttestation_017_UF
+  finding: >-
+    A key attestation whose signing certificate stands under an intermediate certificate with cA false, without
+    keyCertSign, or below a pathLenConstraint of 0 gets the credential (steps 6 to 8): the certification path is not
+    checked for the CA constraints of RFC 5280 section 6.1.4 (k), (l) and (n), which RFC 7515 section 4.1.6 requires
+    for an x5c chain.
+  reference: EUDIPLO/eudiplo#1948
+  basis: confirmed
+- testCase: AP_WS_SM_KeyAttestation_017_UF
+  finding: >-
+    A key attestation whose signing certificate stands under an intermediate certificate with cA false, without
+    keyCertSign, or below a pathLenConstraint of 0 gets the credential (steps 6 to 8): the certification path is not
+    checked for the CA constraints of RFC 5280 section 6.1.4 (k), (l) and (n), which RFC 7515 section 4.1.6 requires
+    for an x5c chain.
+  reference: EUDIPLO/eudiplo#1948
+  basis: confirmed
+
+- testCase: PP_WS_SM_ClientAttestation_027_UF
+  finding: >-
+    A wallet attestation without client_status gets a token and the credential in the strict status check mode
+    (step 1), so its revocation status is not verified (ARF ISSU_21, WUA_25; TS3 1.5 sections 2.4.1 and 2.4.3).
+    OpenID4VCI 1.0 Appendix E leaves the status of a wallet attestation optional.
+  reference: EUDIPLO/eudiplo#1949
+  basis: profile
+- testCase: AP_WS_SM_ClientAttestation_027_UF
+  finding: >-
+    A wallet attestation without client_status gets a token and the credential in the strict status check mode
+    (step 1), so its revocation status is not verified (ARF ISSU_21, WUA_25; TS3 1.5 sections 2.4.1 and 2.4.3).
+    OpenID4VCI 1.0 Appendix E leaves the status of a wallet attestation optional.
+  reference: EUDIPLO/eudiplo#1949
+  basis: profile
+
+- testCase: PP_WS_SM_KeyAttestation_020_UF
+  finding: >-
+    A key attestation without key_storage_status gets the credential in the strict status check mode (step 1), so its
+    revocation status is not verified (TS3 1.5 sections 2.3.2, 2.4.1 and 2.4.3; ARF ISSU_21). OpenID4VCI 1.0 Appendix
+    D.1 leaves the status of a key attestation optional.
+  reference: EUDIPLO/eudiplo#1949
+  basis: profile
+- testCase: AP_WS_SM_KeyAttestation_020_UF
+  finding: >-
+    A key attestation without key_storage_status gets the credential in the strict status check mode (step 1), so its
+    revocation status is not verified (TS3 1.5 sections 2.3.2, 2.4.1 and 2.4.3; ARF ISSU_21). OpenID4VCI 1.0 Appendix
+    D.1 leaves the status of a key attestation optional.
+  reference: EUDIPLO/eudiplo#1949
+  basis: profile
+
+- testCase: PP_WS_SM_ClientAttestation_025_UF
+  finding: >-
+    A Client Attestation PoP JWT without iss is accepted at the token endpoint and the pushed authorization request,
+    and the credential is issued (step 4). Attestation-Based Client Authentication draft 07, which OpenID4VCI 1.0
+    names, requires the claim (sections 5.2 and 9, items 3 and 13); draft 08 removed it.
+  reference: EUDIPLO/eudiplo#1950
+  basis: confirmed
+- testCase: AP_WS_SM_ClientAttestation_025_UF
+  finding: >-
+    A Client Attestation PoP JWT without iss is accepted at the token endpoint and the pushed authorization request,
+    and the credential is issued (step 4). Attestation-Based Client Authentication draft 07, which OpenID4VCI 1.0
+    names, requires the claim (sections 5.2 and 9, items 3 and 13); draft 08 removed it.
+  reference: EUDIPLO/eudiplo#1950
+  basis: confirmed
+
+- testCase: PP_WS_SH_Encoding_001_UF
+  finding: >-
+    A credential request whose JSON body does not parse is refused with HTTP 400 and the framework's error body
+    ("error": "Bad Request") instead of a credential error response with invalid_credential_request (step 1;
+    OpenID4VCI 1.0 section 8.3.1.2). No credential is issued; minor.
+  reference: EUDIPLO/eudiplo#1951
+  basis: confirmed
+- testCase: AP_WS_SH_Encoding_001_UF
+  finding: >-
+    A credential request whose JSON body does not parse is refused with HTTP 400 and the framework's error body
+    ("error": "Bad Request") instead of a credential error response with invalid_credential_request (step 1;
+    OpenID4VCI 1.0 section 8.3.1.2). No credential is issued; minor.
+  reference: EUDIPLO/eudiplo#1951
+  basis: confirmed
+
+- testCase: PP_WS_SH_Encoding_006_UF
+  finding: >-
+    A credential request with truncated JSON is refused with HTTP 400 and the framework's error body ("error": "Bad
+    Request") instead of a credential error response with invalid_credential_request (step 3; OpenID4VCI 1.0 section
+    8.3.1.2). No credential is issued; minor.
+  reference: EUDIPLO/eudiplo#1951
+  basis: confirmed
+- testCase: AP_WS_SH_Encoding_006_UF
+  finding: >-
+    A credential request with truncated JSON is refused with HTTP 400 and the framework's error body ("error": "Bad
+    Request") instead of a credential error response with invalid_credential_request (step 3; OpenID4VCI 1.0 section
+    8.3.1.2). No credential is issued; minor.
+  reference: EUDIPLO/eudiplo#1951
   basis: confirmed

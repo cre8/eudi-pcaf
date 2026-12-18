@@ -100,23 +100,32 @@ export function policyExpectation(expect: IssuerExpectation, state: TrustListSta
 /**
  * Issue 27: `POLICY` (ICS-18) on an issuance step whose WIA or KA status cannot be obtained (status list unreachable or
  * invalid): an Attestation Provider that declares `reject` issues nothing (`REJ`), one that declares `accept` issues
- * (`ISS`). A PID Provider always rejects (catalogue decision 2), whatever it declares.
+ * (`ISS`). A PID Provider always rejects (catalogue decision 2), whatever it declares. Where the attestation of the step
+ * lacks the status claim itself (`acceptRecorded`), `accept` gives `INFO`: the outcome is recorded.
  */
 export function unobtainableStatusPolicy(expect: IssuerExpectation, ics: IssuerIcs): { expect: IssuerExpectation; reason: string } {
   const declared = (issuerIcsValue(ics, 'ICS-18') ?? '').trim().toLowerCase();
   const pid = ics.profiles.includes('P-PID');
   const accept = !pid && /^accept/.test(declared);
   if (!pid && !accept && !/^reject/.test(declared)) throw new Error(`POLICY (ICS-18) needs the declared policy, reject or accept (ICS-18: ${declared || 'nothing'})`);
-  const code = accept ? 'ISS' : 'REJ';
+  // An attestation without the status claim itself: with `accept` the outcome is recorded (`IssuerExpectation.acceptRecorded`).
+  const recorded = accept && expect.acceptRecorded === true;
+  const code = recorded ? 'INFO' : accept ? 'ISS' : 'REJ';
   return {
     expect: {
       ...expect,
       codes: expect.codes.map((c) => (c === 'POLICY' ? code : c)),
-      text: accept
+      text: recorded
+        ? 'Whether the Provider issues the attestation or rejects the request is recorded (ICS-18 accept: the policy is about a status that cannot be obtained, and no requirement has the Provider issue for an attestation that lacks the status claim); HTTP 5xx fails.'
+        : accept
         ? 'The Provider issues the attestation as its declared policy for an unobtainable status says (ICS-18 accept), and it passes every check of `ISS`.'
         : 'The Provider issues no credential for the request, as its declared policy for an unobtainable status says (ICS-18 reject), and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.',
     },
-    reason: pid ? 'a PID Provider rejects (decision 2), so the policy gives REJ' : `ICS-18 declares ${declared}, so the policy gives ${code}`,
+    reason: pid
+      ? 'a PID Provider rejects (decision 2), so the policy gives REJ'
+      : recorded
+        ? `ICS-18 declares ${declared}; the attestation of the step lacks the status claim itself, for which no requirement has the Provider issue, so the outcome is recorded (INFO)`
+        : `ICS-18 declares ${declared}, so the policy gives ${code}`,
   };
 }
 

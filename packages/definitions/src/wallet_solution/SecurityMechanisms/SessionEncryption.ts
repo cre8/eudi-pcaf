@@ -16,8 +16,12 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   QUERY_PID,
+  recorded,
+  type Relevancy,
   rej,
+  rejOrAcc,
   relevancy,
   scenario,
   type StepDefinition,
@@ -31,7 +35,7 @@ const REFERENCES: Record<Flow, string[]> = {
   'dc-api': ['[HAIP] section 5, 5.2', '[OpenID4VP] section 8.3, A.4'],
 };
 const ARF: Record<Flow, string> = { redirect: '[ARF] Annex 2, OIA_03b, OIA_03c', 'dc-api': '[ARF] Annex 2, OIA_08, OIA_08a' };
-const referencesOf = (flow: Flow, ...extra: string[]) => [...REFERENCES[flow], ...extra, ARF[flow], '[CIR 2024/2982 amended] Annex II'];
+const referencesOf = (flow: Flow, ...extra: string[]) => [...REFERENCES[flow], ...extra, ARF[flow], protocols.encryption(flow)];
 
 const CONTROLS: [string, string] = [positiveControlOf(formats.sdJwtVc), positiveControlOf(formats.mdoc)];
 
@@ -50,6 +54,9 @@ interface EncryptionTestCase {
   objective: (flow: Flow) => string;
   steps: (flow: Flow) => StepDefinition[];
   references?: string[];
+  relevancy?: Relevancy;
+  /** Comments before the one on the credential format. */
+  comments?: string[];
 }
 
 const sessionEncryption = (testCase: EncryptionTestCase) =>
@@ -59,12 +66,12 @@ const sessionEncryption = (testCase: EncryptionTestCase) =>
       objective: testCase.objective(flow),
       references: referencesOf(flow, ...(testCase.references ?? [])),
       profile: [flows[flow].profile],
-      relevancy: relevancy.genericRequired,
+      relevancy: testCase.relevancy ?? relevancy.genericRequired,
       technology: [flows[flow].technology],
       preconditions: [...preconditions.base, preconditions.controlOfFlow(CONTROLS)],
       control: CONTROLS,
       steps: testCase.steps(flow),
-      comments: [comments.encryptionFormat],
+      comments: [...(testCase.comments ?? []), comments.encryptionFormat],
     }),
   );
 
@@ -131,8 +138,9 @@ export const definitions = [
     unhappyFlow: true,
     objective: (flow) =>
       `Verify that the Relying Party rejects an Authorization Response ${via(flow)} encrypted with a key management algorithm other than \`ECDH-ES\`.`,
-    steps: (flow) => faulty(flow, ['response.alg-ecdh-es-a128kw', 'response.alg-ecdh-es-a256kw']),
-    references: ['[RFC7518] section 4.6'],
+    // `RSA-OAEP-256` and `dir` since the coverage audit of 2026-12-18: the catalogue row named them, the definition had only the key wrapping variants.
+    steps: (flow) => faulty(flow, ['response.alg-ecdh-es-a128kw', 'response.alg-ecdh-es-a256kw', 'response.alg-rsa-oaep-256', 'response.alg-dir']),
+    references: ['[RFC7518] section 4.5, 4.6', '[RFC8725] section 3.1'],
   }),
   ...sessionEncryption({
     number: 7,
@@ -189,5 +197,69 @@ export const definitions = [
       ),
     ],
     references: ['[OpenID4VP] section 8.1'],
+  }),
+];
+
+/**
+ * Coverage audit of 2026-12-18 (catalogue section 8.9): the header parameters, the integrity protection and the
+ * extensions of the JWE. Not part of the baseline, whose list `definitions` is.
+ */
+export const furtherDefinitions = [
+  ...sessionEncryption({
+    number: 13,
+    flows: BOTH,
+    unhappyFlow: true,
+    objective: (flow) => `Verify that the Relying Party rejects an Authorization Response ${via(flow)} whose JWE lacks a required header parameter: \`alg\`, \`enc\` or \`epk\`.`,
+    steps: (flow) => faulty(flow, ['response.alg-missing', 'response.enc-missing', 'response.epk-missing']),
+    references: ['[RFC7516] section 4.1.1, 4.1.2', '[RFC7518] section 4.6.1.1'],
+  }),
+  ...sessionEncryption({
+    number: 14,
+    flows: BOTH,
+    unhappyFlow: true,
+    objective: (flow) => `Verify that the Relying Party rejects an Authorization Response ${via(flow)} whose JWE protected header is not a JSON object.`,
+    steps: (flow) => faulty(flow, ['response.header-not-json']),
+    references: ['[RFC7516] section 5.2'],
+  }),
+  ...sessionEncryption({
+    number: 15,
+    flows: BOTH,
+    unhappyFlow: true,
+    objective: (flow) =>
+      `Verify that the Relying Party rejects an Authorization Response ${via(flow)} whose JWE protected header or initialization vector was changed after encryption, or whose authentication tag is shortened.`,
+    steps: (flow) => faulty(flow, ['response.header-changed', 'response.iv-bitflip', 'response.tag-truncated']),
+    references: ['[RFC7516] section 5.2', '[RFC7518] section 5.3'],
+  }),
+  ...sessionEncryption({
+    number: 16,
+    flows: BOTH,
+    unhappyFlow: true,
+    objective: (flow) => `Verify that the Relying Party rejects an Authorization Response ${via(flow)} whose JWE marks a header parameter it does not understand as critical.`,
+    steps: (flow) => faulty(flow, ['response.crit-unknown']),
+    references: ['[RFC7516] section 4.1.13', '[RFC7515] section 4.1.11'],
+  }),
+  ...sessionEncryption({
+    number: 17,
+    flows: BOTH,
+    unhappyFlow: true,
+    objective: (flow) => `Record whether the Relying Party accepts an Authorization Response ${via(flow)} whose JWE names another \`kid\` than that of its encryption key, or none.`,
+    steps: (flow) => (['response.kid-other', 'response.kid-missing'] as const).map((fault) => step({ ...presentationStep.encryptionFault(flow, fault), expect: recorded() })),
+    references: ['[RFC7516] section 4.1.6'],
+    relevancy: relevancy.genericOptional,
+    comments: [
+      'Informational (catalogue section 8.9): [OpenID4VP] section 8.3 requires the wallet to set `kid` to that of the key it encrypted to ("the JWE MUST include the same value in the `kid` JWE Header Parameter"); no clause requires a Relying Party to refuse a response that it can decrypt with the one key of the transaction. In both steps the JWE is encrypted to the encryption key of the request.',
+    ],
+  }),
+  ...sessionEncryption({
+    number: 18,
+    flows: BOTH,
+    unhappyFlow: true,
+    objective: (flow) => `Verify that the Relying Party does not release altered attributes from an Authorization Response ${via(flow)} whose JWE plaintext is compressed (\`zip\`).`,
+    steps: (flow) => [step({ ...presentationStep.encryptionFault(flow, 'response.zip-def'), expect: rejOrAcc({ credential: PID }) })],
+    references: ['[RFC7516] section 4.1.3, 5.2', '[RFC8725] section 3.6'],
+    relevancy: relevancy.genericOptional,
+    comments: [
+      '[RFC7516] section 4.1.3 defines `zip` as an optional header parameter that an implementation understands and processes; neither [OpenID4VP] nor [HAIP] asks a wallet to compress, and [RFC8725] section 3.6 advises against compressing before encryption. So both outcomes pass: the Relying Party rejects the response, or it decompresses the plaintext and accepts it with exactly the attributes of the credential.',
+    ],
   }),
 ];

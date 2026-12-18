@@ -7,7 +7,7 @@ Verify that the Relying Party accepts both content encryption algorithms of the 
 ## References
 
 - [HAIP] section 5
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

@@ -7,6 +7,7 @@ Verify that a valid credential request with `credential_configuration_id` and `p
 ## References
 
 - [OpenID4VCI] sections 8.2 and 8.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

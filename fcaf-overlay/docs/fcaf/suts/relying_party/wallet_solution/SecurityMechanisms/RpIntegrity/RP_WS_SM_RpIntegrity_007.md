@@ -7,7 +7,7 @@ Verify that the signed request of the Relying Party through the W3C Digital Cred
 ## References
 
 - [OpenID4VP] section A.2, A.3.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01, point (13) OIDFVP-HAIP-SUPPORT-05, clause 6.5.1 OIDFVP-HAIP-API-01
 
 ## Profile applicability
 

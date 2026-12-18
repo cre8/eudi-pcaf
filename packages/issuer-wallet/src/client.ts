@@ -8,13 +8,13 @@
 // by a function of its own (`jwts.ts`, `requests.ts`) and passes the hooks before it is signed or sent.
 import { createHash, randomBytes } from 'node:crypto';
 import { type CallbackContext, setGlobalConfig } from '@openid4vc/oauth2';
-import { EXPIRY_MARGIN_SECONDS, type GrantFaultId, TX_CODE_WRONG_ATTEMPTS } from '@eudi-pcaf/core';
+import { AUTHORIZATION_CODE_MAX_LIFETIME_SECONDS, EXPIRY_MARGIN_SECONDS, expiryWaitSeconds, type GrantFaultId, TX_CODE_WRONG_ATTEMPTS } from '@eudi-pcaf/core';
 import { type CredentialOfferObject, determineAuthorizationServerForCredentialOffer, type IssuerMetadataResult, Openid4vciClient } from '@openid4vc/openid4vci';
 import { base64url, type EcKeyPair, generateEcKeyPair } from '@eudi-pcaf/forge';
 import { type JwtParts, keySigner, signJwt, type TestWalletProvider, type WalletUnitId, wiaPopParts } from '@eudi-pcaf/wallet-provider';
-import { type HttpExchange, type HttpRequestMessage, type HttpResponseRecord, type IssuanceStep, jsonOf, oauthErrorOf, recordingFetch, type RequestHook, send } from './http';
-import { dpopProofParts, keyProofParts } from './jwts';
-import { applyAuthorizationFault, applyTokenRequestFault, newCodeVerifier, s256Challenge, type TokenForm, wrongTxCode } from './grant-faults';
+import { type HttpExchange, type HttpRequestMessage, type HttpResponseRecord, type IssuanceStep, asksForDpopNonce, jsonOf, recordingFetch, type RequestHook, send } from './http';
+import { dpopProofParts, jwkThumbprintOf, keyProofParts } from './jwts';
+import { applyAuthorizationFault, applyAuthorizationRequestFault, applyTokenRequestFault, newCodeVerifier, s256Challenge, type TokenForm, wrongTxCode } from './grant-faults';
 import {
   AUTHORIZATION_CODE_GRANT,
   type AuthorizationParameters,
@@ -31,8 +31,11 @@ import {
 /** The JWTs the client signs, by fault point (issuer harness design section 6.2). */
 export type JwtPoint = 'wia-pop' | 'dpop' | 'proof';
 
-/** Changes header and payload of a JWT after its valid build and before it is signed. */
-export type JwtHook = (point: JwtPoint, parts: JwtParts, context: { step: IssuanceStep }) => JwtParts | Promise<JwtParts>;
+/**
+ * Changes header and payload of a JWT after its valid build and before it is signed. `key` is the key that signs it, for
+ * a fault that needs its private part (a DPoP proof whose `jwk` header carries the private key).
+ */
+export type JwtHook = (point: JwtPoint, parts: JwtParts, context: { step: IssuanceStep; key?: EcKeyPair }) => JwtParts | Promise<JwtParts>;
 
 /** The seams of the fault layer (issue 18): a hook may return its input unchanged, a changed copy, or a replacement. */
 export interface MessageHooks {
@@ -128,6 +131,10 @@ export interface AuthorizationEvidence {
   sentAt?: string;
   /** Seconds the client waited between PAR and the authorization request (`authorization.request-uri-expired`). */
   waitedSeconds?: number;
+  /** Seconds the client waited between the authorization response and the token request (`token-request.authorization-code-expired`). */
+  codeWaitedSeconds?: number;
+  /** How the request named what it asks for: `authorization_details` (default) or the `scope` of the configuration. */
+  requestedBy?: 'authorization_details' | 'scope';
   response?: AuthorizationResponse;
 }
 
@@ -153,14 +160,22 @@ export interface GrantEvidence {
   fault?: GrantFaultId;
 }
 
+/** What a fault waits to expire. */
+export type WaitsFor = 'request-uri' | 'pre-authorized-code' | 'authorization-code';
+
+const WAIT_NAMES: Record<WaitsFor, string> = { 'request-uri': 'PAR request_uri', 'pre-authorized-code': 'pre-authorized code', 'authorization-code': 'authorization code' };
+
 /** A fault waits longer than the run allows (`IssueOptions.maxWaitSeconds`); the step cannot be executed in this run. */
 export class WaitLimitExceeded extends Error {
   constructor(
-    readonly waitsFor: 'request-uri' | 'pre-authorized-code',
+    readonly waitsFor: WaitsFor,
     readonly seconds: number,
     readonly limit: number,
+    lifetimeSeconds: number = seconds - EXPIRY_MARGIN_SECONDS,
   ) {
-    super(`the ${waitsFor === 'request-uri' ? 'PAR request_uri' : 'pre-authorized code'} expires in ${seconds - EXPIRY_MARGIN_SECONDS} s; waiting ${seconds} s (one hour after it) exceeds the run's limit of ${limit} s`);
+    super(
+      `the ${WAIT_NAMES[waitsFor]} expires in ${lifetimeSeconds} s; waiting ${seconds} s (its lifetime, the declared T_skew and ${EXPIRY_MARGIN_SECONDS} s) exceeds the run's limit of ${limit} s`,
+    );
   }
 }
 
@@ -173,12 +188,14 @@ export interface IssuanceEvidence {
   authorizationServer?: string;
   grant?: GrantEvidence;
   /** Set when a fault would have waited longer than the run allows. */
-  waitExceeded?: { waitsFor: 'request-uri' | 'pre-authorized-code'; seconds: number; limit: number };
+  waitExceeded?: { waitsFor: WaitsFor; seconds: number; limit: number };
   token?: TokenResult;
   cNonce?: string;
   credentials: IssuedCredential[];
   /** Set when the flow stopped before a credential arrived. */
   error?: string;
+  /** Set when a request by `scope` could not be built: the configuration that has no `scope` in the metadata. */
+  scopeNotAdvertised?: string;
 }
 
 export interface IssuanceClientOptions {
@@ -217,6 +234,25 @@ export interface IssueOptions {
   credentialIdentifier?: boolean;
   /** The longest a fault may wait, seconds (default 0: a fault that waits is not executed). */
   maxWaitSeconds?: number;
+  /** The `T_skew` the SUT declares (ICS-14), seconds, which a fault that waits out a lifetime adds to it; default 300, the catalogue's cap. */
+  skewSeconds?: number;
+  /**
+   * The lifetime of an authorization code the SUT declares (ICS-03.authorization_code_lifetime), seconds; default 60, the
+   * most FAPI 2.0 Security Profile section 5.3.2.1 allows (`token-request.authorization-code-expired`).
+   */
+  authorizationCodeLifetimeSeconds?: number;
+  /** The `client_id` of another Wallet Unit (`CW-2`), for `authorization.client-id-other`. */
+  otherClientId?: string;
+  /**
+   * Authorization code flow: name what is requested by the `scope` of the credential configuration (Credential Issuer
+   * metadata), without `authorization_details`, as a wallet of HAIP 1.0 section 4.3 does. Default `authorization_details`.
+   */
+  authorizationBy?: 'authorization_details' | 'scope';
+  /**
+   * Authorization code flow: the pushed authorization request also carries `dpop_jkt` with the JWK SHA-256 Thumbprint of
+   * the client's DPoP key, the key of its DPoP proof (RFC 9449 section 10.1).
+   */
+  dpopJkt?: boolean;
   /** How the client waits; default a timer. */
   sleep?: (ms: number) => Promise<void>;
   /**
@@ -249,6 +285,13 @@ const hash: CallbackContext['hash'] = (data, alg) => createHash(alg.replace('-',
 const notUsed = () => {
   throw new Error('not used by the issuance client');
 };
+
+/** The configuration a request by `scope` names carries no `scope` in the Credential Issuer metadata: the request cannot be built. */
+export class ScopeNotAdvertised extends Error {
+  constructor(readonly configurationId: string) {
+    super(`the Credential Issuer metadata gives no scope for the credential configuration ${configurationId}, so it cannot be requested by scope`);
+  }
+}
 
 /** An error of the flow, with the exchange that caused it. */
 export class IssuanceError extends Error {
@@ -301,7 +344,7 @@ export class IssuanceClient {
           authenticate: options.authenticate,
         });
         if (options.stopAfterAuthorization) return evidence;
-        token = await this.requestAuthorizationCodeToken(metadata.result, authorization, evidence, options.grantFault);
+        token = await this.requestAuthorizationCodeToken(metadata.result, authorization, evidence, options.grantFault, options);
       } else {
         const other = options.otherOffer ? await this.resolveOffer(options.otherOffer.offer, evidence, { record: false }) : undefined;
         const otherCode = other?.offer.grants?.[PRE_AUTHORIZED_CODE_GRANT]?.['pre-authorized_code'];
@@ -319,6 +362,7 @@ export class IssuanceClient {
     } catch (error) {
       evidence.error = (error as Error).message;
       if (error instanceof WaitLimitExceeded) evidence.waitExceeded = { waitsFor: error.waitsFor, seconds: error.seconds, limit: error.limit };
+      if (error instanceof ScopeNotAdvertised) evidence.scopeNotAdvertised = error.configurationId;
     }
     return evidence;
   }
@@ -338,7 +382,10 @@ export class IssuanceClient {
 
   /** Resolves the offer by value or by reference (`SCN-I`), recording the fetch of `credential_offer_uri`. */
   async resolveOffer(input: string, evidence: IssuanceEvidence, options: { record?: boolean } = {}): Promise<OfferEvidence> {
-    const normalised = input.startsWith('http') ? `${OFFER_SCHEME}?credential_offer_uri=${encodeURIComponent(input)}` : input;
+    // A bare `credential_offer_uri`, or an offer link of any scheme (`openid-credential-offer://`, `haip-vci://`, a
+    // scheme of an ecosystem): the library is handed the offer parameters under the scheme it knows.
+    const bare = /^https?:/i.test(input) && !/[?&]credential_offer(_uri)?=/.test(input);
+    const normalised = bare ? `${OFFER_SCHEME}?credential_offer_uri=${encodeURIComponent(input)}` : input.includes('?') ? `${OFFER_SCHEME}?${input.slice(input.indexOf('?') + 1)}` : input;
     const params = new URL(normalised.replace(/^[^:]+:\/\/[^?]*/, 'https://offer.invalid/')).searchParams;
     const credentialOfferUri = params.get('credential_offer_uri') ?? undefined;
     const offer = await this.libraryClient(() => 'offer', evidence).resolveCredentialOffer(normalised);
@@ -371,7 +418,7 @@ export class IssuanceClient {
     metadata: IssuerMetadataResult,
     evidence: IssuanceEvidence,
     txCode?: string,
-    options: Pick<IssueOptions, 'grantFault' | 'preAuthorizedCodeLifetimeSeconds' | 'maxWaitSeconds' | 'sleep'> & { otherOffer?: { preAuthorizedCode: string; txCode?: string } } = {},
+    options: Pick<IssueOptions, 'grantFault' | 'preAuthorizedCodeLifetimeSeconds' | 'maxWaitSeconds' | 'sleep' | 'skewSeconds'> & { otherOffer?: { preAuthorizedCode: string; txCode?: string } } = {},
   ): Promise<TokenResult> {
     const grant = offer.grants?.[PRE_AUTHORIZED_CODE_GRANT];
     if (!grant) throw new IssuanceError('the offer has no pre-authorized code grant');
@@ -459,7 +506,7 @@ export class IssuanceClient {
     metadata: IssuerMetadataResult,
     configurationId: string | string[],
     evidence: IssuanceEvidence,
-    options: Pick<IssueOptions, 'grantFault' | 'maxWaitSeconds' | 'sleep'> & { authenticate: Authenticate },
+    options: Pick<IssueOptions, 'grantFault' | 'maxWaitSeconds' | 'sleep' | 'skewSeconds' | 'otherClientId' | 'authorizationBy' | 'dpopJkt'> & { authenticate: Authenticate },
   ): Promise<AuthorizationEvidence> {
     const grant = offer.grants?.[AUTHORIZATION_CODE_GRANT];
     if (!grant) throw new IssuanceError('the offer has no authorization code grant');
@@ -467,6 +514,15 @@ export class IssuanceClient {
     if (!server.authorization_endpoint) throw new IssuanceError(`authorization server ${issuer} has no authorization_endpoint`);
     const codeVerifier = newCodeVerifier();
     const state = base64url.encode(randomBytes(16));
+    const configurationIds = Array.isArray(configurationId) ? configurationId : [configurationId];
+    // By `scope` (OpenID4VCI 1.0 section 5.1.2; HAIP 1.0 section 4.3): the `scope` value the metadata gives for each
+    // configuration, and no `authorization_details`.
+    const byScope = options.authorizationBy === 'scope';
+    const scopes = configurationIds.map((id) => {
+      const scope = (metadata.credentialIssuer.credential_configurations_supported[id] as { scope?: unknown } | undefined)?.scope;
+      if (byScope && (typeof scope !== 'string' || !scope)) throw new ScopeNotAdvertised(id);
+      return scope as string;
+    });
     const valid: AuthorizationParameters = {
       response_type: 'code',
       client_id: this.unit.clientId,
@@ -475,11 +531,15 @@ export class IssuanceClient {
       issuer_state: grant.issuer_state,
       code_challenge: s256Challenge(codeVerifier),
       code_challenge_method: 'S256',
-      authorization_details: JSON.stringify((Array.isArray(configurationId) ? configurationId : [configurationId]).map((id) => ({ type: 'openid_credential', credential_configuration_id: id }))),
+      ...(byScope
+        ? { scope: [...new Set(scopes)].join(' ') }
+        : { authorization_details: JSON.stringify(configurationIds.map((id) => ({ type: 'openid_credential', credential_configuration_id: id }))) }),
+      // RFC 9449 section 10.1: `dpop_jkt` beside the DPoP proof of the pushed request, both naming the client's DPoP key.
+      ...(options.dpopJkt ? { dpop_jkt: jwkThumbprintOf(this.dpopKey.publicJwk) } : {}),
     };
     const parameters = applyAuthorizationFault(options.grantFault, valid, { codeVerifier });
     const pushed = options.grantFault !== 'authorization.no-par';
-    const authorization: AuthorizationEvidence = { authorizationServer: issuer, parameters, pushed, codeVerifier, redirectUri: WALLET_REDIRECT_URI, state };
+    const authorization: AuthorizationEvidence = { authorizationServer: issuer, parameters, pushed, codeVerifier, redirectUri: WALLET_REDIRECT_URI, state, requestedBy: byScope ? 'scope' : 'authorization_details' };
     evidence.grant = { grant: 'authorization_code', clientId: this.unit.clientId, authorizationServer: issuer, authorization, ...(options.grantFault ? { fault: options.grantFault } : {}) };
 
     let url = authorizationRequestUrl(server.authorization_endpoint, parameters);
@@ -501,7 +561,11 @@ export class IssuanceClient {
         if (authorization.expiresIn === undefined) throw new IssuanceError('the PAR response carries no expires_in');
         authorization.waitedSeconds = await this.waitPast('request-uri', authorization.expiresIn, options);
       }
-      url = authorizationRequestUrl(server.authorization_endpoint, { client_id: this.unit.clientId, request_uri: body.request_uri });
+      // A fault of the authorization request itself: its `request_uri` or its `client_id` (RFC 9126 sections 2.2 and 4).
+      url = authorizationRequestUrl(
+        server.authorization_endpoint,
+        applyAuthorizationRequestFault(options.grantFault, { client_id: this.unit.clientId, request_uri: body.request_uri }, options.otherClientId !== undefined ? { otherClientId: options.otherClientId } : {}),
+      );
     }
     await this.sendAuthorizationRequest(url, authorization, options.authenticate, evidence);
     return authorization;
@@ -542,9 +606,18 @@ export class IssuanceClient {
   }
 
   /** Token request of the authorization code flow with the code, `code_verifier` and `redirect_uri` of `authorization`. */
-  async requestAuthorizationCodeToken(metadata: IssuerMetadataResult, authorization: AuthorizationEvidence, evidence: IssuanceEvidence, fault?: GrantFaultId): Promise<TokenResult> {
+  async requestAuthorizationCodeToken(
+    metadata: IssuerMetadataResult,
+    authorization: AuthorizationEvidence,
+    evidence: IssuanceEvidence,
+    fault?: GrantFaultId,
+    options: Pick<IssueOptions, 'maxWaitSeconds' | 'sleep' | 'skewSeconds' | 'authorizationCodeLifetimeSeconds'> = {},
+  ): Promise<TokenResult> {
     const code = authorization.response?.code;
     if (!code) throw new IssuanceError('no authorization code to redeem');
+    if (fault === 'token-request.authorization-code-expired') {
+      authorization.codeWaitedSeconds = await this.waitPast('authorization-code', options.authorizationCodeLifetimeSeconds ?? AUTHORIZATION_CODE_MAX_LIFETIME_SECONDS, options);
+    }
     const form = applyTokenRequestFault(fault, { code, code_verifier: authorization.codeVerifier, redirect_uri: authorization.redirectUri, client_id: this.unit.clientId });
     if (evidence.grant) evidence.grant.tokenRequest = form;
     return this.tokenResultOf(await this.sendAuthorizationCodeTokenRequest(metadata, authorization.authorizationServer, form, evidence), evidence);
@@ -615,11 +688,14 @@ export class IssuanceClient {
     return evidence;
   }
 
-  /** Waits a lifetime plus one hour (catalogue section 3.5), or throws `WaitLimitExceeded` above the run's limit. */
-  private async waitPast(waitsFor: 'request-uri' | 'pre-authorized-code', lifetimeSeconds: number, options: Pick<IssueOptions, 'maxWaitSeconds' | 'sleep'>): Promise<number> {
-    const seconds = lifetimeSeconds + EXPIRY_MARGIN_SECONDS;
+  /**
+   * Waits out a lifetime: the lifetime, the `T_skew` the SUT declares, and one minute (`expiryWaitSeconds`; catalogue
+   * sections 3.5 and 8.6), or throws `WaitLimitExceeded` above the run's limit.
+   */
+  private async waitPast(waitsFor: WaitsFor, lifetimeSeconds: number, options: Pick<IssueOptions, 'maxWaitSeconds' | 'sleep' | 'skewSeconds'>): Promise<number> {
+    const seconds = expiryWaitSeconds(lifetimeSeconds, Math.min(options.skewSeconds ?? 300, 300));
     const limit = options.maxWaitSeconds ?? 0;
-    if (seconds > limit) throw new WaitLimitExceeded(waitsFor, seconds, limit);
+    if (seconds > limit) throw new WaitLimitExceeded(waitsFor, seconds, limit, lifetimeSeconds);
     await (options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))))(seconds * 1000);
     return seconds;
   }
@@ -709,7 +785,7 @@ export class IssuanceClient {
   }
 
   private async sign(point: JwtPoint, step: IssuanceStep, parts: JwtParts, key: EcKeyPair): Promise<string> {
-    const final = this.options.hooks?.jwt ? await this.options.hooks.jwt(point, parts, { step }) : parts;
+    const final = this.options.hooks?.jwt ? await this.options.hooks.jwt(point, parts, { step, key }) : parts;
     return signJwt(final, keySigner(key));
   }
 
@@ -730,7 +806,7 @@ export class IssuanceClient {
     const first = await this.hooked(step, await build());
     const response = await send(step, first, evidence.exchanges);
     this.rememberDpopNonce(first.url, response);
-    if ((response.status === 400 || response.status === 401) && oauthErrorOf(response) === 'use_dpop_nonce' && response.headers['dpop-nonce']) {
+    if ((response.status === 400 || response.status === 401) && asksForDpopNonce(response) && response.headers['dpop-nonce']) {
       const retry = await this.hooked(step, await build());
       const second = await send(step, retry, evidence.exchanges, 2);
       this.rememberDpopNonce(retry.url, second);

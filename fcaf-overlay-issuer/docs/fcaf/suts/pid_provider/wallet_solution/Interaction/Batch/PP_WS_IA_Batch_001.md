@@ -8,6 +8,7 @@ Verify that a credential request with `batch_size` proofs returns that many cred
 
 - [ARF] Annex 2, ISSU_43, ISSU_64
 - [OpenID4VCI] section 8.2
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-04, CRED-REQ-PROC-4.6.2.1-05, CRED-REQ-PROC-4.6.2.1-06, clause 4.6.2.2 CRED-REQ-PROC-4.6.2.2-02, CRED-REQ-PROC-4.6.2.2-03, CRED-REQ-PROC-4.6.2.2-04
 
 ## Profile applicability
 

@@ -9,7 +9,7 @@ Verify that the Relying Party rejects a presentation in SD-JWT VC format that is
 - [RFC9901] section 4, 7.1, 7.3
 - [RFC8259] section 2
 - [RFC7519] section 7.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

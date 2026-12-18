@@ -7,6 +7,7 @@ Verify that the PID Provider rejects an authorization request for an unknown `cr
 ## References
 
 - [OpenID4VCI] sections 5.1.1 and 5.1.2
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

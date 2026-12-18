@@ -86,4 +86,28 @@ const offer004 = (format: FormatVariant) =>
     comments: ['Step 2 shows that the Provider accepts its own `issuer_state`; that an `issuer_state` of another offer is refused is not part of the objective.'],
   });
 
-export const definitions = [offer001('SD', 'PA'), offer001('SD', 'AC'), offer002('SD', 'PA'), offer002('SD', 'AC'), offer003('SD'), offer004('SD')];
+// Catalogue section 8.6: the offer link itself, as the adapter hands it over.
+const OFFER_LINK = {
+  'offer-link':
+    'the offer link carries exactly one of the query parameters `credential_offer` and `credential_offer_uri`; `credential_offer` is a JSON object, `credential_offer_uri` an https URL; the scheme of the link is recorded',
+} as const;
+
+const offer005 = (format: FormatVariant, grant: GrantVariant) =>
+  defineIssuerTestCase({
+    id: 'PP_WS_MS_Offer_005',
+    ...base(format, grant),
+    objective: 'Verify that the link that carries a credential offer has exactly one of `credential_offer` and `credential_offer_uri`, and that a `credential_offer_uri` uses the https scheme; and record the scheme of the link.',
+    references: ['[OpenID4VCI] sections 4.1 and 12.1', '[HAIP] section 4.2'],
+    relevancy: relevancy.genericRequired,
+    steps: [
+      { text: capture(format, grant, false), run: issuance(format, grant), expect: conf(OFFER_LINK) },
+      { text: capture(format, grant, true), run: issuance(format, grant, { offerByReference: true }), expect: conf(OFFER_LINK) },
+    ],
+    comments: [
+      'OpenID4VCI 1.0 section 4.1: "The Credential Offer contains a single URI query parameter, either `credential_offer` or `credential_offer_uri`"; `credential_offer` "MUST NOT be present when the `credential_offer_uri` parameter is present", and the reverse; `credential_offer_uri` is "a URL using the https scheme". The link is the offer as the adapter hands it to the Conformance Wallet. Where the adapter hands over the `credential_offer_uri` itself and no link, the check passes on that URL and says so.',
+      'The scheme of the link is recorded in the detail of the check and has no verdict: OpenID4VCI 1.0 section 12.1 leaves the Credential Offer Endpoint to the Wallet and registers `openid-credential-offer://` (Appendix G.7.1); HAIP 1.0 section 4.2 says that `haip-vci://` "MAY be supported" and that "Implementations MAY support other ways to invoke Wallets". The FCAF test cases `WS_AP_IA_Engagement_007a` and `_007b` invoke a wallet through `haip-vci://` and `eu-eaa-offer://`; no specification has a Provider use one of them.',
+      '`PP_WS_MS_Offer_002` checks that the `credential_offer_uri` is fetched over https with HTTP 200 and `application/json`.',
+    ],
+  });
+
+export const definitions = [offer001('SD', 'PA'), offer001('SD', 'AC'), offer002('SD', 'PA'), offer002('SD', 'AC'), offer003('SD'), offer004('SD'), offer005('SD', 'PA'), offer005('SD', 'AC')];

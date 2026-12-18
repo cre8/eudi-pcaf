@@ -118,6 +118,11 @@ describe('POLICY of an Attestation Provider', () => {
     expect(unobtainableStatusPolicy(expect18, { profiles: ['P-Q'], items: { 'ICS-18': 'reject' } }).expect.codes).toEqual(['REJ']);
     expect(unobtainableStatusPolicy(expect18, { profiles: ['P-E'], items: { 'ICS-18': 'accept, with a warning' } }).expect.codes).toEqual(['ISS']);
     expect(unobtainableStatusPolicy(expect18, { profiles: ['P-PID'], items: { 'ICS-18': 'accept' } }).expect.codes).toEqual(['REJ']);
+    // An attestation without the status claim itself: with `accept` the outcome is recorded; `reject` and a PID Provider as before.
+    const missing = { ...expect18, acceptRecorded: true as const };
+    expect(unobtainableStatusPolicy(missing, { profiles: ['P-E'], items: { 'ICS-18': 'accept' } })).toMatchObject({ expect: { codes: ['INFO'] }, reason: expect.stringContaining('the outcome is recorded (INFO)') });
+    expect(unobtainableStatusPolicy(missing, { profiles: ['P-Q'], items: { 'ICS-18': 'reject' } }).expect.codes).toEqual(['REJ']);
+    expect(unobtainableStatusPolicy(missing, { profiles: ['P-PID'], items: { 'ICS-18': 'accept' } }).expect.codes).toEqual(['REJ']);
     expect(() => unobtainableStatusPolicy(expect18, { profiles: ['P-PB'], items: {} })).toThrow(/declared policy/);
   });
 

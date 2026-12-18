@@ -76,6 +76,8 @@ export const LIST_PROFILES: Record<LoteListId, ListProfile> = {
 };
 
 const PUB_EAA_NOTIFIED = 'http://uri.etsi.org/19602/PubEAAProvidersList/SvcStatus/notified';
+/** ETSI TS 119 602 Annex H: "the listed entity may not issue electronic attestation of attributes through the listed service anymore". */
+export const PUB_EAA_WITHDRAWN = 'http://uri.etsi.org/19602/PubEAAProvidersList/SvcStatus/withdrawn';
 
 const der = (key: CertifiedKey) => Buffer.from(key.certificate.der).toString('base64');
 
@@ -91,7 +93,7 @@ function serviceNameOf(entity: TestEntity, type: string, anchor: CertifiedKey, p
   return `${entity.spec.id} ${type.split('/').pop()}`;
 }
 
-function buildEntity(entity: TestEntity, profile: ListProfile, restoreIssuance = false, withdrawIssuance = false) {
+function buildEntity(entity: TestEntity, profile: ListProfile, restoreIssuance = false, withdrawIssuance = false, withdrawStatus = false) {
   const informationUri = `${profile.informationUriPrefix}DE`;
   const builder = trustedEntity()
     .name(entity.spec.id)
@@ -107,7 +109,7 @@ function buildEntity(entity: TestEntity, profile: ListProfile, restoreIssuance =
   if (entity.keyAttestation && services[0][0] === profile.issuanceServiceType) services.splice(1, 0, [profile.issuanceServiceType, entity.keyAttestation.anchor]);
   for (const [type, anchor] of services) {
     const svc = service().name(serviceNameOf(entity, type, anchor, profile)).type(type).addCertificate(der(anchor));
-    if (profile.pubEaa) svc.status(PUB_EAA_NOTIFIED);
+    if (profile.pubEaa) svc.status(withdrawStatus ? PUB_EAA_WITHDRAWN : PUB_EAA_NOTIFIED);
     builder.addService(svc.build());
   }
   return builder.build();
@@ -128,8 +130,10 @@ export interface LoteBuildOptions {
   withdrawIssuance?: string[];
   /** `ListIssueDateTime`; default `now`. */
   issued?: Date;
-  /** `NextUpdate`; default one month after `ListIssueDateTime`. */
-  nextUpdate?: Date;
+  /** `NextUpdate`; default one month after `ListIssueDateTime`. `null` marks a closed list (clause 6.3.15). */
+  nextUpdate?: Date | null;
+  /** A Pub-EAA Providers list: entities whose services carry the service status `withdrawn` (RP_Inf_SM_TrustMechanisms_035). */
+  withdrawStatus?: string[];
   /** `LoTEType` instead of the one of `list` (RP_Inf_SM_TrustMechanisms_006). */
   loteType?: string;
 }
@@ -147,7 +151,8 @@ export function buildLoteDocument(options: LoteBuildOptions) {
   const now = options.now ?? new Date();
   const issued = options.issued ?? now;
   const ids = options.entities ?? defaultEntitiesOf(options.pki, options.list);
-  return createLoTE(
+  if (options.withdrawStatus?.length && !profile.pubEaa) throw new Error(`${options.list} carries no service status`);
+  const document = createLoTE(
     {
       LoTEVersionIdentifier: 1,
       LoTESequenceNumber: options.sequenceNumber ?? 1,
@@ -167,11 +172,16 @@ export function buildLoteDocument(options: LoteBuildOptions) {
       PolicyOrLegalNotice: [{ LoTELegalNotice: 'Test list of the RP conformance harness. Not for production use.', lang: 'en' }],
       ...(profile.pubEaa ? { HistoricalInformationPeriod: 65535 } : {}),
       ListIssueDateTime: issued.toISOString(),
-      NextUpdate: (options.nextUpdate ?? new Date(issued.getTime() + MONTH)).toISOString(),
+      NextUpdate: (options.nextUpdate || new Date(issued.getTime() + MONTH)).toISOString(),
       ...(options.distributionPoint ? { DistributionPoints: [options.distributionPoint] } : {}),
     } as never,
-    ids.map((id) => buildEntity(options.pki.entities[id], profile, options.restoreIssuance?.includes(id), options.withdrawIssuance?.includes(id))),
+    ids.map((id) =>
+      buildEntity(options.pki.entities[id], profile, options.restoreIssuance?.includes(id), options.withdrawIssuance?.includes(id), options.withdrawStatus?.includes(id)),
+    ),
   );
+  // A closed list: the builder of `@owf/eudi-lote` writes a date, so `null` is set on the document it returns.
+  if (options.nextUpdate === null) (document as unknown as { LoTE: { ListAndSchemeInformation: Record<string, unknown> } }).LoTE.ListAndSchemeInformation.NextUpdate = null;
+  return document;
 }
 
 /**

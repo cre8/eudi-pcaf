@@ -23,6 +23,8 @@ export const METADATA_CHECKS = [
   'metadata-key-attestation-levels',
   'metadata-disclosure-policy',
   'metadata-attestation-formats',
+  // Catalogue section 8.6 (PP_WS_MS_Metadata_014): a `scope` for every credential configuration (HAIP 1.0 section 4.1).
+  'metadata-scope',
 ] as const;
 
 /** Checks of a captured credential offer (issuer catalogue `PP_WS_MS_Offer`). */
@@ -33,6 +35,8 @@ export const OFFER_CHECKS = [
   'offer-reference-equal',
   'offer-pre-authorized-code',
   'offer-issuer-state',
+  // Catalogue section 8.6 (PP_WS_MS_Offer_005): the offer link carries exactly one of the two offer parameters.
+  'offer-link',
 ] as const;
 
 /**

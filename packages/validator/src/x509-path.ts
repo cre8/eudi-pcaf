@@ -2,7 +2,16 @@ import { verifyEs256 } from '@eudi-pcaf/forge';
 import { type Certificate, namesEqual, parseCertificate, verifyCertificateSignature } from '@owf/x509';
 
 export type PathResult =
-  | { ok: true; anchor: Certificate; leaf: Certificate }
+  | {
+      ok: true;
+      anchor: Certificate;
+      leaf: Certificate;
+      /**
+       * The chain carried a copy of the trust anchor at its end, which the validation left out: set, so a caller can
+       * report it or refuse it (HAIP section 6.1.1 forbids the trust anchor in the `x5c` of an SD-JWT VC).
+       */
+      anchorInChain?: true;
+    }
   | { ok: false; reason: string };
 
 const verifier = async ({ data, signatureP1363, publicKey }: { data: Uint8Array; signatureP1363: Uint8Array; publicKey: { jwk?: JsonWebKey } }) => {
@@ -43,10 +52,27 @@ function withinValidity(certificate: Certificate, now: Date): string | undefined
 }
 
 /**
+ * RFC 5280 section 6.1.4 for a certificate that issued another one of the path, `below` CA certificates away from the
+ * signing certificate: (n) a key usage extension, if present, asserts `keyCertSign`; (l), (m) a path length constraint
+ * allows at least `below` intermediate CA certificates to follow.
+ */
+function issuingProblem(issuer: Certificate, below: number): string | undefined {
+  if (issuer.keyUsage && !issuer.keyUsage.includes('keyCertSign')) return `${issuer.subject.rfc4514} does not allow keyCertSign`;
+  const pathLen = issuer.basicConstraints?.pathLenConstraint;
+  if (pathLen !== undefined && below > pathLen) {
+    return `${issuer.subject.rfc4514} allows ${pathLen} intermediate CA certificate(s) below it (pathLenConstraint), and the path has ${below}`;
+  }
+  return undefined;
+}
+
+/**
  * Validates a certification path from the `x5c` chain (leaf first, base64 DER) to one of the given trust anchors
  * (RFC 5280 clause 6, reduced to what the test PKI uses): signatures, issuer names, validity of every certificate
- * including the anchor, `cA` for issuing certificates, and `digitalSignature` for the leaf. A copy of the anchor at
- * the end of `x5c` is ignored.
+ * including the anchor, `digitalSignature` for the leaf, and for every issuing certificate `cA`, `keyCertSign` when it
+ * has a key usage (section 6.1.4 (k), (n)) and its path length constraint (section 6.1.4 (l), (m)). The anchor is
+ * given as a certificate, and its key usage and path length constraint are applied like those of an intermediate CA
+ * (section 6.2 allows it; the anchors of the test PKI follow the IACA root profile, path length 0, or allow one
+ * intermediate). A copy of the anchor at the end of `x5c` is left out of the path and reported as `anchorInChain`.
  */
 export async function validatePath(x5c: string[], anchors: Certificate[], now = new Date()): Promise<PathResult> {
   if (x5c.length === 0) return { ok: false, reason: 'x5c is empty' };
@@ -58,7 +84,11 @@ export async function validatePath(x5c: string[], anchors: Certificate[], now = 
   } catch (error) {
     return { ok: false, reason: `x5c cannot be parsed: ${(error as Error).message}` };
   }
-  while (chain.length > 1 && anchors.some((anchor) => sameCertificate(anchor, chain[chain.length - 1]))) chain = chain.slice(0, -1);
+  let anchorInChain = false;
+  while (chain.length > 1 && anchors.some((anchor) => sameCertificate(anchor, chain[chain.length - 1]))) {
+    chain = chain.slice(0, -1);
+    anchorInChain = true;
+  }
   const leaf = chain[0];
   if (leaf.basicConstraints?.cA) return { ok: false, reason: 'the signing certificate is a CA certificate' };
   if (leaf.keyUsage && !leaf.keyUsage.includes('digitalSignature')) {
@@ -73,6 +103,9 @@ export async function validatePath(x5c: string[], anchors: Certificate[], now = 
   for (let i = 0; i < chain.length - 1; i++) {
     const issuer = chain[i + 1];
     if (!issuer.basicConstraints?.cA) return { ok: false, reason: `${issuer.subject.rfc4514} is not a CA certificate` };
+    // `i` CA certificates lie between this issuer and the signing certificate.
+    const problem = issuingProblem(issuer, i);
+    if (problem) return { ok: false, reason: problem };
     if (!(await verifyCertificateSignature(chain[i], issuer.der, verifier))) {
       return { ok: false, reason: `signature of ${chain[i].subject.rfc4514} does not verify with ${issuer.subject.rfc4514}` };
     }
@@ -85,7 +118,9 @@ export async function validatePath(x5c: string[], anchors: Certificate[], now = 
     const problem = withinValidity(anchor, now);
     if (problem) return { ok: false, reason: `trust anchor: ${problem}` };
     if (!anchor.basicConstraints?.cA) return { ok: false, reason: 'trust anchor is not a CA certificate' };
-    return { ok: true, anchor, leaf };
+    const issuing = issuingProblem(anchor, chain.length - 1);
+    if (issuing) return { ok: false, reason: `trust anchor: ${issuing}` };
+    return { ok: true, anchor, leaf, ...(anchorInChain ? { anchorInChain: true as const } : {}) };
   }
   return { ok: false, reason: `no trust anchor named ${top.issuer.rfc4514} verifies the chain` };
 }

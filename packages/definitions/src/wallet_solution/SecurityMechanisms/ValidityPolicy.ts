@@ -13,11 +13,13 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   relevancy,
   scenario,
   step,
   testCaseId,
 } from '@eudi-pcaf/core';
+import { expiryDateControl } from './ValidityBoundary';
 
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
@@ -41,16 +43,18 @@ const administrativeExpiry = (format: FormatWording) =>
   defineTestCase({
     id: testCaseId('WS', 'SM', 'Validity', 20, format.letter),
     objective: `Verify that the Relying Party handles a PID in ${format.name} format whose administrative expiry date has passed, while its technical validity has not ended, as the policy it declares says.`,
-    references: ['[PID rulebook]', '[ARF] section 5', format === sdJwtVc ? '[SD-JWT VC] section 2.4' : '[ISO/IEC 18013-5] section 9.3.1', '[CIR 2024/2982 amended] Annex II'],
+    references: ['[PID rulebook]', '[ARF] section 5', format === sdJwtVc ? '[SD-JWT VC draft-28] section 2.4' : '[ISO/IEC 18013-5] section 9.3.1', protocols.response(format.credentialFormat)],
     profile: [format.profile],
     relevancy: relevancy.specificOptional,
     technology: [format.technology],
     preconditions: [
       ...preconditions.base,
-      preconditions.control(positiveControlOf(format)),
+      // The positive test case of the same query (`RP_WS_SM_Validity_036`), not the positive control of the format:
+      // a Relying Party that cannot process the query or the attribute rejects whatever policy it declares.
+      preconditions.control(expiryDateControl(format)),
       `The Relying Party is configured to request, with ${item('default_query_pid')} in ${format.name} format, also the administrative expiry date of the PID, ${expiryClaim(format)}.`,
     ],
-    control: positiveControlOf(format),
+    control: expiryDateControl(format),
     steps: [
       step({
         text: scenario.credentialVariant(
@@ -73,7 +77,7 @@ export const definitions = [
   defineTestCase({
     id: testCaseId('WS', 'SM', 'Validity', 4),
     objective: 'Record how the Relying Party handles a credential in SD-JWT VC format whose issuance time lies in the future.',
-    references: ['[RFC7519] section 4.1.6', '[RFC9901] section 7.1', '[SD-JWT VC] section 2.4', '[CIR 2024/2982 amended] Annex II'],
+    references: ['[RFC7519] section 4.1.6', '[RFC9901] section 7.1', '[SD-JWT VC draft-28] section 2.4', protocols.response('dc+sd-jwt')],
     profile: [sdJwtVc.profile],
     relevancy: relevancy.genericUndefined,
     technology: [sdJwtVc.technology],

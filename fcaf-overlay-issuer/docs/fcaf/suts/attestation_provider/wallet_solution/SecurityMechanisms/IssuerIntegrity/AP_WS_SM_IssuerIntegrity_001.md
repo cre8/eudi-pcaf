@@ -10,8 +10,9 @@
 
 - [ARF] Annex 2, PPNot_03
 - [HAIP] section 6.1.1
-- [SD-JWT VC] section 3.5
+- [SD-JWT VC draft-28] section 2.5
 - [ARF] Annex 2, OIA_03
+- [CIR 2024/2979 amended] Article 8, Annex II clause 5.1 EAA-5.1-01, clause 5.4.1.1 EAA-5.4.1.1-01, clause 5.5 EAA-5.5-01, clause 6.1 EAA-6.1-01, EAA-6.1-07, clause 6.5 EAA-6.5-01
 
 ## Profile applicability
 

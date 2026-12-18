@@ -7,6 +7,7 @@ Verify that the credential offer names the Provider's `credential_issuer` and on
 ## References
 
 - [OpenID4VCI] section 4.1.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-06, clause 4.3 ISS-CRED-OFFER-4.3-01
 
 ## Profile applicability
 

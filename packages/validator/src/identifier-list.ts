@@ -90,7 +90,8 @@ export async function evaluateIdentifierList(recorder: CheckRecorder, input: Ide
   await recorder.run('identifier-list-validity', ['identifier-list-format'], () => {
     const exp = token?.claims.get(CWT.exp);
     if (exp === undefined) return new NotApplicable('no exp');
-    if (typeof exp !== 'number') fail('exp is not a number');
+    // An `exp` of another type is no expiration time: `identifier-list-claims` reports it as missing.
+    if (typeof exp !== 'number') return new NotApplicable('exp is not a number');
     if (nowSeconds > (exp as number) + input.skewSeconds) fail(`expired: exp ${exp}, now ${nowSeconds}, T_skew ${input.skewSeconds}`);
   });
 

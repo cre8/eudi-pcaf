@@ -30,8 +30,8 @@ Options:
   --known-findings <file>
                          Known findings of the Provider (YAML). A FAIL listed there is reported as known and does not
                          fail the run; any other FAIL, INCONCLUSIVE, REVIEW or a run error does (exit code 1)
-  --max-wait <duration>  Longest a step may wait for an artifact to expire (its lifetime plus one hour), ISO 8601
-                         (PT2H) or seconds; default 0. Steps that would wait longer are NOT APPLICABLE and the test
+  --max-wait <duration>  Longest a step may wait for a code or a PAR request_uri to expire (its lifetime, the declared
+                         T_skew and one minute), ISO 8601 (PT3M) or seconds; default 0. Steps that would wait longer are NOT APPLICABLE and the test
                          cases with such steps run last
   --list                 List the issuer test definitions, one line per test case and variant, and exit
 

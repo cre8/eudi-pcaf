@@ -7,9 +7,11 @@ import {
   type Flow,
   type FormatWording,
   flows,
+  type IcsCondition,
   positiveControlOf,
   preconditions,
   presentationStep,
+  protocols,
   type Relevancy,
   rej,
   relevancy,
@@ -33,6 +35,12 @@ export interface BindingTestCase {
   relevancy?: Relevancy;
   steps: StepDefinition[];
   comments?: string[];
+  /** ICS items the test case depends on besides the credential format and the flow. */
+  profile?: IcsCondition[];
+  /** Preconditions besides the base configuration and the control. */
+  preconditions?: string[];
+  /** The positive control; default the positive control of the format. */
+  control?: string;
 }
 
 /** The test case of `area`: the format's control, the flow's profile and technology where it names one. */
@@ -40,12 +48,12 @@ export const bindingTestCase = (area: 'SessionBinding' | 'DeviceBinding', testCa
   defineTestCase({
     id: testCaseId('WS', 'SM', area, testCase.number, testCase.variant ?? '', testCase.unhappyFlow ?? true),
     objective: testCase.objective,
-    references: [...testCase.references, '[CIR 2024/2982 amended] Annex II'],
-    profile: [testCase.format.profile, ...(testCase.flow ? [flows[testCase.flow].profile] : [])],
+    references: [...testCase.references, area === 'DeviceBinding' ? protocols.deviceBinding(testCase.format.credentialFormat) : protocols.response(testCase.format.credentialFormat)],
+    profile: [testCase.format.profile, ...(testCase.flow ? [flows[testCase.flow].profile] : []), ...(testCase.profile ?? [])],
     relevancy: testCase.relevancy ?? relevancy.genericRequired,
     technology: [testCase.format.technology, ...(testCase.flow ? [flows[testCase.flow].technology] : [])],
-    preconditions: [...preconditions.base, preconditions.control(positiveControlOf(testCase.format))],
-    control: positiveControlOf(testCase.format),
+    preconditions: [...preconditions.base, preconditions.control(testCase.control ?? positiveControlOf(testCase.format)), ...(testCase.preconditions ?? [])],
+    control: testCase.control ?? positiveControlOf(testCase.format),
     steps: testCase.steps,
     comments: [...(testCase.comments ?? []), ...(testCase.flow ? [] : [comments.flow])],
   });

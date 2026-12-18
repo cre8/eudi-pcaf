@@ -8,6 +8,7 @@ Verify that the PID Provider rejects an authorization request that was not pushe
 
 - [HAIP] sections 4 and 4.3
 - [RFC 9126] section 5
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

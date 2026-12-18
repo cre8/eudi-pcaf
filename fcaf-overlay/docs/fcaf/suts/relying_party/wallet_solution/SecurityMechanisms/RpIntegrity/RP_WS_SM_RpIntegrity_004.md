@@ -8,7 +8,7 @@ Verify that the Relying Party signs its request with a valid access certificate 
 
 - [ETSI TS 119 411-8] section 6.6.1
 - [ARF] Annex 2, RPA_02, Reg_32, Reg_33, Reg_34
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 3(1), 3(3), Annex II point (14) OIDFVP-HAIP-GEN-01, point (16) OIDFVP-HAIP-COMMON-REQ-RO-23, clause 6.4.2 OIDFVP-HAIP-REDIRECTS_RO-01, OIDFVP-HAIP-REDIRECTS_RO-02
 
 ## Profile applicability
 

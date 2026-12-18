@@ -20,6 +20,16 @@ RP.P.11: 10485760  # body parser limit 10mb (main.helpers.ts configureBodyParser
 RP.P.12: Accept  # does not evaluate the PID expiry date
 RP.P.13: "No"   # does not compare the iss of an SD-JWT VC with the SANs of its signing certificate (IssuerIntegrity_038-040 accepted, run of 2026-11-27)
 RP.P.14: "Yes"  # rejects an mdoc whose IssuerAuth declares ES384 over a P-256 document signer key (IssuerIntegrity_041 rejected, run of 2026-11-27)
+# RP.P.15 (SHA-384 and SHA-512 digests) and RP.P.16 (COSE -9, ESP256) are left undeclared on purpose: no run against
+# EUDIPLO has shown either yet, and Yes or No would be a claim about the product. An undeclared item makes the test
+# cases it selects (IssuerIntegrity_054, _062, _064, DeviceBinding_025) not applicable. The source at 96d72716c reads
+# COSE -9 as ES256 (verifier/presentations/mdoc-context.ts), so RP.P.16 is expected to become Yes after a run.
+RP.P.17: "No"   # the adapter configures no credential query with multiple true (default_query_pid_multiple is left out)
+RP.P.18: "No"   # the adapter configures no credential query with claim_sets (default_query_pid_claim_sets is left out)
+RP.P.19: "No"   # the adapter sets up no presentation configuration that sends transaction_data
+RP.P.20: "No"   # request_uri_method is always get (RP.P.8), so no wallet posts an encryption key
+RP.P.21: "No"   # skewSeconds is the tolerance "for credential JWT time validation" (presentation-config.entity.ts); the mdoc verifier takes none (source at 96d72716c, not confirmed by a run)
+RP.P.22: "No"   # the presentation configuration takes strings and numbers as claims path elements, no null (ClaimsQuerySchema, presentation-config.schema.ts at 387d4bd: HTTP 400 for default_query_pid_nationalities_all, run of 2026-12-18)
 RP.R.1: "Yes"   # statusCheckMode strict
 RP.R.2: Reject
 RP.R.3: None
@@ -31,4 +41,5 @@ RP.R.8: "Yes"   # Status List JWT verification refuses an iat in the future ("JW
 RP.R.9: "Yes"   # statusCheckMode strict applies to every credential, whatever its category
 RP.T.1: PT5M    # trust list cache
 RP.T.2: PT0S
+RP.T.3: "No"    # no grace period (RP.T.2 is zero)
 RP.T.4: Discard  # a list whose seal fails is discarded with the cached one (trust-store.service.ts); fail-closed by design, and the adapter's refreshTrust (DELETE /api/cache/trust-list) empties the cache itself

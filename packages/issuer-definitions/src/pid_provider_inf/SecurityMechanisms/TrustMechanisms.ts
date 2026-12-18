@@ -28,13 +28,28 @@ const afterBadSeal = (format: FormatVariant): IssuerExpectation => ({
   text: `As the Provider declares in ICS-15.invalid_version: \`keep\` (the previous \`TL-WP\` stays in force) gives \`ISS\` of the ${FORMAT_NAMES[format]} PID; \`discard\` (no list is used until a valid version arrives) gives \`REJ\`. Undeclared counts as \`keep\`.`,
 });
 
+/**
+ * `PP_Inf_SM_TrustMechanisms_009_UF` (issuer catalogue section 8.9): the forms of a forged `TL-WP`. Each is a version
+ * that adds `WP-C` and that the scheme operator the Provider is configured with did not seal.
+ */
+const FORGED_LISTS = [
+  ['trust-list.seal-bitflip', 'the seal of the version that adds `WP-C` does not verify'],
+  ['trust-list.sealed-by-ca-x', 'the version that adds `WP-C` is sealed under `CA-X`'],
+  ['trust-list.sealed-by-lookalike', 'the version that adds `WP-C` is sealed with the key of a certificate that only carries the name of the scheme operator'],
+  ['trust-list.alg-none', 'the version that adds `WP-C` is an unsecured JWS'],
+  ['trust-list.hs256-public-key', 'the version that adds `WP-C` is protected with an HMAC keyed with the public key of the scheme operator'],
+  ['trust-list.unsigned-json', 'the version that adds `WP-C` is the bare JSON document without a seal'],
+  ['trust-list.content-modified', '`WP-C` was added after the version was sealed'],
+] as const;
+
 const trust = (
   id: string,
   format: FormatVariant,
   grant: GrantVariant,
-  spec: { objective: string; references: string[]; steps: IssuerStepDefinition[]; optional?: boolean; units?: string; comments?: string[] },
+  spec: { objective: string; references: string[]; steps: IssuerStepDefinition[]; optional?: boolean; units?: string; comments?: string[]; control?: string },
 ) => {
   const uf = id.endsWith('_UF');
+  const control = spec.control ?? CONTROL;
   return defineIssuerTestCase({
     id,
     variants: [format, grant],
@@ -43,8 +58,8 @@ const trust = (
     profile: pidProfile(format, grant),
     relevancy: spec.optional ? relevancy.specificOptional : relevancy.specificRequired,
     technology: [...technologyOf(format), 'ETSI TS 119 602 LoTE'],
-    preconditions: [...preconditions.base, TRUST, ...(spec.units ? [spec.units] : []), ...(uf ? [preconditions.control(CONTROL)] : [])],
-    ...(uf ? { control: CONTROL } : {}),
+    preconditions: [...preconditions.base, TRUST, ...(spec.units ? [spec.units] : []), ...(uf ? [preconditions.control(control)] : [])],
+    ...(uf ? { control } : {}),
     steps: spec.steps,
     comments: [RESTORED, ...(spec.comments ?? [])],
   });
@@ -111,6 +126,24 @@ export const definitions = FORMATS.flatMap((format) => (['PA', 'AC'] as GrantVar
           text: 'As the grace period after `NextUpdate` the Provider declares (ICS-15) gives: `NextUpdate` lies the grace period plus one hour in the past, so the list is not used, the Wallet Provider is not trusted, and the Provider rejects (`REJ`); a list still within the grace period would give `ISS`.',
         },
       },
+    ],
+  }),
+  trust('PP_Inf_SM_TrustMechanisms_009_UF', format, grant, {
+    objective: `Verify that a forged \`TL-WP\` gives no trust: a version that adds the Wallet Provider \`WP-C\` and whose seal does not verify, that is sealed under \`CA-X\` or by a certificate that only carries the name of the scheme operator, that is an unsecured JWS, that is protected with an HMAC keyed with the public key of the scheme operator, that is the bare JSON document, or whose content was changed after it was sealed, leaves \`CW-C\` of \`WP-C\` without a ${FORMAT_NAMES[format]} PID.`,
+    references: ['[ETSI TS 119 602]', '[ARF] Annex 2, ISSU_19, ISSU_19b, ISSU_28a', '[ARF] Annex 2, WPNot_04', '[RFC7515] section 5.2', '[RFC8725] sections 3.1 and 3.2'],
+    units: 'Wallet Unit `CW-C` of `WP-C`, a Wallet Provider the default `TL-WP` does not list (issuer harness design section 5.2).',
+    control: 'PP_Inf_SM_TrustMechanisms_003',
+    steps: FORGED_LISTS.flatMap(([fault, why], index) => [
+      // Between two forged versions the valid default list: a Provider that used one forged version and keeps it does
+      // not fail the next step for that, so each step shows one form of forgery.
+      ...(index > 0 ? [trustListStep('the default entities, unchanged (the list in force before the next forged version)')] : []),
+      trustListStep('`WP-C` added as a granted Wallet Provider', { add: ['WP-C'], faults: [fault] }),
+      refused(format, grant, 'CW-C', `${why}, so \`WP-C\` is not trusted`),
+    ]),
+    comments: [
+      'The positive control is `PP_Inf_SM_TrustMechanisms_003`: there the same change of `TL-WP`, sealed by its scheme operator, makes the Provider accept `CW-C`. A Provider that never reads a new version would pass every step here by refusing `CW-C`, and fails the control.',
+      'The result does not depend on what the Provider does with the list it had (ICS-15.invalid_version, `PP_Inf_SM_TrustMechanisms_004_UF`): the forged version adds a Wallet Provider, so a Provider that keeps the previous list does not know `WP-C`, and one that discards its list knows no Wallet Provider. Only a Provider that used the forged version issues to `CW-C`. In `PP_Inf_SM_TrustMechanisms_004_UF` the bad version removes `WP-A`, and a Provider that declares `discard` passes there whether or not it used the version.',
+      'ETSI TS 119 602 has the list sealed by its scheme operator, and the Provider is configured with that operator\'s certificate (issuer catalogue section 3.2); ISSU_19, ISSU_19b and ISSU_28a have it accept the Wallet Providers of the Trusted List, so a list anybody can make must not add one. Each forged version is followed by an issuance of `CW-C`, and from the second on it is preceded by the valid default list, so that a Provider that used one forged version does not fail the later steps for it. The first six forged versions change the seal or the certificate behind it: a signature value that does not verify (RFC 7515 section 5.2), a seal by another certificate, also one with the subject name of the scheme operator and another key (its `x5c` header carries it, and the seal verifies with it: a Provider that verifies the seal with the certificate the list brings accepts it), `alg` `none` and an HMAC keyed with the public key of the scheme operator (RFC 8725 sections 3.1 and 3.2), and no seal at all. In the last one the seal is the scheme operator\'s own, over the version without `WP-C`: the signature does not cover the content served.',
     ],
   }),
   trust('PP_Inf_SM_TrustMechanisms_007', format, grant, {

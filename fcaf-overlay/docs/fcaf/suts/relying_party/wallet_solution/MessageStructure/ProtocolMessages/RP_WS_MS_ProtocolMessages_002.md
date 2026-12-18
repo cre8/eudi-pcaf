@@ -8,7 +8,7 @@ Verify that the request object of the Relying Party carries the parameters of a 
 
 - [HAIP] section 5, 5.1
 - [OpenID4VP] section 5.2, 5.8, 8.2, 8.3.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01, clause 6.2 OIDFVP-HAIP-SUPPORT-04, clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01
 
 ## Profile applicability
 

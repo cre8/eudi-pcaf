@@ -10,7 +10,7 @@ Verify that the Relying Party does not use an expired Status List Token in JWT f
 - [RFC7519] section 7.2
 - [ARF] Annex 2, PPNot_05, VCR_13, VCR_14
 - [ETSI TS 119 602]
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (1) (Token Status List draft-20), point (5) EAA-5.2.10.1-06
 
 ## Profile applicability
 
@@ -35,7 +35,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents `default_credential_pid` in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that its `exp` claim is set to the current time minus `T_skew` minus one hour.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents `default_credential_pid` in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that its `iat` claim lies one hour before its `exp` claim, and its `exp` claim is the current time minus `T_skew` minus one hour.
 
 ## Expected results
 

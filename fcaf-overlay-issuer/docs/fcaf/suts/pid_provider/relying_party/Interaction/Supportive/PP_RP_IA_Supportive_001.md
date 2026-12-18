@@ -8,6 +8,7 @@ Verify that the Provider serves its status list without authentication, over htt
 
 - [ARF] Annex 2, VCR_16
 - [TokenStatusList] section 8.1
+- [CIR 2024/2979 amended] Article 8, Annex II point (1) (Token Status List draft-20), point (6) EAA-6.2.10.1-02.2.2
 
 ## Profile applicability
 

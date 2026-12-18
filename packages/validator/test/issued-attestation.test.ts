@@ -103,6 +103,15 @@ describe('issued default_credential_A in SD-JWT VC (QEAA of QP-T)', () => {
     expect(result.failures).toEqual([check]);
   });
 
+  // SD-JWT VC section 2.2.2.3 (draft 28; 3.2.2.2 in draft 13): `iat` "MAY be included in Disclosures".
+  it('a selectively disclosable iat passes attestation-disclosure and the validity checks', async () => {
+    const credential = await issueSd({ claims: { ...DEFAULT_CREDENTIAL_A_CLAIMS, iat: Math.floor(Date.now() / 1000) } });
+    expect(JSON.parse(Buffer.from(credential.split('~')[0].split('.')[1], 'base64url').toString()).iat).toBeUndefined();
+    const result = await validateSd(credential, [...SD_CHECKS, 'validity-period']);
+    expect(result.failures).toEqual([]);
+    for (const check of ['attestation-disclosure', 'revocation-method', 'validity-period'] as const) expect(result.checks.find((c) => c.check === check)?.status, check).toBe('pass');
+  });
+
   it('attestation-values passes for the data of SUBJ-2 when compared with SUBJ-2', async () => {
     const credential = await issueSd({ claims: { ...ATTESTATION_TEST_SUBJECTS['SUBJ-2'] } });
     const result = await validateIssuedSdJwtVc(credential, {

@@ -2,11 +2,13 @@
 
 ## Objective
 
-Verify that the Type Metadata for the `vct` of the PID in SD-JWT VC format is retrievable and, if `vct#integrity` is present, matches it.
+Verify that `vct#integrity` of the PID in SD-JWT VC format, if present, is an integrity metadata string, and that the Type Metadata an https `vct` serves names that `vct` and matches it.
 
 ## References
 
-- [SD-JWT VC] section 6
+- [SD-JWT VC draft-28] section 5.3
+- [SD-JWT VC draft-28] section 5.3.1
+- [SD-JWT VC draft-28] section 6
 
 ## Profile applicability
 
@@ -38,9 +40,13 @@ EUDI_generic | EUDI_optional
 
 ## Expected results
 
-1. The Provider issues the credential (HTTP 200) in SD-JWT VC format, it passes every check of the reference validator, and for an https `vct` the Type Metadata is retrieved from its well-known URL, names the same `vct`, and matches `vct#integrity` when present; for a URN `vct`, for which SD-JWT VC defines no retrieval, that is recorded (`type-metadata`).
+1. The Provider issues the credential (HTTP 200) in SD-JWT VC format, it passes every check of the reference validator, and `vct#integrity`, when present, is a string of one or more `sha256-`, `sha384-` or `sha512-` hash expressions; for an https `vct`, what a GET of that URL answers with HTTP 200 is a JSON object that names the same `vct` and matches `vct#integrity`; an https `vct` that does not serve the document, and a URN `vct`, for which SD-JWT VC defines no retrieval, are recorded (`type-metadata`).
 
 ## Comments
+
+SD-JWT VC section 5.3.1: "If the type is a URL using the HTTPS scheme, Type Metadata might be retrievable from that URL, and it is at the consumer's discretion whether to attempt to retrieve Type Metadata from the URL." The `/.well-known/vct` path of the first drafts is not part of the specification, and the suite does not request it.
+
+No sentence has the issuer publish Type Metadata at the `vct` URL, and sections 5.3.2 to 5.3.4 name a registry, a defined retrieval method and a local cache beside it: a URL that does not answer HTTP 200 is recorded, not failed. What it serves must be right. Section 5.3.1: "A successful response carries a JSON object as defined in Section 5.2 as its content, using the application/json media type." Section 5.3: "A Consumer retrieving Type Metadata MUST ensure that the vct value in the retrieved document is identical to the reference used to retrieve it", and "If the claim vct#integrity is present in the SD-JWT VC, its value MUST be an "integrity metadata" string as defined in Section 6." Section 6 has the Consumer verify the document against `vct#integrity`, with "the hash expressions with the strongest hash algorithm it supports".
 
 The named check runs in this test case only; the other checks of the reference validator run as in `PP_WS_IA_MainInteraction_001` and must pass too.
 

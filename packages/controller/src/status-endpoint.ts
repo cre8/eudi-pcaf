@@ -24,7 +24,7 @@ async function closedPort(): Promise<number> {
  * (`uriOfStep`), the same path at a closed port of the harness host (`refused`), or the address the step names.
  */
 export async function presetStatusUri(
-  spec: StatusListSpec | null | undefined,
+  spec: Pick<StatusListSpec, 'uriOfStep' | 'endpoint'> | null | undefined,
   earlier: Map<number, string>,
   allocate: () => string,
 ): Promise<string | undefined> {

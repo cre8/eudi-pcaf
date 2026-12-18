@@ -38,6 +38,8 @@ EUDI_specific | EUDI_required
 
 The harness cannot move the clock of the Relying Party, so it publishes a version whose `NextUpdate` has already passed: the state a list reaches when no newer version appears.
 
+[ETSI TS 119 602] clause 6.3.15 says: "LoTE with a Next update occurring in the past shall be discarded as expired as a measure to reduce the risk of a substitution by an attacker with an old LoTE." The grace period `G` is a tolerance on that rule which the Relying Party declares (ICS RP.T.2, RP.T.3; catalogue decision 4), and no specification provides for it: a Relying Party that discards a list at its `NextUpdate` follows the clause, declares RP.T.3 No, and this test case does not apply to it. For a Relying Party that declares a grace period, the test case holds it to its declaration: within `G` it uses the list and signals that the list is stale.
+
 Restore the previous version of `TL-PID` after the test case.
 
 The credential format does not affect this test case; use the credentials in a format the Relying Party requests.

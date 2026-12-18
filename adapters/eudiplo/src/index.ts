@@ -13,6 +13,7 @@ import {
   sendText,
   startServer,
   type TestEnvironment,
+  TRANSACTION_DATA_QUERY,
 } from '@eudi-pcaf/core';
 
 export interface EudiploAdapterOptions {
@@ -53,6 +54,25 @@ const CATEGORY_ICS: Record<Exclude<CredentialCategory, 'pid'>, string> = { qeaa:
 
 /** The ID of the managed trust list in which the adapter registers the anchor of the rulebook of `default_credential_eaa`. */
 const RULEBOOK_TRUST_LIST = 'rulebook-default-credential-eaa';
+
+/** The default queries of the coverage audit of 2026-12-18 that have not been run against EUDIPLO (`configureQuery`). */
+const UNTRIED_QUERIES: ReadonlySet<string> = new Set([
+  'default_query_pid_claim_sets',
+  'default_query_pid_claim_sets_mdoc',
+  'default_query_pid_family_name_value',
+  'default_query_pid_family_name_value_mdoc',
+  'default_query_pid_age_in_years_value',
+  'default_query_pid_age_in_years_value_mdoc',
+  'default_query_pid_nationality_first',
+  'default_query_pid_nationalities_all',
+  'default_query_pid_uri_claim',
+  'default_query_pid_picture',
+  'default_query_pid_multiple',
+  'default_query_pid_multiple_mdoc',
+  // The optional attributes of the PID Rulebook (catalogue section 8.10).
+  'default_query_pid_optional',
+  'default_query_pid_optional_mdoc',
+]);
 
 const derOf = (pem: string) => pem.replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '');
 
@@ -174,7 +194,15 @@ export class EudiploAdapter implements RelyingPartyAdapter {
       const categories = query.credentials.map((credential) => categoryOfCredentialQuery(credential.id));
       // A category the ICS does not declare is not requested.
       if (categories.some((category) => !authorities[category])) continue;
-      await this.call('POST', '/api/verifier/config', {
+      // A DCQL feature the ICS does not declare (RP.P.17 `multiple`, RP.P.18 `claim_sets`) is not configured.
+      if (query.credentials.some((credential) => credential.multiple) && env.ics.items['RP.P.17'] !== 'Yes') continue;
+      if (query.credentials.some((credential) => credential.claim_sets) && env.ics.items['RP.P.18'] !== 'Yes') continue;
+      // The query whose request carries transaction_data (RP.P.19) needs a presentation configuration that sends it,
+      // which this adapter does not set up: it is configured only when the ICS declares the feature.
+      if (id === TRANSACTION_DATA_QUERY && env.ics.items['RP.P.19'] !== 'Yes') continue;
+      // A claims path that holds `null` (RP.P.22): EUDIPLO's presentation configuration takes strings and numbers only.
+      if (query.credentials.some((credential) => credential.claims?.some((claim) => claim.path.includes(null))) && env.ics.items['RP.P.22'] !== 'Yes') continue;
+      await this.configureQuery(id, {
         id,
         description: `FCAF ${id}`,
         dcql_query: {
@@ -194,6 +222,21 @@ export class EudiploAdapter implements RelyingPartyAdapter {
         redirectUri: `${this.pageOrigin}/done/{sessionId}`,
         ...(lifeTimeSeconds ? { lifeTime: lifeTimeSeconds } : {}),
       });
+    }
+  }
+
+  /**
+   * Configures one default query. The variants of the coverage audit of 2026-12-18 (catalogue section 8.9) use DCQL
+   * features that have not been run against EUDIPLO (a `values` constraint on a string or an integer, a claims path
+   * with an index or `null`, a claim named by a URI): a configuration EUDIPLO refuses for one of them is left out with
+   * a warning, so its test cases end INCONCLUSIVE and every other test case still runs. Any other query must configure.
+   */
+  private async configureQuery(id: string, body: unknown): Promise<void> {
+    try {
+      await this.call('POST', '/api/verifier/config', body);
+    } catch (error) {
+      if (!UNTRIED_QUERIES.has(id)) throw error;
+      console.warn(`EUDIPLO did not take the presentation configuration ${id}: ${(error as Error).message}`);
     }
   }
 
@@ -308,7 +351,9 @@ export class EudiploAdapter implements RelyingPartyAdapter {
   /**
    * The released attributes in the shape of the query's claim paths. EUDIPLO reports the elements of an mdoc as one
    * flat map over all namespaces; each element goes back under the namespace the query requested it in, and an element
-   * the query did not request under the first requested namespace, so the evaluation still sees it.
+   * the query did not request under the first requested namespace, so the evaluation still sees it. A byte string
+   * (`portrait`) is in the session as the JSON form of a Node.js Buffer, `{ type: 'Buffer', data: [octets] }`, and is
+   * released as the array of its octets (RP_WS_DM_IdentifyingData_018b).
    */
   private releasedAttributes(transactionId: string, credentials: NonNullable<EudiploSession['credentials']>): Record<string, unknown> {
     const query = this.queries?.[this.transactionQueries.get(transactionId) ?? 'default_query_pid'];
@@ -325,7 +370,7 @@ export class EudiploAdapter implements RelyingPartyAdapter {
       const paths = (credential.claims ?? []).map((claim) => claim.path.map(String));
       for (const [element, value] of Object.entries(values)) {
         const namespace = paths.find((path) => path[1] === element)?.[0] ?? paths[0]?.[0] ?? 'unknown';
-        ((released[namespace] ??= {}) as Record<string, unknown>)[element] = value;
+        ((released[namespace] ??= {}) as Record<string, unknown>)[element] = octetsOfBufferJson(value) ?? value;
       }
     }
     return released;
@@ -363,6 +408,14 @@ export class EudiploAdapter implements RelyingPartyAdapter {
     await this.pageServer?.close();
     this.pageServer = undefined;
   }
+}
+
+/** The octets of a byte string in the JSON form of a Node.js Buffer (`Buffer.prototype.toJSON`), and nothing for any other value. */
+function octetsOfBufferJson(value: unknown): number[] | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { type, data, ...rest } = value as { type?: unknown; data?: unknown };
+  if (type !== 'Buffer' || Object.keys(rest).length > 0 || !Array.isArray(data)) return undefined;
+  return data.every((octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255) ? (data as number[]) : undefined;
 }
 
 /**

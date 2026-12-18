@@ -8,6 +8,8 @@ Verify that device-bound configurations require a key attestation in `proof_type
 
 - [ARF] Annex 2, ISSU_27d, WUA_34
 - [OpenID4VCI] section 12.2.4, Appendix D.2 and Appendix F
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
+- [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR_KA-4, TR_KA-4.1
 
 ## Profile applicability
 
@@ -31,7 +33,7 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends two requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
+1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends ten requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
 
 ## Expected results
 

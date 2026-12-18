@@ -7,6 +7,7 @@ Verify that all credentials of a batch carry the same attribute values and the s
 ## References
 
 - [ARF] Annex 2, ISSU_11a, ISSU_43, ISSU_51
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-04, CRED-REQ-PROC-4.6.2.1-05, CRED-REQ-PROC-4.6.2.1-06, clause 4.6.2.2 CRED-REQ-PROC-4.6.2.2-02, CRED-REQ-PROC-4.6.2.2-03, CRED-REQ-PROC-4.6.2.2-04
 
 ## Profile applicability
 

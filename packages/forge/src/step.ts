@@ -92,7 +92,7 @@ export async function forgePresentation(action: PresentationAction, ctx: StepFor
   if (!issuer) throw new Error(`no entity ${spec.issuer} in the test PKI`);
   const [credentialFault] = spec.faults;
   const signer = isSignerFault(credentialFault)
-    ? await faultySigner(credentialFault, issuer, spec.format, ctx.pki, now)
+    ? await faultySigner(credentialFault, issuer, spec.format, ctx.pki, now, ctx.skewSeconds)
     : await signerOf(issuer, spec.format, spec.signedUnder, now);
   const faultContext = (listSigner: CertifiedKey, uri: string): StatusListFaultContext => ({
     pki: ctx.pki,

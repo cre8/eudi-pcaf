@@ -5,6 +5,7 @@ import {
   acc,
   all,
   comments,
+  coreFunctions,
   defineTestCase,
   type Expectation,
   fetched,
@@ -37,7 +38,7 @@ const mdoc = formats.mdoc;
 
 const mediaType = (format: FormatWording) => (format === sdJwtVc ? 'application/statuslist+jwt' : 'application/statuslist+cwt');
 const tokenFormat = (format: FormatWording) => (format === sdJwtVc ? 'JWT' : 'CWT');
-const COMMON_REFERENCES = ['[ARF] Annex 2, VCR_13, VCR_14', '[CIR 2024/2979 amended] Annex II'];
+const COMMON_REFERENCES = ['[ARF] Annex 2, VCR_13, VCR_14'];
 
 /** The `ttl` of the Status List Token in `_003`, seconds: the shortest the claim can carry. */
 const SHORT_TTL = 1;
@@ -104,7 +105,7 @@ const supportive = (testCase: SupportiveTestCase) =>
     defineTestCase({
       id: testCaseId('PP', 'IA', 'Supportive', testCase.number, format.letter, testCase.unhappyFlow),
       objective: testCase.objective(format),
-      references: [...testCase.references, ...COMMON_REFERENCES],
+      references: [...testCase.references, ...COMMON_REFERENCES, coreFunctions.statusListToken(format.credentialFormat)],
       profile: [format.profile, ics.checksPidRevocation, ...(testCase.caching ? [ics.cachesStatusLists] : [])],
       relevancy: testCase.relevancy,
       technology: [format.technology, format.statusListTechnology],

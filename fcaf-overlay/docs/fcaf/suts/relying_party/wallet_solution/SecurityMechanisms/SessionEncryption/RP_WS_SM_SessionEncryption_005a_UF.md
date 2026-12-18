@@ -9,7 +9,7 @@ Verify that the Relying Party rejects an Authorization Response via redirects en
 - [HAIP] section 5, 5.1
 - [OpenID4VP] section 8.3, 8.3.1
 - [ARF] Annex 2, OIA_03b, OIA_03c
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, clause 6.4.1 OIDFVP-HAIP-REDIRECTS-01
 
 ## Profile applicability
 

@@ -19,7 +19,7 @@ The Provider is configured with the scheme operator certificates of the test lis
 
 | ID | Content |
 | --- | --- |
-| `TL-WP` | Wallet Provider list of trusted entities. `WP-A`: granted, with separate CAs for WIA and KA signing and for their status lists. `WP-B`: a second granted Wallet Provider. `WP-W`: withdrawn. |
+| `TL-WP` | Wallet Provider list of trusted entities. `WP-A`: granted, with separate CAs for WIA and KA signing and for their status lists. `WP-B`: a second granted Wallet Provider. `WP-W`: withdrawn, which the list publishes by leaving out its issuance services (ETSI TS 119 602 Annex D has no status value for a withdrawn service); the entity stays on the list with its revocation service. `WP-I`: granted, with one anchor `CA-WP-I` for WIAs and KAs; its signing certificates are issued by the intermediate CA `CA-WP-I-INT` under that anchor, and the list publishes the anchor only. |
 | `TL-PID` | Contains the Provider as `PP-T`: its issuance CA and its revocation CA, as certified by the Test Registrar. Also `PP-A`, another PID Provider, used as a wrong anchor for WIAs and KAs. |
 | `TL-QEAA`, `TL-PUB`, `TA-EAA` | Contain an Attestation Provider for its category: `QP-T` with a granted qualified EAA service on `TL-QEAA` (the Trusted List the LOTL points to), `PB-T` on `TL-PUB`, or `EP-T` under the anchor `CA-EP-T` that the rulebook of its attestation defines. |
 | `TL-AC`, `TL-RC` | `AC-A` and `RC-A`, which issued the Provider's access and registration certificates. |
@@ -34,6 +34,7 @@ A WIA or KA is trusted only if it validates to an anchor that `TL-WP` publishes 
 | `CW-1` | Wallet Unit of `WP-A`: a WIA with a fresh `cnf` key, not revoked, with a revocation maintenance period of more than one year; a KA with `key_storage` and `user_authentication` `iso_18045_high`, as many `attested_keys` as the batch size, not revoked, with the same maintenance period. |
 | `CW-2` | A second, independent Wallet Unit of `WP-A`. |
 | `CW-B` | A Wallet Unit of `WP-B`. |
+| `CW-I` | A Wallet Unit of `WP-I`: its WIA and its KA carry the signing certificate and the certificate of `CA-WP-I-INT` in `x5c`. |
 | `SUBJ-1` | Test subject whose attributes the adapter seeds or knows (ICS-17). The Conformance Wallet compares every issued value with them. For an Attestation Provider, the attributes of `default_credential_A`. |
 | `SUBJ-2` | `SUBJ-1` with one attribute changed. |
 
@@ -46,7 +47,7 @@ A WIA or KA is trusted only if it validates to an anchor that `TL-WP` publishes 
 | Trust | The Provider trusts only `TL-WP` for Wallet Providers and has refreshed it before the test. |
 | Offers | The adapter can create a credential offer for `SUBJ-1` and a configuration, by value or by reference, for each grant the ICS declares. For the authorization code flow it completes the User's authentication for `SUBJ-1` without a human. |
 | Back office | The adapter can revoke and, where supported, suspend a given issued credential, and reports when it has done so (ICS-06). |
-| Clock | Synchronised with the time source of the test environment. The proof and DPoP freshness window `T_proof` and the clock tolerance `T_skew` are those declared in the ICS, each at most 5 minutes. Time deviations use the declared value plus one hour. |
+| Clock | Synchronised with the time source of the test environment. The proof and DPoP freshness window `T_proof` and the clock tolerance `T_skew` are those declared in the ICS, each at most 5 minutes. Time deviations use the declared value plus one hour; the boundary test cases use half of the declared `T_skew` and the declared `T_skew` plus one minute. A lifetime the Provider enforces (a code, a PAR `request_uri`, an access or refresh token, a `c_nonce`) is waited out: the lifetime, plus the declared `T_skew`, plus one minute. |
 
 ### Observation and expected results
 
@@ -55,7 +56,7 @@ The Provider's answer is the outcome. The tester reads the status code, error ob
 | Code | Pass criterion |
 | --- | --- |
 | `ISS` | The Provider issues the credentials, and every check of the reference validator passes on each of them. |
-| `REJ` | The Provider issues no credential and no token for the request, and answers with a 4xx and an OAuth or OpenID4VCI error object; no HTTP 5xx. `REJ` with a named error code passes only with that code. |
+| `REJ` | The Provider issues no credential and no token for the request, and answers with a 4xx and an OAuth or OpenID4VCI error object; no HTTP 5xx. `REJ` with a named error code passes only with that code. The request is the one that carries the difference the step names: the rejection is judged there, and a difference in the pushed authorization, authorization or token request must leave the step without an access token. In the authorization code flow a difference in the WIA or its PoP is carried first by the pushed authorization request, and the rejection is judged there. The `error` of an HTTP error body a web framework writes on its own, the reason phrase of the status such as `Bad Request`, is not an error code. |
 | `CONF` | The captured artifact conforms to the stated rule. |
 | `REVOKED(t)` | Within time `t`, the status list or identifier list the Provider publishes shows the credential as revoked, and it stays revoked in every later version. |
 | `UNCHANGED` | The credential's status stays valid in every version of the list the Provider publishes during the test. |
@@ -63,4 +64,4 @@ The Provider's answer is the outcome. The tester reads the status code, error ob
 | `POLICY` | The outcome follows the policy the Provider declared in its ICS. |
 | `INFO` | The behaviour is recorded in the report; no verdict. |
 
-A test case whose ID ends in `_UF` is executed only after its positive control passed for the same variant; otherwise its verdict is INCONCLUSIVE.
+A test case whose ID ends in `_UF` is executed only after its positive control passed for the same variant; otherwise its verdict is INCONCLUSIVE. The preconditions of the test case name the positive control: the plain issuance, or, where the step switches on a second feature (response encryption, a batch, the `attestation` proof type), the positive test case of that feature.

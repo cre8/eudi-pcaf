@@ -3,11 +3,15 @@
 // (proximity, DeviceMac) is not written: the harness has no ISO/IEC 18013-5 proximity flow.
 import {
   acc,
+  all,
   type FaultId,
   type FormatWording,
   formats,
+  ics,
+  keyFetchRecorded,
   PID,
   presentationStep,
+  recorded,
   rej,
   rejOrAcc,
   relevancy,
@@ -59,6 +63,135 @@ const es256k = (format: FormatWording) =>
     ],
   });
 
+const KEY_REFERENCE_COMMENT =
+  'The URL of the key reference is one of the Test Status Provider, which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [SD-JWT VC draft-28] section 8.3 advises Verifiers not to follow remote references to key material in `cnf`, [RFC8725] section 3.10 warns that blindly following `jku` or `x5u` can lead to server-side request forgery, and no specification forbids the request.';
+
+/** DeviceBinding_019: device authentication whose signature is missing while the algorithm is kept. */
+const emptySignature = (format: FormatWording) =>
+  deviceBinding({
+    number: 19,
+    variant: format.letter,
+    format,
+    objective: `Verify that the Relying Party rejects a presentation in ${format.name} format whose ${byFormat(format, 'KB-JWT has an empty signature while its header', 'device signature is empty or `nil` while its protected header')} keeps the signature algorithm.`,
+    references: byFormat(format, [...KB_JWT, '[RFC7515] section 5.2, 7.1'], [...DEVICE_AUTH, '[RFC9052] section 4.2, 4.4']),
+    steps: byFormat<FaultId[]>(format, ['presentation.kb-signature-empty'], ['presentation.device-signature-empty', 'presentation.device-signature-nil']).map((fault) => rejected(fault)),
+    comments: [
+      byFormat(
+        format,
+        '`DeviceBinding_006_UF` covers the empty signature of an unsecured KB-JWT (`alg` `none`), `DeviceBinding_003_UF` a presentation without KB-JWT; here the header is that of a valid KB-JWT.',
+        '`DeviceBinding_010_UF` covers a document without `deviceAuth` or without a `deviceSignature`; here the `deviceSignature` is present with the header of a valid one.',
+      ),
+    ],
+  });
+
+/** The test cases of the coverage audit of 2026-12-17 (catalogue section 8.6). */
+const auditCases = [
+  deviceBinding({
+    number: 17,
+    format: sdJwtVc,
+    objective:
+      'Verify that the Relying Party rejects a presentation in SD-JWT VC format whose KB-JWT is signed with a key that its own header offers or points to, instead of the key the credential is bound to.',
+    references: ['[RFC9901] section 4.3.2, 7.3', '[SD-JWT VC draft-28] section 2.4', '[RFC7515] section 4.1.2, 4.1.3, 4.1.4, 4.1.5', '[RFC8725] section 3.10'],
+    steps: [
+      rejected('presentation.kb-other-key-jwk'),
+      ...(['presentation.kb-other-key-kid', 'presentation.kb-other-key-jku', 'presentation.kb-other-key-x5u'] as const).map((fault) =>
+        step({ ...presentationStep.presentationFault(fault), expect: all(rej(), keyFetchRecorded()) }),
+      ),
+    ],
+    comments: [
+      '[RFC9901] section 4.3.2: "the Verifier MUST ensure that the key with which it validates the signature on the Key Binding JWT is the key specified in the SD-JWT as the Holder\'s public key"; [SD-JWT VC draft-28] section 2.4: "To verify the KB-JWT, the `cnf` claim of the SD-JWT MUST be used." The signature is a valid `ES256` signature, so a Relying Party that takes the key from the header of the KB-JWT accepts a presentation anyone can make of a credential they do not hold. `DeviceBinding_002_UF` presents the same signature without an offer in the header.',
+      KEY_REFERENCE_COMMENT,
+    ],
+  }),
+  deviceBinding({
+    number: 18,
+    format: sdJwtVc,
+    relevancy: relevancy.genericOptional,
+    objective:
+      'Record whether the Relying Party accepts a credential in SD-JWT VC format whose `cnf` claim carries, besides the key, a remote reference to key material, and whether it follows that reference.',
+    references: ['[SD-JWT VC draft-28] section 8.3', '[RFC7517] section 4.6', '[RFC7800] section 3.2, 3.5', '[ETSI TS 119 472-1] clause 5.5 EAA-5.5-02, EAA-5.5-03', '[CIR 2024/2979 amended] Article 8, Annex II clause 5.5 EAA-5.5-02, EAA-5.5-03'],
+    steps: (['credential.cnf-jwk-x5u', 'credential.cnf-jku'] as const).map((fault) =>
+      step({ ...presentationStep.credentialFault(fault), expect: all(recorded(), keyFetchRecorded()) }),
+    ),
+    comments: [
+      'Informational (catalogue section 8.6): the KB-JWT is valid and signed with the key in `cnf.jwk`. [SD-JWT VC draft-28] section 8.3 advises Verifiers "not to follow or resolve remote references for key material in the `cnf` claim" and says that only confirmation methods without remote retrieval "should be supported", in lower case; it requires neither a rejection nor an acceptance of a `cnf` that carries such a reference besides the key. The FCAF test case `WS_RP_SM_PrivacyMechanisms_002` checks the same recommendation for a Wallet Unit.',
+      KEY_REFERENCE_COMMENT,
+    ],
+  }),
+  emptySignature(sdJwtVc),
+  emptySignature(mdoc),
+  deviceBinding({
+    number: 20,
+    format: sdJwtVc,
+    objective:
+      'Verify that the Relying Party rejects a presentation in SD-JWT VC format whose KB-JWT is not a well-formed JWS in compact serialization: a padded signature segment, two or four segments, or a header without `alg`.',
+    references: ['[RFC7515] section 2, 4.1.1, 5.2, 7.1', ...KB_JWT],
+    steps: [
+      rejected('presentation.kb-signature-padded'),
+      rejected('presentation.kb-two-segments'),
+      rejected('presentation.kb-four-segments'),
+      rejected('presentation.kb-alg-missing'),
+    ],
+    comments: [
+      '[RFC9901] section 7.3 step 5c validates the signature of the KB-JWT "per Section 5.2 of [RFC7515]", which decodes each segment as base64url without padding or other additional characters; [RFC7515] section 7.1 defines the compact serialization as three segments, and section 4.1.1 requires `alg`. In steps 1 and 4 the signature itself is valid, so a Relying Party that decodes leniently, or assumes `ES256`, accepts.',
+    ],
+  }),
+  deviceBinding({
+    number: 21,
+    format: sdJwtVc,
+    objective: 'Verify that the Relying Party rejects a credential in SD-JWT VC format whose `cnf` claim gives it no usable key: no `jwk` member, or a `jwk` that is not a point on its curve.',
+    references: ['[RFC7800] section 3.2', '[HAIP] section 6.1', '[RFC9901] section 7.3', '[SD-JWT VC draft-28] section 2.4'],
+    steps: (['credential.cnf-no-jwk', 'credential.cnf-jwk-off-curve'] as const).map((fault) => step({ ...presentationStep.credentialFault(fault), expect: rej() })),
+    comments: [
+      'The Conformance Wallet appends a KB-JWT signed with its own key, as for a valid credential. [RFC9901] section 7.3 step 5a determines the public key of the Holder from the SD-JWT; with a `kid` alone ([HAIP] section 6.1 puts the key in `cnf.jwk`) or with coordinates that are no point on P-256 there is no key the KB-JWT can be verified with. `DeviceBinding_007a_UF` covers a credential without `cnf`.',
+    ],
+  }),
+  deviceBinding({
+    number: 22,
+    format: sdJwtVc,
+    relevancy: relevancy.genericOptional,
+    objective: 'Record whether the Relying Party accepts a credential in SD-JWT VC format whose `cnf.jwk` carries a private key member.',
+    references: ['[RFC7800] section 3.2', '[RFC7517] section 4', '[RFC7518] section 6.2.2'],
+    steps: [step({ ...presentationStep.credentialFault('credential.cnf-jwk-private'), expect: recorded() })],
+    comments: [
+      'Informational (catalogue section 8.6): [RFC7800] section 3.2 says the `jwk` member represents the public key and binds the issuer; no sentence found requires a Relying Party to refuse a `cnf.jwk` that also carries `d`. The public members are those of the key of the Conformance Wallet, which signs the KB-JWT, and the value of `d` is not its private key.',
+    ],
+  }),
+  deviceBinding({
+    number: 23,
+    format: sdJwtVc,
+    objective: 'Verify that the Relying Party rejects a presentation in SD-JWT VC format whose KB-JWT lacks the `iat` claim or the `sd_hash` claim.',
+    references: ['[RFC9901] section 4.3, 7.3'],
+    steps: [rejected('presentation.kb-iat-missing'), rejected('presentation.kb-sd-hash-missing')],
+    comments: [
+      '[RFC9901] section 4.3 requires both claims in the payload of a KB-JWT, and section 7.3 steps 5e and 5g check them. Without `sd_hash` the KB-JWT is not bound to the presented SD-JWT; without `iat` its age is unknown. `SessionBinding_001_UF` and `_002_UF` cover a KB-JWT without `nonce` or `aud`.',
+    ],
+  }),
+  deviceBinding({
+    number: 24,
+    format: sdJwtVc,
+    objective: 'Verify that the Relying Party rejects a presentation in SD-JWT VC format whose KB-JWT `sd_hash` is computed with a hash algorithm other than the one the `_sd_alg` claim of the credential names.',
+    references: ['[RFC9901] section 4.1.1, 4.3.1, 7.3'],
+    steps: [rejected('presentation.kb-sd-hash-sha384')],
+    comments: [
+      '[RFC9901] section 4.3.1: "The same hash algorithm as for the Disclosures MUST be used". The digest covers the presented SD-JWT, so a Relying Party that picks the hash algorithm by the length of `sd_hash` accepts. `IssuerIntegrity_054` presents a credential whose `_sd_alg` is `sha-384` with a matching `sd_hash`.',
+    ],
+  }),
+  deviceBinding({
+    number: 25,
+    format: mdoc,
+    unhappyFlow: false,
+    relevancy: relevancy.genericOptional,
+    profile: [ics.acceptsEsp256],
+    objective: 'Verify that the Relying Party accepts a presentation in mdoc format whose device signature declares the COSE algorithm -9 (`ESP256`).',
+    references: ['[HAIP] section 7', '[RFC9864] section 2.1', ...DEVICE_AUTH],
+    steps: [step({ ...presentationStep.presentationFault('presentation.device-signature-esp256'), expect: acc({ credential: PID }) })],
+    comments: [
+      '[HAIP] section 7 requires ECDSA with P-256 and SHA-256 as "COSE algorithm identifier -7 or -9, as applicable"; which of the two applies to the device signature of an mdoc is not stated, so the test case applies to a Relying Party that declares -9 (ICS RP.P.16). `IssuerIntegrity_064` presents an IssuerAuth under -9.',
+    ],
+  }),
+];
+
 export const definitions = [
   deviceBinding({
     number: 1,
@@ -73,7 +206,7 @@ export const definitions = [
     format: sdJwtVc,
     objective:
       'Verify that the Relying Party rejects a presentation in SD-JWT VC format whose KB-JWT is validly signed with a key other than the one the credential is bound to.',
-    references: ['[SD-JWT VC] section 2.4', ...KB_JWT],
+    references: ['[SD-JWT VC draft-28] section 2.4', ...KB_JWT],
     steps: [rejected('presentation.kb-other-key')],
   }),
   deviceBinding({
@@ -154,7 +287,7 @@ export const definitions = [
     format: sdJwtVc,
     unhappyFlow: false,
     objective: 'Verify that the Relying Party accepts a credential in SD-JWT VC format whose `cnf.jwk` carries only the required JWK members.',
-    references: ['[RFC7800] section 3.2', '[SD-JWT VC] section 2.2.2.2', '[HAIP] section 6.1'],
+    references: ['[RFC7800] section 3.2', '[SD-JWT VC draft-28] section 2.2.2.3', '[HAIP] section 6.1'],
     steps: [step({ ...presentationStep.credentialFault('credential.minimal-cnf-jwk'), expect: acc({ credential: PID }) })],
     comments: [oidf('minimal-cnf-jwk')],
   }),
@@ -173,4 +306,5 @@ export const definitions = [
     references: ['[RFC9053] section 7.1', '[ISO/IEC 18013-5] section 9.1.3'],
     steps: [step({ ...presentationStep.credentialFault('mdoc.device-key-okp-p256'), expect: rej() })],
   }),
+  ...auditCases,
 ];

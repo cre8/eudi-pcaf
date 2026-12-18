@@ -25,7 +25,7 @@ Items with the ID `N/A` are surrogate ICS items that select test cases through t
 | ICS-11 | Notification endpoint | `P-NOT` |  |
 | ICS-12 | Credential request and response encryption | `P-ENC` |  |
 | ICS-13 | DPoP server nonce used; nonce endpoint offered | `P-DPN` |  |
-| ICS-14 | `T_proof`, `T_skew` (each at most 5 minutes), lifetime of pre-authorized codes, `c_nonce` and access tokens | Declared values |  |
+| ICS-14 | `T_proof`, `T_skew` (each at most 5 minutes), lifetime of pre-authorized codes, `c_nonce`, access tokens and refresh tokens | Declared values |  |
 | ICS-15 | `T_refresh` for `TL-WP`, the grace period after its `NextUpdate`, and whether the previous `TL-WP` stays in force after a version whose seal fails (`keep`) or no list is used until a valid version arrives (`discard`) | Declared values | Decides the `POLICY` expected results. |
 | ICS-16 | Minimum number of entries per status list (herd privacy, VCR_18), at least 10 000 (decision 4); declared timestamp precision for batch issuance (ISSU_36) | Declared values |  |
 | ICS-17 | Whether the adapter seeds `SUBJ-1` and `SUBJ-2`, or the fixed test identities and their attribute values if it cannot (decision 5); whether the PID portrait opt-out is offered (PID_03) | Declared values |  |
@@ -39,7 +39,7 @@ Surrogate items that select test cases through their Technology section.
 | ID | ICS item | Options | EUDI specifics |
 | --- | --- | --- | --- |
 | N/A | OpenID4VCI | Yes/No | Every Provider; [OpenID4VCI]. |
-| N/A | SD-JWT VC | Yes/No | Follows ICS-02 (`P-SD`); [SD-JWT VC]. |
+| N/A | SD-JWT VC | Yes/No | Follows ICS-02 (`P-SD`); [SD-JWT VC draft-28]. |
 | N/A | ISO/IEC 18013-5 mdoc | Yes/No | Follows ICS-02 (`P-MD`); [ISO/IEC 18013-5]. |
 | N/A | HAIP | Yes/No | Every Provider; [HAIP] section 4. |
 | N/A | Attestation-Based Client Authentication | Yes/No | Every Provider; Wallet Instance Attestation as client authentication, [IETF draft-attestation-based-client-auth]. |

@@ -1,8 +1,8 @@
 // PP_WS_IA_Reissuance (`P-REISS`, issuer catalogue section 5.1.2): the refresh grant with the refresh token of the
 // first issuance and the original DPoP key, then a credential request with the new access token.
-import { defineIssuerTestCase, type FormatVariant, type GrantVariant, relevancy } from '@eudi-pcaf/core';
-import { iss, issuance, preconditions, rej, technologyOf } from '../../wording';
-import { both, conf, FORMAT, GRANT, MAIN, profileOf, ufPreconditions } from '../session';
+import { defineIssuerTestCase, type FormatVariant, type GrantVariant, type IssuerExpectation, type IssuerStepDefinition, relevancy, SESSION_FAULTS, type SessionFaultId } from '@eudi-pcaf/core';
+import { iss, issuance, preconditions, rej, rejForState, technologyOf } from '../../wording';
+import { both, conf, FORMAT, GRANT, INTEGRITY, ISOLATED, integrityFaults, MAIN, profileOf, recorded, rejInvalidDpopProof, TIMED_BY_IAT, UNSECURED_CODE, ufPreconditions } from '../session';
 
 const FIRST = '`CW-1` runs `SCN-I` for `SUBJ-1` without mutation; the token response carries a refresh token.';
 const REFRESH =
@@ -114,8 +114,157 @@ const reissuance005 = (format: FormatVariant, grant: GrantVariant) =>
     steps: [
       first(format, grant),
       { text: 'The Test Wallet Provider revokes the Wallet Instance of `CW-1` in `SL-WP-A`.', run: { kind: 'wallet-event', event: 'revoke-instance', walletUnit: 'CW-1' }, expect: { codes: ['INFO'], text: 'The Test Status Provider serves the new version of `SL-WP-A`.' } },
-      { text: REFRESH, run: { kind: 'token-reuse', artifact: 'refresh-token', ofStep: 1 }, expect: rej() },
+      { text: REFRESH, run: { kind: 'token-reuse', artifact: 'refresh-token', ofStep: 1 }, expect: rejForState() },
     ],
   });
 
-export const definitions = [reissuance001, reissuance002, reissuance003, reissuance004, reissuance005].map((d) => d(FORMAT, GRANT));
+// Catalogue section 8.6: the refresh token itself, the client authentication of the refresh request, and its DPoP proof.
+
+/** The refresh request of `CW-1` with the refresh token of step `ofStep` and one fault. */
+const faultyRefresh = (ofStep: number, fault: SessionFaultId, expect: IssuerExpectation): IssuerStepDefinition => ({
+  text: `\`CW-1\` sends a token request with \`grant_type\` \`refresh_token\` and the refresh token of step ${ofStep}, its WIA and a fresh PoP, and a DPoP proof of its original DPoP key, except that ${SESSION_FAULTS[fault].text} (fault \`${fault}\`).`,
+  run: { kind: 'token-reuse', artifact: 'refresh-token', ofStep, faults: [fault] },
+  expect,
+});
+
+/** A valid refresh after the faulty ones: the refresh token of step 1 was in force while they were sent. */
+const stillValid = (format: FormatVariant): IssuerStepDefinition => ({
+  text: `${REFRESH} The refresh token of step 1 is used for the first time with a valid request.`,
+  run: { kind: 'token-reuse', artifact: 'refresh-token', ofStep: 1 },
+  expect: iss(format),
+});
+
+const STILL_VALID =
+  'The last step is the control of the faulty refresh requests before it: they all carry the refresh token of step 1, and the valid refresh shows that this token was in force throughout, so each rejection is of the one changed property and not of a refresh token the Provider had withdrawn.';
+
+const reissuance006 = (format: FormatVariant, grant: GrantVariant) =>
+  defineIssuerTestCase({
+    id: 'PP_WS_IA_Reissuance_006_UF',
+    variants: [format, grant],
+    control: MAIN,
+    objective: 'Verify that the PID Provider rejects a refresh request with a refresh token it never issued, and one with a refresh token whose lifetime has passed, with `invalid_grant`.',
+    references: ['[RFC 6749] sections 5.2 and 6', '[HAIP] section 4.4'],
+    profile: profileOf(format, grant, 'P-REISS'),
+    relevancy: relevancy.genericRequired,
+    technology: technologyOf(format),
+    preconditions: ufPreconditions(),
+    steps: [first(format, grant), faultyRefresh(1, 'refresh.token-unknown', rej('invalid_grant')), stillValid(format), first(format, grant), faultyRefresh(4, 'refresh.token-expired', rej('invalid_grant'))],
+    comments: [
+      'RFC 6749 section 6: "The authorization server MUST: ... validate the refresh token"; section 5.2 defines `invalid_grant` for a refresh token that "is invalid, expired, revoked ... or was issued to another client".',
+      'In step 2 every other part of the request is that of a valid refresh of `CW-1`: its client authentication and a DPoP proof of its key. Step 3 shows that the refresh token of step 1 was in force.',
+      'Step 5 waits out the lifetime of a refresh token the Provider declares (ICS-14.refresh_token), plus the `T_skew` it declares, plus one minute, counted from the token response of step 4. It is NOT APPLICABLE where the ICS declares no lifetime, or where the wait exceeds what the run allows (`ISSUER_MAX_WAIT_SECONDS`, default 600): a refresh token usually lives for days. HAIP 1.0 section 4.4 leaves the lifetime to the Provider ("Issuers SHOULD consider how long a refresh token is allowed to be used").',
+    ],
+  });
+
+const reissuance007 = (format: FormatVariant, grant: GrantVariant) =>
+  defineIssuerTestCase({
+    id: 'PP_WS_IA_Reissuance_007_UF',
+    variants: [format, grant],
+    control: MAIN,
+    objective: 'Record whether a PID Provider that replaces the refresh token on a refresh still accepts the refresh token it replaced.',
+    references: ['[RFC 6749] sections 6 and 10.4', '[FAPI 2.0 Security Profile] section 5.3.2.1', '[HAIP] section 4.4'],
+    profile: profileOf(format, grant, 'P-REISS'),
+    relevancy: relevancy.genericOptional,
+    technology: technologyOf(format),
+    preconditions: ufPreconditions(),
+    steps: [
+      first(format, grant),
+      { text: REFRESH, run: { kind: 'token-reuse', artifact: 'refresh-token', ofStep: 1 }, expect: iss(format) },
+      {
+        text: '`CW-1` sends a second token request with `grant_type` `refresh_token` and the refresh token of step 1, which the refresh of step 2 redeemed and answered with another refresh token; its WIA, a fresh PoP and a DPoP proof of its original DPoP key.',
+        run: { kind: 'token-reuse', artifact: 'refresh-token-rotated', ofStep: 1, controlStep: 2 },
+        expect: recorded(
+          'RFC 6749 section 6: the authorization server "MAY issue a new refresh token", and it "MAY revoke the old refresh token after issuing a new refresh token to the client"; no specification has it refuse the old one of a client that authenticates. Refusing it is the hardened behaviour.',
+        ),
+      },
+    ],
+    comments: [
+      'Informational by the rule of issuer catalogue section 8.3. The Wallet Unit authenticates with its WIA (a confidential client), so the replay detection RFC 9700 asks for public clients (rotation or sender-constraining) does not apply, and the FAPI 2.0 Security Profile, which HAIP 1.0 section 4 refers to, says in section 5.3.2.1 that an authorization server "shall not use refresh token rotation except in extraordinary circumstances".',
+      'Step 3 is NOT APPLICABLE where the refresh of step 2 returned no other refresh token: the Provider does not rotate, and the refresh token of step 1 is still the current one (RFC 6749 section 6).',
+    ],
+  });
+
+const reissuance008 = (format: FormatVariant, grant: GrantVariant) =>
+  defineIssuerTestCase({
+    id: 'PP_WS_IA_Reissuance_008_UF',
+    variants: [format, grant],
+    control: MAIN,
+    objective: 'Verify that the PID Provider rejects a refresh request without client authentication: one without the WIA and its PoP, and one with the WIA and no PoP.',
+    references: ['[RFC 6749] sections 5.2 and 6', '[HAIP] section 4.4.1', '[Attestation-Based Client Auth] section 6.2', '[ARF] Annex 2, ISSU_21, ISSU_65'],
+    profile: profileOf(format, grant, 'P-REISS'),
+    relevancy: relevancy.specificRequired,
+    technology: technologyOf(format),
+    preconditions: ufPreconditions(),
+    steps: [
+      first(format, grant),
+      faultyRefresh(1, 'refresh.client-attestation-missing', rej('invalid_client')),
+      faultyRefresh(1, 'refresh.wia-pop-missing', rej('invalid_client')),
+      stillValid(format),
+    ],
+    comments: [
+      'RFC 6749 section 6: "The authorization server MUST: require client authentication for confidential clients"; HAIP 1.0 section 4.4.1: "Wallets MUST use, and Issuers MUST require, an OAuth2 Client authentication mechanism at OAuth2 Endpoints that support client authentication". RFC 6749 section 5.2 defines `invalid_client` for "no client authentication included", the code the test cases of `PP_WS_SM_ClientAttestation` require at the token request of the grant.',
+      'The refresh token and the DPoP proof are those of a valid refresh. `PP_WS_IA_Reissuance_005_UF` sends the WIA of a revoked Wallet Instance; `PP_WS_SM_ClientAttestation_002_UF` omits the headers at the first token request.',
+      STILL_VALID,
+    ],
+  });
+
+const reissuance009 = (format: FormatVariant, grant: GrantVariant) =>
+  defineIssuerTestCase({
+    id: 'PP_WS_IA_Reissuance_009_UF',
+    variants: [format, grant],
+    control: MAIN,
+    objective:
+      'Verify that the PID Provider issues no access token for a refresh request without a DPoP proof, or with a DPoP proof whose `htm` or `htu` is not that of the request; and record whether it accepts a DPoP proof it has seen before.',
+    references: ['[RFC 9449] sections 4.3, 5 and 11.1', '[HAIP] section 4', '[FAPI 2.0 Security Profile] section 5.3.2.1'],
+    profile: profileOf(format, grant, 'P-REISS'),
+    relevancy: relevancy.specificRequired,
+    technology: technologyOf(format),
+    preconditions: ufPreconditions(),
+    steps: [
+      first(format, grant),
+      faultyRefresh(1, 'dpop.refresh-missing', rej()),
+      faultyRefresh(1, 'dpop.refresh-htm-wrong', rej('invalid_dpop_proof')),
+      faultyRefresh(1, 'dpop.refresh-htu-wrong', rej('invalid_dpop_proof')),
+      stillValid(format),
+      {
+        ...faultyRefresh(
+          5,
+          'dpop.refresh-jti-replayed',
+          recorded('RFC 9449 section 11.1 says that servers "can store the jti value of each DPoP proof" to prevent its reuse, and states no rejection the server MUST give (issuer catalogue section 8.4).'),
+        ),
+        text: `\`CW-1\` sends a second token request with \`grant_type\` \`refresh_token\` and the refresh token in force after step 5, its WIA and a fresh PoP, in which ${SESSION_FAULTS['dpop.refresh-jti-replayed'].text.replace('the earlier step', 'step 5')} (fault \`dpop.refresh-jti-replayed\`).`,
+      },
+    ],
+    comments: [
+      'RFC 9449 section 5: a client that requests a DPoP-bound access token "MUST provide a valid DPoP proof JWT in a DPoP header when making an access token request", which "is applicable for all access token requests regardless of grant type (e.g., the common `authorization_code` and `refresh_token` grant types"; the FAPI 2.0 Security Profile (HAIP 1.0 section 4) lets the Authorization Server issue sender-constrained access tokens only, so a refresh request without a proof gets no access token (step 2; no specification names an error code for the absent proof). For an invalid proof RFC 9449 section 5 names `invalid_dpop_proof` (steps 3 and 4).',
+      'The key of the proof is not changed: a refresh token of a client that authenticates is bound to the client, not to the DPoP key (RFC 9449 section 5; issuer catalogue section 8.3, `PP_WS_IA_Reissuance_002_UF`).',
+      STILL_VALID,
+      'Step 6 sends the DPoP proof of the refresh request of step 5 unchanged, within `T_proof` of it, with the refresh token that is in force after step 5; step 5 is its control, a refresh with a fresh proof.',
+    ],
+  });
+
+// Issuer catalogue section 8.8: the DPoP proof itself at the refresh request.
+const reissuance010 = (format: FormatVariant, grant: GrantVariant) =>
+  defineIssuerTestCase({
+    id: 'PP_WS_IA_Reissuance_010_UF',
+    variants: [format, grant],
+    control: MAIN,
+    objective:
+      'Verify that the PID Provider issues no access token for a refresh request whose DPoP proof has a signature that does not verify, `alg` `none` or a MAC algorithm, another `typ`, a `jwk` header with a private key or none, an `iat` outside the acceptance window or none, or no `jti`.',
+    references: ['[RFC 9449] sections 4.2, 4.3, 5 and 11.1', '[RFC 6749] section 5.2', '[RFC 8725] section 2.1', '[HAIP] section 4'],
+    profile: profileOf(format, grant, 'P-REISS'),
+    relevancy: relevancy.genericRequired,
+    technology: technologyOf(format),
+    preconditions: ufPreconditions(),
+    steps: [first(format, grant), ...integrityFaults('refresh').map((fault) => faultyRefresh(1, fault, rejInvalidDpopProof(fault))), stillValid(format)],
+    comments: [
+      `${INTEGRITY} Section 5 applies the proof to "all access token requests regardless of grant type", and names the code the steps expect: "If the DPoP proof is invalid, the authorization server issues an error response per Section 5.2 of [RFC6749] with \`invalid_dpop_proof\` as the value of the error parameter", as steps 3 and 4 of \`PP_WS_IA_Reissuance_009_UF\` do.`,
+      UNSECURED_CODE,
+      ISOLATED,
+      TIMED_BY_IAT,
+      'The refresh token and the client authentication (WIA and a fresh PoP) are those of a valid refresh. `PP_WS_IA_Reissuance_009_UF` sends the refresh request without a proof and with a wrong `htm` or `htu`; `PP_WS_SM_TokenBinding_014_UF` sends the faults of this test case with the first token request.',
+      STILL_VALID,
+    ],
+  });
+
+export const definitions = [reissuance001, reissuance002, reissuance003, reissuance004, reissuance005, reissuance006, reissuance007, reissuance008, reissuance009, reissuance010].map((d) => d(FORMAT, GRANT));

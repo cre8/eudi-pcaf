@@ -11,6 +11,7 @@
 - [OpenID4VCI] section 8.2
 - [OpenID4VCI] section 8.3
 - [OpenID4VCI] section 10
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, clause 5 CRYPTO-5-01
 
 ## Profile applicability
 
@@ -42,10 +43,14 @@ EUDI_generic | EUDI_optional
 ## Expected results
 
 1. Per variant:
-    - `SD+PA+Q`: The Provider answers with a JWE (`application/jwt`) that `CW-1` decrypts with its ephemeral key. The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `QP-T` with its granted qualified EAA service on `TL-QEAA`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks.
-    - `SD+PA+PB`: The Provider answers with a JWE (`application/jwt`) that `CW-1` decrypts with its ephemeral key. The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `PB-T` on `TL-PUB`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks.
-    - `SD+PA+E`: The Provider answers with a JWE (`application/jwt`) that `CW-1` decrypts with its ephemeral key. The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `EP-T` under the anchor `CA-EP-T` that the rulebook of `default_credential_A` defines (`TA-EAA`), `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks.
+    - `SD+PA+Q`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `QP-T` with its granted qualified EAA service on `TL-QEAA`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is a compact JWE with media type `application/jwt`; its `alg` is the `alg` of the `jwk` of the request (`ECDH-ES`), its `enc` the `enc` of the request and its `kid` the `kid` of that `jwk`; it has no `zip` header, since the request named none; and `CW-1` decrypts it with its ephemeral key (`response-encrypted`).
+    - `SD+PA+PB`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `PB-T` on `TL-PUB`, `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is a compact JWE with media type `application/jwt`; its `alg` is the `alg` of the `jwk` of the request (`ECDH-ES`), its `enc` the `enc` of the request and its `kid` the `kid` of that `jwk`; it has no `zip` header, since the request named none; and `CW-1` decrypts it with its ephemeral key (`response-encrypted`).
+    - `SD+PA+E`: The Provider issues the credential (HTTP 200) in SD-JWT VC format (`dc+sd-jwt`). Every credential passes format, `issuer-trust` to `EP-T` under the anchor `CA-EP-T` that the rulebook of `default_credential_A` defines (`TA-EAA`), `issuer-signature`, `disclosures`, `validity`, `holder-binding` (bound to a proof key the KA attests) and `status-reference`, and the Status List Token it references passes the status list checks. The credential response is a compact JWE with media type `application/jwt`; its `alg` is the `alg` of the `jwk` of the request (`ECDH-ES`), its `enc` the `enc` of the request and its `kid` the `kid` of that `jwk`; it has no `zip` header, since the request named none; and `CW-1` decrypts it with its ephemeral key (`response-encrypted`).
 
 ## Comments
+
+A response in the clear fails the test case, although the credential in it may be valid: OpenID4VCI 1.0 section 8.3 has the Credential Issuer encode the response as section 10 says when the request carries `credential_response_encryption`, and section 10 fixes the media type, the `alg` of the chosen JWK, and its `kid`.
+
+The positive control of `AP_WS_SH_Encryption_002_UF` and `_003_UF`.
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA+Q` (`P-Q`, `P-SD`, `P-PA`, `P-ENC`), `SD+PA+PB` (`P-PB`, `P-SD`, `P-PA`, `P-ENC`), `SD+PA+E` (`P-E`, `P-SD`, `P-PA`, `P-ENC`).

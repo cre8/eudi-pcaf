@@ -90,6 +90,135 @@ export const PID_DATA_MODEL_QUERIES = {
   ]),
 } satisfies Partial<Record<DefaultQueryId, DcqlQuery>>;
 
+/** The claim of `credential.uri-claim`: a claim name that is a URI (a public claim name of RFC 7519 section 4.2). */
+export const URI_CLAIM = 'https://rp-conformance.example/claims/membership_number';
+
+/** The value `default_query_pid_family_name_value` allows: the family name of `default_credential_pid`. */
+const FAMILY_NAME = 'Mustermann';
+/** The value `default_query_pid_age_in_years_value` allows. */
+export const AGE_IN_YEARS = 60;
+
+/**
+ * The variant of `default_query_pid` with `claim_sets` (OpenID4VP 1.0 section 6.4.1): the claims `fn`, `gn`, `bd` and
+ * `nat` (the nationalities), of which the Relying Party prefers all four and also takes the first three.
+ */
+const claimSetsQuery = (base: DcqlQuery, nationalities: (string | number | null)[]): DcqlQuery => {
+  const [credential] = base.credentials;
+  const ids = ['fn', 'gn', 'bd'];
+  return {
+    credentials: [
+      {
+        ...credential,
+        claims: [...(credential.claims ?? []).map((claim, i) => ({ id: ids[i] as string, path: claim.path })), { id: 'nat', path: nationalities }],
+        claim_sets: [[...ids, 'nat'], ids],
+      },
+    ],
+  };
+};
+
+/** The variant of `default_query_pid` whose first claim, the family name, carries a `values` constraint. */
+const familyNameValueQuery = (base: DcqlQuery): DcqlQuery => ({
+  credentials: [{ ...base.credentials[0], claims: (base.credentials[0].claims ?? []).map((claim, i) => (i === 0 ? { ...claim, values: [FAMILY_NAME] } : claim)) }],
+});
+
+/**
+ * The variants of `default_query_pid` for what a Relying Party evaluates on the response beyond the default query
+ * (catalogue section 8.9): `claim_sets`, a `values` constraint on a string and on an integer, a claims path with an
+ * array index and with `null`, a claim named by a URI, a claim whose value is a data URL, and `multiple`.
+ */
+export const PID_RECEIVED_QUERIES = {
+  default_query_pid_claim_sets: claimSetsQuery(PID_QUERY, ['nationalities']),
+  default_query_pid_claim_sets_mdoc: claimSetsQuery(PID_MDOC_QUERY, [PID_NAMESPACE, 'nationality']),
+  default_query_pid_family_name_value: familyNameValueQuery(PID_QUERY),
+  default_query_pid_family_name_value_mdoc: familyNameValueQuery(PID_MDOC_QUERY),
+  default_query_pid_age_in_years_value: pidQueryWith(PID_QUERY, [['age_in_years']], [AGE_IN_YEARS]),
+  default_query_pid_age_in_years_value_mdoc: pidQueryWith(PID_MDOC_QUERY, [[PID_NAMESPACE, 'age_in_years']], [AGE_IN_YEARS]),
+  default_query_pid_nationality_first: pidQueryWith(PID_QUERY, [['nationalities', 0]]),
+  default_query_pid_nationalities_all: { credentials: [{ ...PID_QUERY.credentials[0], claims: [{ path: ['nationalities', null] }] }] },
+  default_query_pid_uri_claim: pidQueryWith(PID_QUERY, [[URI_CLAIM]]),
+  default_query_pid_picture: pidQueryWith(PID_QUERY, [['picture']]),
+  default_query_pid_multiple: { credentials: [{ ...PID_QUERY.credentials[0], multiple: true }] },
+  default_query_pid_multiple_mdoc: { credentials: [{ ...PID_MDOC_QUERY.credentials[0], multiple: true }] },
+} satisfies Partial<Record<DefaultQueryId, DcqlQuery>>;
+
+/**
+ * The optional attributes of the PID Rulebook that `default_query_pid_optional` requests, by format: the address as one
+ * claim in SD-JWT VC format and as separate elements in mdoc format, the age-over attribute for 18, and the attributes
+ * and metadata that `default_query_pid_mandatory` does not request.
+ */
+export const PID_OPTIONAL_PATHS = {
+  'dc+sd-jwt': [
+    ['address'],
+    ['personal_administrative_number'],
+    ['picture'],
+    ['birth_family_name'],
+    ['birth_given_name'],
+    ['sex'],
+    ['email'],
+    ['phone_number'],
+    ['date_of_expiry'],
+    ['date_of_issuance'],
+    ['document_number'],
+    ['issuing_authority'],
+    ['issuing_country'],
+    ['issuing_jurisdiction'],
+    ['age_in_years'],
+    ['age_birth_year'],
+    ['age_equal_or_over', '18'],
+  ],
+  mso_mdoc: [
+    'resident_address',
+    'resident_country',
+    'resident_state',
+    'resident_city',
+    'resident_postal_code',
+    'resident_street',
+    'resident_house_number',
+    'personal_administrative_number',
+    'portrait',
+    'family_name_birth',
+    'given_name_birth',
+    'sex',
+    'email_address',
+    'mobile_phone_number',
+    'issuance_date',
+    'document_number',
+    'issuing_jurisdiction',
+    'age_in_years',
+    'age_birth_year',
+    'age_over_18',
+  ].map((element) => [PID_NAMESPACE, element]),
+};
+
+/**
+ * The variants of `default_query_pid` of catalogue section 8.10: `_optional` requests the optional attributes of the
+ * PID Rulebook; `_transaction_data` has the DCQL query of `default_query_pid`, and names the request that carries
+ * `transaction_data` besides it (SD-JWT VC only: OpenID4VP 1.0 defines how transaction data is returned for no mdoc).
+ */
+export const PID_REQUEST_SIDE_QUERIES = {
+  default_query_pid_optional: pidQueryWith(PID_QUERY, PID_OPTIONAL_PATHS['dc+sd-jwt']),
+  default_query_pid_optional_mdoc: pidQueryWith(PID_MDOC_QUERY, PID_OPTIONAL_PATHS.mso_mdoc),
+  default_query_pid_transaction_data: PID_QUERY,
+} satisfies Partial<Record<DefaultQueryId, DcqlQuery>>;
+
+/**
+ * The transaction data the reference Relying Party sends with `default_query_pid_transaction_data` (OpenID4VP 1.0
+ * section 5.1): one object of a type of this suite, which the PID authorises, with the hash algorithm of the profile
+ * of Appendix B.3.3.1. The other members stand for the parameters a transaction data type defines.
+ */
+export const DEFAULT_TRANSACTION_DATA: Record<string, unknown>[] = [
+  {
+    type: 'urn:rp-conformance:transaction-data:confirmation:1',
+    credential_ids: ['pid'],
+    transaction_data_hashes_alg: ['sha-256'],
+    reference: 'RP-CONFORMANCE-4711',
+    text: 'Confirm the order 4711',
+  },
+];
+
+/** A transaction data object as the string of the `transaction_data` request parameter: its JSON, base64url-encoded. */
+export const encodeTransactionData = (object: Record<string, unknown>) => Buffer.from(JSON.stringify(object)).toString('base64url');
+
 const ATTRIBUTES_A = ['attribute_A', 'attribute_B', 'attribute_C'];
 
 /**
@@ -164,6 +293,8 @@ export function defaultQueries(pki: TestPki): Record<DefaultQueryId, DcqlQuery> 
       withIdentifyingClaims(attestationMdocQuery('eaa'), ['family_name', 'given_name', 'birth_date'].map((name) => [CREDENTIAL_A_NAMESPACE, name])),
     ),
     ...PID_DATA_MODEL_QUERIES,
+    ...PID_RECEIVED_QUERIES,
+    ...PID_REQUEST_SIDE_QUERIES,
   };
 }
 

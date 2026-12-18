@@ -10,7 +10,7 @@ Verify that the Relying Party accepts a PID in mdoc format whose identifier is n
 - [ISO/IEC 18013-5 ed2]
 - [HAIP] section 5.3.1
 - [ARF] Annex 2, VCR_11, VCR_12, VCR_13
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-01.1, EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-08, EAA-6.2.10.1-09, EAA-6.2.10.1-10.1
 
 ## Profile applicability
 
@@ -43,5 +43,7 @@ EUDI_specific | EUDI_required
 1. The Relying Party accepts the presentation: its verification result reports success and releases exactly the attributes requested in `default_query_pid`, with the values of `default_credential_pid`. The Test Status Provider has logged a request from the Relying Party for the identifier list.
 
 ## Comments
+
+This test case is the positive control for the unhappy-flow test cases that present an mdoc whose MSO references an identifier list. When it fails, those test cases cannot produce a meaningful verdict in the same environment.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

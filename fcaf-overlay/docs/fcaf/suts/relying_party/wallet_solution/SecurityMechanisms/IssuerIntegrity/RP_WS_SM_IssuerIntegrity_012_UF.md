@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a credential in SD-JWT VC format whose dig
 
 - [RFC9901] section 4.1.1, 7.1
 - [HAIP] section 8
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -30,8 +30,8 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its `_sd_alg` claim is `md5`, and every digest is computed with MD5.
-2. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its `_sd_alg` claim is `sha-1`, and every digest is computed with SHA-1.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its `_sd_alg` claim is `md5`, and every digest is computed with MD5, as is the `sd_hash` of the KB-JWT.
+2. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its `_sd_alg` claim is `sha-1`, and every digest is computed with SHA-1, as is the `sd_hash` of the KB-JWT.
 
 ## Expected results
 

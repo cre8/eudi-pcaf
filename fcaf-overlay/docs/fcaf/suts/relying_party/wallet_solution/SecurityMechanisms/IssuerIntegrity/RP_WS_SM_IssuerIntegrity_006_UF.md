@@ -7,9 +7,9 @@ Verify that the Relying Party rejects a credential in SD-JWT VC format signed wi
 ## References
 
 - [RFC9901] section 7.1
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [HAIP] section 6.1.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -31,7 +31,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is signed by a self-signed certificate, which is the only certificate in its `x5c` header.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is signed by a self-signed certificate with the subject alternative names of the signing certificate of `PP-A`, which is the only certificate in its `x5c` header.
 
 ## Expected results
 

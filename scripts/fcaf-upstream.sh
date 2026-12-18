@@ -5,8 +5,8 @@
 #  - SITE: the `site` branch with the lint tool and the MkDocs shell (configuration, theme, hooks).
 
 REPO=https://github.com/eu-digital-identity-wallet/eudi-doc-functional-conformance-assessment.git
-SUBMITTED=0ed4ab1184851160cbbc3e76322b516ab3508d56
-SITE=e2f076adf2166a48d5c328d1933c6c552b494315
+SUBMITTED=570dcf93bf4d3d8b26d7f9216ca18550aa29c8d4
+SITE=b0d0e322d0635afbfea30f4cffbecbe17d6de93f
 
 fetch() { # <dir> <commit>
   if [ ! -d "$1/.git" ]; then

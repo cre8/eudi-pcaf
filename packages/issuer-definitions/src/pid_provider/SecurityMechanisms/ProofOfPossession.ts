@@ -4,13 +4,16 @@
 // authorization code flow.
 import { type FormatVariant, type GrantVariant, type IssuerTestCaseDefinition, issuerProfiles, relevancy } from '@eudi-pcaf/core';
 import { FORMAT_NAMES, GRANT_NAMES, iss, pidProfile } from '../../wording';
-import { faultStep, rejected, validStep, securityTestCase } from './attestations';
+import { faultStep, recordedOutcome, rejected, validStep, securityTestCase } from './attestations';
+import { faultStep as sessionFaultStep, recorded } from '../session';
 
 const F1 = '[OpenID4VCI] Appendix F.1';
 
 const testCase = securityTestCase({ relevancy: relevancy.genericRequired });
 
 const invalidProof = rejected('invalid_proof');
+/** A `proofs` member that is malformed: OpenID4VCI 1.0 section 8.3.1.2 has `invalid_proof` for an invalid `proofs` parameter and `invalid_credential_request` for a malformed request. */
+const invalidProofs = rejected(['invalid_proof', 'invalid_credential_request']);
 
 /**
  * `REJ:<code>, then ISS`: the faulty request is refused, the same request with a fresh `c_nonce` succeeds. A proof
@@ -121,6 +124,83 @@ function proofOfPossession(format: FormatVariant, grant: GrantVariant): IssuerTe
             text: `The Provider issues the PID; it passes every check of \`ISS\`, and its ${format === 'SD' ? '`cnf.jwk`' : '`deviceKeyInfo`'} is the public key of the key proof (\`holder-binding\`).`,
           },
         },
+      ],
+    }),
+    // Coverage audit of 2026-12-17 (issuer catalogue section 8.5).
+    testCase(format, grant, {
+      id: id('011_UF'),
+      objective: `Verify that the PID Provider rejects ${where} a credential request without key proof for a configuration that requires one: no \`proofs\` member, and an empty \`proofs.jwt\` array.`,
+      references: ['[OpenID4VCI] sections 8.2 and 8.3.1.2', '[ARF] Annex 2, ISSU_17, WUA_09a'],
+      steps: [faultStep(format, grant, 'proof.proofs-missing', invalidProof), faultStep(format, grant, 'proof.proofs-jwt-empty', invalidProofs)],
+      comments: [
+        'OpenID4VCI 1.0 section 8.2: "The `proofs` parameter MUST be present if the `proof_types_supported` parameter is present" for the requested configuration, and its value "is a non-empty array"; section 8.3.1.2: `invalid_proof` when "the field is missing". Without a key proof the Provider has no key to bind the PID to (ISSU_17).',
+        'Step 1 requires `invalid_proof`, the code section 8.3.1.2 names for a missing `proofs`. Step 2 accepts `invalid_proof` or `invalid_credential_request`: the member is present and its array is empty, which is none of the three cases the section lists for `invalid_proof` (the field missing, a key proof invalid, a key proof without `c_nonce`), and a request that is "otherwise malformed" is `invalid_credential_request` (issuer catalogue decision 1: a code is required only where a specification names it for the stimulus). `PP_WS_SM_ProofOfPossession_012_UF` accepts the same two codes for the other malformed shapes of `proofs`.',
+      ],
+    }),
+    testCase(format, grant, {
+      id: id('012_UF'),
+      objective: `Verify that the PID Provider rejects ${where} a credential request whose \`proofs\` member is malformed: not an object, \`jwt\` not an array, an element that is not a string, a proof type OpenID4VCI does not define, a proof type the configuration does not list, and two proof types at once.`,
+      references: ['[OpenID4VCI] sections 8.2, 8.3.1.2 and 12.2.4', '[OpenID4VCI] Appendix F'],
+      steps: [
+        ...(['proof.proofs-not-object', 'proof.proofs-jwt-not-array', 'proof.proofs-jwt-element-not-string', 'proof.type-unknown', 'proof.type-unadvertised'] as const).map((fault) =>
+          faultStep(format, grant, fault, invalidProofs),
+        ),
+        faultStep(format, grant, 'proof.jwt-and-attestation', invalidProofs, { keyAttestationNonce: true }),
+      ],
+      comments: [
+        'OpenID4VCI 1.0 section 8.2: "The `proofs` parameter contains exactly one parameter named as the proof type in Appendix F, the value set for this parameter is a non-empty array containing parameters as defined by the corresponding proof type." The expected result accepts `invalid_proof` ("The `proofs` parameter in the Credential Request is invalid") or `invalid_credential_request` ("otherwise malformed").',
+        'Step 5 (`di_vp`) applies where the credential configuration does not list `di_vp` in `proof_types_supported`; otherwise the harness records it as NOT APPLICABLE. Its `di_vp` array holds the key proofs of the valid request (JWT strings), not the W3C Verifiable Presentations OpenID4VCI 1.0 Appendix F.2 defines for that proof type: the suite builds no Data Integrity proof. Both properties make the request invalid, so the Provider must refuse it either way; the step does not tell a Provider that refuses the unlisted proof type from one that implements `di_vp` without listing it and refuses the malformed elements. In the last step both proofs are valid on their own, the key proof and the KA with the `c_nonce`, so the number of proof types is the only defect.',
+      ],
+    }),
+    testCase(format, grant, {
+      id: id('013_UF'),
+      objective: `Verify that the PID Provider rejects ${where} a key proof that is not a JWT of three parts (two parts, four parts), a key proof whose payload was changed after signing, and a key proof whose \`jwk\` header names the attested key while another key signed it.`,
+      references: [F1, '[OpenID4VCI] Appendix F.4', '[RFC7515] sections 5.2 and 7.1'],
+      steps: (['proof.two-part', 'proof.four-part', 'proof.payload-modified', 'proof.jwk-not-signing-key'] as const).map((fault) => faultStep(format, grant, fault, invalidProof)),
+      comments: [
+        'Complements `PP_WS_SM_ProofOfPossession_001_UF` (signature corrupted) and `PP_WS_SM_KeyAttestation_006_UF` (a key the KA does not attest). In the last step the `jwk` header is the attested key, so `attested_keys` matches, and only the signature shows that the sender does not hold that key: OpenID4VCI 1.0 Appendix F.4, "the signature on the key proof verifies with the public key contained in the header parameter".',
+      ],
+    }),
+    testCase(format, grant, {
+      id: id('014_UF'),
+      objective: `Verify that the PID Provider rejects ${where} a key proof without \`iat\`, one whose \`iat\` is a string, and one whose \`iat\` lies in the future by one minute more than the clock tolerance \`T_skew\` it declares; and record how it treats one that lies ahead by half of that tolerance.`,
+      references: [F1, '[OpenID4VCI] Appendix F.4', '[RFC7519] section 2'],
+      steps: [
+        faultStep(format, grant, 'proof.iat-missing', invalidProof),
+        faultStep(format, grant, 'proof.iat-string', invalidProof),
+        faultStep(
+          format,
+          grant,
+          'proof.iat-within-skew',
+          recordedOutcome('OpenID4VCI 1.0 Appendix F.4 requires the creation time of the key proof to be within an acceptable window and leaves the window to the Provider; how much of the tolerance it declares it applies is its own choice.'),
+        ),
+        faultStep(format, grant, 'proof.iat-beyond-skew', invalidProof),
+      ],
+      comments: [
+        'OpenID4VCI 1.0 Appendix F.1: `iat` is REQUIRED and a number; Appendix F.4: "all required claims for that proof type are contained". `PP_WS_SM_ProofOfPossession_006_UF` places `iat` one hour outside the window; this test case places it at the boundary.',
+        'Step 3 needs a declared `T_skew` of at least four seconds (ICS-14) and is NOT APPLICABLE below that; `T_skew` is capped at 5 minutes (issuer catalogue section 3.5).',
+      ],
+    }),
+    // Catalogue section 8.6: the lifetime of a `c_nonce`. The step waits between the nonce request and the token
+    // request, which the session client does (packages/controller/src/issuer/session.ts).
+    testCase(format, grant, {
+      id: id('015_UF'),
+      relevancy: relevancy.genericOptional,
+      objective: `Record whether the PID Provider refuses ${where} a key proof over a \`c_nonce\` that is older than the lifetime of a \`c_nonce\` it declares.`,
+      references: ['[OpenID4VCI] sections 7.2 and 13.8', '[OpenID4VCI] Appendix F.4', '[OpenID4VCI] section 8.3.1.2'],
+      steps: [
+        sessionFaultStep(
+          format,
+          grant,
+          'proof.nonce-expired',
+          recorded(
+            'OpenID4VCI 1.0 section 13.8: "A Wallet can continue using a given nonce until it is rejected by the Credential Issuer. The Credential Issuer determines for how long a particular nonce can be used." No specification sets a lifetime or has the Provider refuse a `c_nonce` it issued; the lifetime is the one the Provider declares (ICS-14.c_nonce), and whether it enforces it is recorded. A refusal is expected to carry `invalid_nonce` (section 8.3.1.2).',
+          ),
+        ),
+      ],
+      comments: [
+        'Informational by the rule of issuer catalogue section 8.3, as the used `c_nonce` and the one of another session of `PP_WS_SM_KeyAttestation_022_UF` are.',
+        'The Conformance Wallet fetches the `c_nonce` first, waits the declared lifetime, plus the `T_skew` the Provider declares, plus one minute, and only then sends the token request, so the access token is fresh when the credential request with the old `c_nonce` is sent; the `iat` of the key proof is the time of that request. The step is NOT APPLICABLE where the ICS declares no lifetime of a `c_nonce`, or where the wait exceeds what the run allows (`ISSUER_MAX_WAIT_SECONDS`, default 600).',
       ],
     }),
   ];

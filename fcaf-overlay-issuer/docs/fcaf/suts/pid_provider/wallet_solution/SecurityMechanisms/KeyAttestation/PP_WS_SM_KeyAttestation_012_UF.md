@@ -9,6 +9,8 @@ Verify that the PID Provider rejects a KA whose `typ` is `JWT`, and a KA signed 
 - [OpenID4VCI] Appendix D.1
 - [ARF] Annex 2, WUA_04
 - [ECCG ACM]
+- [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-01, CRED-REQ-PROC-4.6.2.1-02, CRED-REQ-PROC-4.6.2.1-03, clause 4.6.2.2 CRED-REQ-PROC-4.6.2.2-01
+- [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR_KA-5, TR_KA-6, TR_KA-6.1, TR_KA-7, TR_KA-8
 
 ## Profile applicability
 

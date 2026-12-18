@@ -30,11 +30,14 @@ items:
   ICS-02.SD: pid-sd-jwt-vc                   # the configuration that issues the PID in SD-JWT VC, as definitions name it (ICS-02.<format variant>)
   ICS-02.MD: pid-mso-mdoc                    # the configuration that issues the PID in mdoc, signed by the document signer the Registrar issued
   ICS-02.second: pid-sd-jwt-vc-2               # a second SD-JWT VC configuration (issue 24's, never in a PID offer), offered on its own by PP_WS_IA_PreAuthorized_004_UF
+  # ICS-02.type_metadata.SD is not declared: the vct is the URN urn:eudi:pid:1, and where EUDIPLO would publish its Type
+  # Metadata was not looked up, so PP_WS_DM_PidSdJwt_007 to _010 are NOT APPLICABLE (issuer catalogue section 8.7).
   ICS-03: pre-authorized code, authorization code  # live: flows pre_authorized_code (with and without tx_code) and authorization_code (issuer_state) at the built-in authorization server
   ICS-03.tx_code: with and without           # live: tx_code of 6 digits, input_mode numeric; txCodeMaxAttempts default 5
   ICS-03.subject_authentication: none        # the built-in authorization server issues codes without a login step (docs issuance/authorization-servers.md): authenticateSubject opens the authorization request and returns EUDIPLO's redirect; the subject is the one of the offer (issuer_state)
   ICS-03.par_request_uri_lifetime: PT60S     # source: PAR_REQUEST_URI_LIFETIME_SECONDS 60 (pushed-authorization-request.ts), expires_in of the PAR response
-  ICS-03.authorization_code_lifetime: PT60S  # source: AUTHORIZATION_CODE_LIFETIME_SECONDS 60
+  ICS-03.authorization_code_lifetime: PT60S  # source: AUTHORIZATION_CODE_LIFETIME_SECONDS 60; PP_WS_IA_AuthorizationCode_008_UF waits it out (125 s with T_skew and one minute)
+  ICS-03.scope: "Yes"                        # live (run of 2026-12-18): the adapter gives every configuration its identifier as `scope` (config.scope, HAIP 4.1, PP_WS_MS_Metadata_014), and a pushed authorization request with that scope and the issuer_state of the offer, without authorization_details, is served (PP_WS_IA_AuthorizationCode_010); the access token names the configurations of the offer (source: authorizationDetailsForToken, token-grant-rules.ts)
   ICS-04: device-bound                       # live: keyBinding true, cryptographic_binding_methods_supported jwk
   ICS-04.key_storage: [iso_18045_high]       # live: keyAttestationsRequired, published as key_attestations_required
   ICS-04.user_authentication: [iso_18045_high]
@@ -68,6 +71,8 @@ items:
   ICS-14.pre_authorized_code: PT24H          # offerLifetimeSeconds not set: the code lives as long as the session, SESSION_TTL default 86400 s
   ICS-14.c_nonce: PT10M                      # source: nonce.service.ts expiresAt now + 10 min
   ICS-14.access_token: PT1M                  # live: the adapter sets token.lifetimeSeconds 60 (EUDIPLO's minimum) on the built-in authorization server; expires_in 60 in the token response
+  # ICS-14.refresh_token is not declared (the lifetime of a refresh token was not looked up): the expired refresh token
+  # of PP_WS_IA_Reissuance_006_UF step 5 is NOT APPLICABLE.
   ICS-15.T_refresh: PT5M                     # source: trust-store.service.ts cacheTtlMs 5 min; refreshTrust clears the cache (DELETE /api/cache/trust-list, live)
   ICS-15.invalid_version: discard            # source: trust-store.service.ts fails closed when a fetched TL-WP does not verify ("Wallet provider trust lists could not be loaded"); no specification requires keeping the previous list, and refreshTrust (DELETE /api/cache/trust-list) discards the cached list itself
   ICS-15.next_update_grace: PT0S             # source: a list whose NextUpdate has passed is discarded at once, also as wallet provider list, and so is one with a lower LoTESequenceNumber than one accepted before (docs trust/trust-lists.md, EUDIPLO/eudiplo#1441, #1457)

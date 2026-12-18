@@ -7,7 +7,7 @@ Verify that the Relying Party rejects a PID in SD-JWT VC format signed under an 
 ## References
 
 - [ARF] Annex 2, OIA_12, PPNot_05
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [HAIP] section 6.1.1
 - [RFC5280] section 6.1
 - [ETSI TS 119 602]

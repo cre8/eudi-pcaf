@@ -9,7 +9,7 @@ Verify that the Relying Party accepts a valid presentation of a PID in SD-JWT VC
 - [ARF] Annex 2, OIA_03c, OIA_08a, OIA_12
 - [HAIP] section 5, 6.1
 - [OpenID4VP] section 8.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

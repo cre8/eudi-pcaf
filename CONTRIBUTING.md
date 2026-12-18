@@ -154,8 +154,17 @@ scripts/fcaf-lint.sh
 `scripts/fcaf-lint.sh` fetches the FCAF repository at the pinned commits and runs its lint with
 [fcaf-overlay/fcaf_lint-rp.patch](fcaf-overlay/fcaf_lint-rp.patch) and
 [fcaf-overlay-issuer/fcaf_lint-issuer.patch](fcaf-overlay-issuer/fcaf_lint-issuer.patch) applied; any finding fails it,
-except the one check the issuer definitions do not satisfy yet
-([fcaf-overlay-issuer/README.md](fcaf-overlay-issuer/README.md#lint)). CI runs all three.
+except those of `FC100` for the issuer test cases, which it reports as warnings: 73 of them have no item of an
+Implementing Regulation or of ETSI that states the interface or the object they check
+([fcaf-overlay-issuer/README.md](fcaf-overlay-issuer/README.md#lint)). `FC105` to `FC108`, the checks on the regulation
+behind a test case that the FCAF added in December 2026, are enforced for both suites. CI runs all three. A new test
+case cites the Implementing Regulation with the article of its main part and the point of its annex, and an ETSI TS
+119 472 item with its requirement identifier, repeated on the line of the regulation: take the item from
+`packages/core/src/regulation.ts`, or add it there and to the table in section 0 of the catalogue, from the text of the
+regulation.
+
+The pinned FCAF commits are in `scripts/fcaf-upstream.sh`;
+[packages/fcaf-render/upstream/README.md](packages/fcaf-render/upstream/README.md) says how to move to newer ones.
 
 ## The site
 

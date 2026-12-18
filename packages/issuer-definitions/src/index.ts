@@ -35,8 +35,11 @@ import { definitions as preAuthorized } from './pid_provider/Interaction/PreAuth
 // Issue 27: the Attestation Provider: category variants of the PP_* test cases and the AP_* objectives from 100.
 import { attestationVariants } from './attestation_provider/variants';
 import { definitions as attestationObjectives } from './attestation_provider/objectives';
+import { withRegulation } from './regulation';
 
 export * from './wording';
+// How the test cases cite the Implementing Regulations
+export * from './regulation';
 export * from './status';
 // Issue 26
 export * from './inspection';
@@ -86,7 +89,7 @@ const pidProviderDefinitions: IssuerTestCaseDefinition[] = [
  * for the issuer test cases. Issue 27: the PID Provider's, their category variants `Q`, `PB`, `E` for an Attestation
  * Provider, and the `AP_*` objectives from 100.
  */
-export const issuerDefinitions: IssuerTestCaseDefinition[] = [...pidProviderDefinitions, ...attestationVariants(pidProviderDefinitions), ...attestationObjectives];
+export const issuerDefinitions: IssuerTestCaseDefinition[] = [...pidProviderDefinitions, ...attestationVariants(pidProviderDefinitions), ...attestationObjectives].map(withRegulation);
 
 /** The issuer definitions the harness can execute. */
 export const executableIssuerDefinitions = issuerDefinitions.filter(isExecutable);

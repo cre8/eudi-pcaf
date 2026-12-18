@@ -11,6 +11,8 @@
 - [ARF] Annex 2, ISSU_21, ISSU_30, WUA_11a
 - [Token Status List]
 - [TS3] section 2.5
+- [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-01, CRED-REQ-PROC-4.6.2.1-02, CRED-REQ-PROC-4.6.2.1-03, clause 4.6.2.2 CRED-REQ-PROC-4.6.2.2-01
+- [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR_KA-5, TR_KA-6, TR_KA-6.1, TR_KA-7
 
 ## Profile applicability
 
@@ -43,7 +45,7 @@ EUDI_specific | EUDI_required
 ## Expected results
 
 1. The Test Wallet Provider serves the list; recorded in the report.
-2. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+2. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 
 ## Comments
 

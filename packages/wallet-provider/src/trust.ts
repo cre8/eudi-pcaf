@@ -6,8 +6,11 @@ import type { TrustInfrastructure } from '@eudi-pcaf/trust-infrastructure';
 /** What a Wallet Provider signs: WIAs, KAs, or the status lists of both. */
 export type WalletProviderPurpose = 'wia' | 'ka' | 'status';
 
-/** The Wallet Providers of the issuer suite: granted (`WP-A`, `WP-B`), withdrawn (`WP-W`), listed later (`WP-C`). */
-export const WALLET_PROVIDER_IDS = ['WP-A', 'WP-B', 'WP-W', 'WP-C'] as const;
+/**
+ * The Wallet Providers of the issuer suite: granted (`WP-A`, `WP-B`), withdrawn (`WP-W`), listed later (`WP-C`), and
+ * granted with an intermediate CA between its anchor and its signers (`WP-I`).
+ */
+export const WALLET_PROVIDER_IDS = ['WP-A', 'WP-B', 'WP-W', 'WP-C', 'WP-I'] as const;
 export type WalletProviderEntityId = (typeof WALLET_PROVIDER_IDS)[number];
 
 /** The version of `TL-WP` from which `WP-C` is listed (PP_Inf_003). */
@@ -42,9 +45,12 @@ export function signerFor(entity: TestEntity, purpose: WalletProviderPurpose): C
   return purpose === 'status' ? entity.signers.revocation : entity.signers.issuance;
 }
 
-/** The entities of a version of `TL-WP`: `WP-A`, `WP-B` and `WP-W`, and from version 2 also `WP-C`. */
+/** `WP-I` is on every version of the issuer suite's `TL-WP`; the RP suite's default trust configuration does not list it. */
+export const WALLET_PROVIDER_WITH_INTERMEDIATE = 'WP-I';
+
+/** The entities of a version of `TL-WP`: `WP-A`, `WP-B`, `WP-W` and `WP-I`, and from version 2 also `WP-C`. */
 export function tlWpEntities(pki: TestPki, sequenceNumber = 1): string[] {
-  const entities = defaultEntitiesOf(pki, 'TL-WP');
+  const entities = [...defaultEntitiesOf(pki, 'TL-WP'), ...(pki.entities[WALLET_PROVIDER_WITH_INTERMEDIATE] ? [WALLET_PROVIDER_WITH_INTERMEDIATE] : [])];
   return sequenceNumber >= TL_WP_VERSION_WITH_WP_C ? [...entities, 'WP-C'] : entities;
 }
 

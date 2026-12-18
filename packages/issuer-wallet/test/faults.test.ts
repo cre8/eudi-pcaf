@@ -16,17 +16,18 @@ import {
   sendJson,
   startServer,
 } from '@eudi-pcaf/core';
-import { createTestPki, decodeJws, LIST_PROFILES, type TestPki } from '@eudi-pcaf/forge';
+import { buildStatusListTokenJwt, createTestPki, decodeJws, LIST_PROFILES, type TestPki } from '@eudi-pcaf/forge';
 import { StatusProvider } from '@eudi-pcaf/status-provider';
 import { TrustInfrastructure } from '@eudi-pcaf/trust-infrastructure';
 import { checkLote, type LoadedList, validateIssuerRequest } from '@eudi-pcaf/validator';
-import { CLIENT_ATTESTATION_HEADER, CLIENT_ATTESTATION_POP_HEADER, publishTlWp, TestWalletProvider, WALLET_UNITS, type WalletUnitId } from '@eudi-pcaf/wallet-provider';
+import { CLIENT_ATTESTATION_HEADER, CLIENT_ATTESTATION_POP_HEADER, publishTlWp, signerFor, TestWalletProvider, WALLET_UNITS, type WalletUnitId } from '@eudi-pcaf/wallet-provider';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applyIssuerFault, type IssuanceEvidence, IssuanceClient, type IssuerFaultContext, KEY_ATTESTATION_HEADER } from '../src/index';
 
 const CONFIGURATION_ID = 'test_sd_jwt_vc';
 const TX_CODE = '493536';
-const UNITS = Object.keys(WALLET_UNITS) as WalletUnitId[];
+// The default units, and `CW-I` of `WP-I`, whose WIA and KA signers an intermediate CA issued.
+const UNITS = [...(Object.keys(WALLET_UNITS) as WalletUnitId[]), 'CW-I' as const];
 
 /** Answers every request of the issuance client; records nothing but the `c_nonce` values it issued. */
 async function startCaptureEndpoint() {
@@ -143,6 +144,100 @@ const REASONS: Partial<Record<IssuerFaultId, RegExp>> = {
   'proof.key-not-attested': /not one of the KA attested_keys/,
   'proof.jku-header': /by URL \(jku\)/,
   'proof.kid-url': /by URL \(kid URL\)/,
+  // Coverage audit of 2026-12-17 (issuer catalogue section 8.5).
+  'wia.signer-cert-expired': /CN=WP-A expired signer,.* has expired/,
+  'wia.signer-cert-not-yet-valid': /CN=WP-A future signer,.* is not yet valid/,
+  'wia.signer-cert-bitflip': /no trust anchor named .* verifies the chain/,
+  'wia.x5c-missing': /WIA header has no x5c/,
+  'wia.x5c-other-certificate': /WIA signature does not verify/,
+  'wia.signer-cert-key-agreement': /does not allow digitalSignature/,
+  'wia.intermediate-missing': /no trust anchor named .*CA-WP-I-INT/,
+  'wia.intermediate-expired': /CN=CA-WP-I-INT expired,.* has expired/,
+  // Review of 2026-12-18 (issuer catalogue section 8.9): the rest of the certification path.
+  'wia.signer-lookalike-ca': /no trust anchor named CN=CA-WP-A,.* verifies the chain/,
+  'wia.intermediate-not-yet-valid': /CN=CA-WP-I-INT not yet valid,.* is not yet valid/,
+  'wia.intermediate-bitflip': /no trust anchor named CN=CA-WP-I,.* verifies the chain/,
+  'wia.intermediate-lookalike-ca': /no trust anchor named CN=CA-WP-I,.* verifies the chain/,
+  'wia.intermediate-not-ca': /certificate without cA,.* is not a CA certificate/,
+  'wia.intermediate-no-cert-sign': /CA-WP-I-INT without keyCertSign,.* does not allow keyCertSign/,
+  'wia.path-length-exceeded': /allows 0 intermediate CA certificate\(s\) below it \(pathLenConstraint\), and the path has 1/,
+  'ka.signer-lookalike-ca': /no trust anchor named CN=CA-WP-A-KA,.* verifies the chain/,
+  'ka.intermediate-not-yet-valid': /CN=CA-WP-I-INT not yet valid,.* is not yet valid/,
+  'ka.intermediate-bitflip': /no trust anchor named CN=CA-WP-I,.* verifies the chain/,
+  'ka.intermediate-lookalike-ca': /no trust anchor named CN=CA-WP-I,.* verifies the chain/,
+  'ka.intermediate-not-ca': /certificate without cA,.* is not a CA certificate/,
+  'ka.intermediate-no-cert-sign': /CA-WP-I-INT without keyCertSign,.* does not allow keyCertSign/,
+  'ka.path-length-exceeded': /allows 0 intermediate CA certificate\(s\) below it \(pathLenConstraint\), and the path has 1/,
+  'wia.alg-none': /WIA alg none/,
+  'wia.rs256': /WIA alg RS256/,
+  'wia.payload-modified': /WIA signature does not verify/,
+  'wia.two-part': /WIA .* is not a compact JWS/,
+  'wia.four-part': /WIA .* is not a compact JWS/,
+  'wia.cnf-missing': /WIA has no cnf\.jwk/,
+  'wia.exp-missing': /WIA has no numeric exp/,
+  'wia.sub-missing': /WIA has no sub/,
+  'wia.typ-missing': /WIA typ is undefined/,
+  'wia.exp-string': /WIA has no numeric exp/,
+  'wia.client-status-missing': /WIA has no client_status object/,
+  'wia.status-idx-out-of-range': /WIA status index \d+ is outside the list/,
+  'wia.exp-beyond-skew': /WIA expired/,
+  'wia-pop.alg-none': /PoP alg none/,
+  'wia-pop.hs256': /PoP alg HS256/,
+  'wia-pop.es256k': /PoP alg ES256K/,
+  'wia-pop.signature-bitflip': /PoP signature does not verify/,
+  'wia-pop.payload-modified': /PoP signature does not verify/,
+  'wia-pop.jwk-header': /PoP signature does not verify/,
+  'wia-pop.two-part': /PoP .* is not a compact JWS/,
+  'wia-pop.four-part': /PoP .* is not a compact JWS/,
+  'wia-pop.aud-missing': /PoP aud undefined/,
+  'wia-pop.jti-missing': /PoP has no jti/,
+  'wia-pop.iat-missing': /PoP has no numeric iat/,
+  'wia-pop.iss-missing': /PoP iss undefined is not the client_id/,
+  'wia-pop.typ-missing': /PoP typ is undefined/,
+  'wia-pop.iat-string': /PoP has no numeric iat/,
+  'wia-pop.iss-other': /PoP iss other-wallet-unit is not the client_id/,
+  'wia-pop.iat-future': /PoP iat \d+ is in the future/,
+  'ka.signer-cert-expired': /CN=WP-A expired signer,.* has expired/,
+  'ka.signer-cert-not-yet-valid': /CN=WP-A future signer,.* is not yet valid/,
+  'ka.signer-cert-bitflip': /no trust anchor named .* verifies the chain/,
+  'ka.x5c-missing': /KA header has no x5c/,
+  'ka.x5c-other-certificate': /KA signature does not verify/,
+  'ka.signer-cert-key-agreement': /does not allow digitalSignature/,
+  'ka.intermediate-missing': /no trust anchor named .*CA-WP-I-INT/,
+  'ka.intermediate-expired': /CN=CA-WP-I-INT expired,.* has expired/,
+  'ka.alg-none': /KA alg none/,
+  'ka.hs256': /KA alg HS256/,
+  'ka.rs256': /KA alg RS256/,
+  'ka.payload-modified': /KA signature does not verify/,
+  'ka.two-part': /KA .* is not a compact JWS/,
+  'ka.four-part': /KA .* is not a compact JWS/,
+  'ka.typ-missing': /KA typ is undefined/,
+  'ka.iat-missing': /KA has no numeric iat/,
+  'ka.exp-missing': /KA has no numeric exp/,
+  'ka.attested-keys-missing': /KA has no attested_keys/,
+  'ka.exp-string': /KA has no numeric exp/,
+  'ka.iat-string': /KA has no numeric iat/,
+  'ka.iat-future': /KA iat \d+ is in the future/,
+  'ka.key-storage-status-missing': /KA has no key_storage_status object/,
+  'ka.status-idx-out-of-range': /KA status index \d+ is outside the list/,
+  'ka.nonce-random': /KA nonce .* is not the c_nonce/,
+  'ka.nonce-replayed': /KA nonce .* is not the c_nonce/,
+  'ka.exp-beyond-skew': /KA expired/,
+  'proof.proofs-missing': /the credential request has no proofs/,
+  'proof.proofs-jwt-empty': /proofs\.jwt is an empty array/,
+  'proof.proofs-not-object': /proofs is a string, not a JSON object/,
+  'proof.proofs-jwt-not-array': /proofs\.jwt is not an array/,
+  'proof.proofs-jwt-element-not-string': /proofs\.jwt has an element that is not a string/,
+  'proof.type-unknown': /proof type unknown_proof_type, which is not one of/,
+  'proof.type-unadvertised': /proof type di_vp, which is not one of/,
+  'proof.jwt-and-attestation': /the proof types jwt and attestation; exactly one is allowed/,
+  'proof.two-part': /key proof is not a compact JWS/,
+  'proof.four-part': /key proof is not a compact JWS/,
+  'proof.payload-modified': /proof signature does not verify/,
+  'proof.jwk-not-signing-key': /proof signature does not verify/,
+  'proof.iat-missing': /proof has no numeric iat/,
+  'proof.iat-string': /proof has no numeric iat/,
+  'proof.iat-beyond-skew': /proof iat \d+ is in the future/,
 };
 
 let pki: TestPki;
@@ -163,10 +258,18 @@ interface Sent {
   clientAttestationPop?: string;
   clientId?: string;
   proof?: string;
+  /** The `proofs` member of the credential request as sent. */
+  proofs?: unknown;
   cNonce: string;
 }
 
 const header = (headers: Record<string, string>, name: string) => Object.entries(headers).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1];
+
+/** The first `jwt` proof of a well-formed `proofs` member; undefined for one a fault malformed. */
+const jwtProofOf = (proofs: unknown): string | undefined => {
+  const jwt = (proofs as { jwt?: unknown } | undefined)?.jwt;
+  return Array.isArray(jwt) && typeof jwt[0] === 'string' ? jwt[0] : undefined;
+};
 
 async function issue(unit: WalletUnitId, fault?: IssuerFaultId, extra: Partial<IssuerFaultContext> = {}): Promise<Sent> {
   const context: IssuerFaultContext = {
@@ -182,12 +285,14 @@ async function issue(unit: WalletUnitId, fault?: IssuerFaultId, extra: Partial<I
   expect(evidence.error, evidence.error).toBeUndefined();
   const token = evidence.exchanges.filter((e) => e.step === 'token').at(-1)!.request;
   const credential = evidence.exchanges.filter((e) => e.step === 'credential').at(-1)!.request;
+  const proofs = (JSON.parse(credential.body ?? '{}') as { proofs?: unknown }).proofs;
   return {
     evidence,
     clientAttestation: header(token.headers, CLIENT_ATTESTATION_HEADER),
     clientAttestationPop: header(token.headers, CLIENT_ATTESTATION_POP_HEADER),
     clientId: new URLSearchParams(token.body).get('client_id') ?? undefined,
-    proof: (JSON.parse(credential.body ?? '{}') as { proofs: { jwt: string[] } }).proofs.jwt[0],
+    proof: jwtProofOf(proofs),
+    proofs,
     cNonce: evidence.cNonce!,
   };
 }
@@ -246,7 +351,7 @@ describe('issuer request faults (level 1)', () => {
   it.each(ISSUER_FAULT_IDS)('%s fails exactly its target check', async (fault) => {
     const info = issuerFaultInfo(fault);
     const variant = info.requiresKeyAttestationNonce ? { keyAttestationNonce: true } : {};
-    const result = await validate(await issue('CW-1', fault, variant), { requireKeyAttestationNonce: Boolean(info.requiresKeyAttestationNonce) });
+    const result = await validate(await issue(info.unit ?? 'CW-1', fault, variant), { requireKeyAttestationNonce: Boolean(info.requiresKeyAttestationNonce) });
     const failed = result.checks.filter((c) => c.status === 'fail').map((c) => c.check);
     expect(failed, failuresOf(result).join('\n')).toEqual(info.target ? [info.target] : []);
     if (info.target) expect(result.checks.find((c) => c.check === info.target)?.detail, fault).toMatch(REASONS[fault]!);
@@ -262,6 +367,49 @@ describe('issuer request faults (level 1)', () => {
     const other = await issue('CW-1', 'ka.other-unit');
     expect(kaOf(other).key_storage_status.status.status_list.idx).toBe(twp.units['CW-2'].kaStatus.idx);
     expect(decodeJws(other.clientAttestation!).payload.sub).toBe(twp.units['CW-1'].clientId);
+  });
+
+  it('the boundary faults place the time value half of T_skew inside the tolerance, or one minute outside it', async () => {
+    const now = () => Math.floor(Date.now() / 1000);
+    const wiaExp = async (fault: IssuerFaultId, skewSeconds: number) => (decodeJws((await issue('CW-1', fault, { skewSeconds })).clientAttestation!).payload.exp as number) - now();
+    expect(Math.abs((await wiaExp('wia.exp-within-skew', 300)) + 150)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await wiaExp('wia.exp-within-skew', 10)) + 5)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await wiaExp('wia.exp-beyond-skew', 10)) + 70)).toBeLessThanOrEqual(2);
+    const proofIat = async (fault: IssuerFaultId, skewSeconds: number) => (decodeJws((await issue('CW-1', fault, { skewSeconds })).proof!).payload.iat as number) - now();
+    expect(Math.abs((await proofIat('proof.iat-within-skew', 10)) - 5)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await proofIat('proof.iat-beyond-skew', 10)) - 70)).toBeLessThanOrEqual(2);
+    // A tolerance of less than four seconds leaves no value inside it.
+    await expect(applyIssuerFault('wia.exp-within-skew', { twp, unit: 'CW-1', skewSeconds: 3 })).rejects.toThrow(/T_skew of at least 4 s/);
+    // With the tolerance the Provider declares, the value inside passes the reference validator and the one outside fails.
+    const inside = await validateIssuerRequest(await issue('CW-1', 'ka.exp-within-skew', { skewSeconds: 10 }), { walletProviders: tlWp, authorizationServer: capture.url, credentialIssuer: capture.url, cNonce: 'unused', allowLoopbackHttp: true, skewSeconds: 10 });
+    expect(inside.checks.find((c) => c.check === 'ka-validity')?.status).toBe('pass');
+    const outside = await validateIssuerRequest(await issue('CW-1', 'ka.exp-beyond-skew', { skewSeconds: 10 }), { walletProviders: tlWp, authorizationServer: capture.url, credentialIssuer: capture.url, cNonce: 'unused', allowLoopbackHttp: true, skewSeconds: 10 });
+    expect(outside.checks.find((c) => c.check === 'ka-validity')?.status).toBe('fail');
+  });
+
+  it('the faults of a single Wallet Unit refuse another one', async () => {
+    await expect(applyIssuerFault('wia.intermediate-missing', { twp, unit: 'CW-1' })).rejects.toThrow(/fault of the Wallet Unit CW-I/);
+  });
+
+  it('the WIA and KA of CW-I carry the signing certificate and the intermediate CA certificate in x5c', async () => {
+    const sent = await issue('CW-I');
+    expect((decodeJws(sent.clientAttestation!).header.x5c as string[]).length).toBe(2);
+    expect((decodeJws(decodeJws(sent.proof!).header[KEY_ATTESTATION_HEADER] as string).header.x5c as string[]).length).toBe(2);
+    expect((decodeJws((await issue('CW-I', 'wia.intermediate-missing')).clientAttestation!).header.x5c as string[]).length).toBe(1);
+  });
+
+  it('a WIA of a suspended Wallet Instance fails exactly wia-status, in a list of two bits', async () => {
+    const unit = twp.units['CW-2'];
+    const list = twp.statusLists[unit.provider];
+    try {
+      list.statuses[unit.wiaStatus.idx] = 2;
+      status.register(list.uri, await buildStatusListTokenJwt({ signer: signerFor(twp.entityOf(unit.provider), 'status'), issuer: twp.entityOf(unit.provider).issuerUri, uri: list.uri, statuses: list.statuses, bits: 2 }));
+      const result = await validate(await issue('CW-2'));
+      expect(result.failures).toEqual(['wia-status']);
+      expect(result.checks.find((c) => c.check === 'wia-status')?.detail).toMatch(/is 0x02/);
+    } finally {
+      await twp.setStatus(unit.provider, unit.wiaStatus, 0);
+    }
   });
 
   it('a WIA of a revoked Wallet Instance fails exactly wia-status, a KA of a revoked WSCD exactly ka-status', async () => {
@@ -321,11 +469,18 @@ describe('catalogue coverage of the issuer request faults', () => {
       'PP_WS_SM_ClientAttestation_001: SCN-I',
       'PP_WS_SM_ClientAttestation_012_UF: Status set in `SL-WP-A`',
       "PP_WS_SM_ClientAttestation_013_UF: Each TSP mutation of the RP catalogue's `RP_PP_SM_Revocation`",
+      'PP_WS_SM_ClientAttestation_019: SCN-I with `CW-I`',
+      'PP_WS_SM_ClientAttestation_028_UF: Status set to suspended in `SL-WP-A`',
       "PP_WS_SM_KeyAttestation_001: SCN-I; KA in the proof's `key_attestation` header",
       'PP_WS_SM_KeyAttestation_001: KA as `attestation` proof type where supported',
       'PP_WS_SM_KeyAttestation_008_UF: Status set in `SL-WP-A`',
       'PP_WS_SM_KeyAttestation_009_UF: As `ClientAttestation_013_UF`',
+      'PP_WS_SM_KeyAttestation_016: SCN-I with `CW-I`',
+      'PP_WS_SM_KeyAttestation_021_UF: Status set to suspended in `SL-WP-A`',
+      'PP_WS_SM_KeyAttestation_023_UF: As the `attestation` proof type: status set in `SL-WP-A`',
       'PP_WS_SM_ProofOfPossession_010: SCN-I',
+      // Catalogue section 8.6: a session fault (`proof.nonce-expired`), proven in session-faults.test.ts.
+      'PP_WS_SM_ProofOfPossession_015_UF: Nonce request; wait the declared lifetime; credential request with that `c_nonce`',
       'PP_WS_IA_Batch: one bad proof; one key twice; `batch_size` + 1 proofs',
     ]);
   });

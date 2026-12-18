@@ -7,6 +7,7 @@ Verify that an offer by reference is served as `application/json` over https and
 ## References
 
 - [OpenID4VCI] section 4.1.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-06, clause 4.3 ISS-CRED-OFFER-4.3-01
 
 ## Profile applicability
 

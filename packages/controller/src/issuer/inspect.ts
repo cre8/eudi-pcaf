@@ -12,7 +12,7 @@ import {
   type IssuerInspectionCheck,
   UNLINKABILITY_CHECKS,
 } from '@eudi-pcaf/core';
-import { base64url, decodeJws, parseCertificate, verifyEs256 } from '@eudi-pcaf/forge';
+import { base64url, decodeJws, parseCertificate } from '@eudi-pcaf/forge';
 import type { IssuanceEvidence } from '@eudi-pcaf/issuer-wallet';
 import {
   checkIssuerIntegrity,
@@ -23,6 +23,7 @@ import {
   inspectIssued,
   type OutboundRequest,
   validatePath,
+  verifyEcdsaJws,
 } from '@eudi-pcaf/validator';
 import type { Evaluation } from '../evaluate';
 import { worst } from '../evaluate';
@@ -140,11 +141,18 @@ async function accessAnchor(captures: CapturedIssuance[], ctx: InspectContext): 
   const path = await validatePath(x5c, [parseCertificate(anchor.pem)]);
   const leaf = parseCertificate(x5c[0] as string);
   const [h, p, s] = jwt.split('.');
-  const verified = await verifyEs256(leaf.publicKey.jwk as JsonWebKey, `${h}.${p}`, base64url.decode(s ?? '')).catch(() => false);
+  // ES256, ES384 or ES512 with a key on the curve of the algorithm (RFC 7518 section 3.4), as `issuer-signature` of `ISS`
+  // verifies a credential: a Provider whose access certificate holds a P-384 or P-521 key signs its metadata with it.
+  let unverified: string | undefined;
+  try {
+    unverified = verifyEcdsaJws(header.alg, x5c[0] as string, `${h}.${p}`, base64url.decode(s ?? ''));
+  } catch (error) {
+    unverified = (error as Error).message;
+  }
   const enrolled = ctx.harness.enrolment?.access.certificate;
   const problems = [
     ...(path.ok ? [] : [`its chain does not validate to AC-A (${path.reason})`]),
-    ...(verified ? [] : ['its signature does not verify with the x5c leaf']),
+    ...(unverified === undefined ? [] : [`its signature does not verify with the x5c leaf (${unverified})`]),
     ...(enrolled && !Buffer.from(enrolled.der).equals(Buffer.from(leaf.der)) ? ['the leaf is not the access certificate the Test Registrar issued'] : []),
   ];
   return problems.length

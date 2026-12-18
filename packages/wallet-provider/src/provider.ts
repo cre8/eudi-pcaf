@@ -20,21 +20,25 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Issue 26: `WP-C` (on `TL-WP` from a later version) and the withdrawn `WP-W` have a Wallet Unit each, for
 // PP_Inf_SM_TrustMechanisms; they are not default units, since no default version of `TL-WP` trusts them.
-export type WalletProviderId = 'WP-A' | 'WP-B' | 'WP-C' | 'WP-W';
+// `WP-I` is a granted Wallet Provider on every version of `TL-WP` whose WIA and KA signers are issued by an
+// intermediate CA under its anchor; its unit `CW-I` serves the certificate path test cases of the WIA and the KA.
+export type WalletProviderId = 'WP-A' | 'WP-B' | 'WP-C' | 'WP-W' | 'WP-I';
 export type DefaultWalletUnitId = 'CW-1' | 'CW-2' | 'CW-B';
-export type WalletUnitId = DefaultWalletUnitId | 'CW-C' | 'CW-W';
-export type WalletProviderStatusListId = 'SL-WP-A' | 'SL-WP-B' | 'SL-WP-C' | 'SL-WP-W';
+export type WalletUnitId = DefaultWalletUnitId | 'CW-C' | 'CW-W' | 'CW-I';
+export type WalletProviderStatusListId = 'SL-WP-A' | 'SL-WP-B' | 'SL-WP-C' | 'SL-WP-W' | 'SL-WP-I';
 
 /** The Wallet Provider of each default Wallet Unit (issuer catalogue section 3.4). */
 export const WALLET_UNITS: Record<DefaultWalletUnitId, WalletProviderId> = { 'CW-1': 'WP-A', 'CW-2': 'WP-A', 'CW-B': 'WP-B' };
 
 /** Issue 26: the Wallet Units of the trust mechanism test cases, of a Wallet Provider the default `TL-WP` does not grant. */
-export const TRUST_TEST_WALLET_UNITS: Record<Exclude<WalletUnitId, DefaultWalletUnitId>, WalletProviderId> = { 'CW-C': 'WP-C', 'CW-W': 'WP-W' };
+export const TRUST_TEST_WALLET_UNITS: Record<Exclude<WalletUnitId, DefaultWalletUnitId>, WalletProviderId> = { 'CW-C': 'WP-C', 'CW-W': 'WP-W', 'CW-I': 'WP-I' };
 
-export const STATUS_LIST_OF: Record<WalletProviderId, WalletProviderStatusListId> = { 'WP-A': 'SL-WP-A', 'WP-B': 'SL-WP-B', 'WP-C': 'SL-WP-C', 'WP-W': 'SL-WP-W' };
+export const STATUS_LIST_OF: Record<WalletProviderId, WalletProviderStatusListId> = { 'WP-A': 'SL-WP-A', 'WP-B': 'SL-WP-B', 'WP-C': 'SL-WP-C', 'WP-W': 'SL-WP-W', 'WP-I': 'SL-WP-I' };
 
 /** Status value of a revoked entry (Token Status List: `INVALID`). */
 export const REVOKED = 1;
+/** Status value of a suspended entry (Token Status List section 7.1: `SUSPENDED`, 0x02); it needs a list of 2 bits or more. */
+export const SUSPENDED = 2;
 
 export interface WalletUnit {
   id: WalletUnitId;

@@ -18,6 +18,9 @@ export const ISSUER_REQUEST_CHECKS = [
   'wia-status',
   // Its proof of possession (`OAuth-Client-Attestation-PoP`)
   'wia-pop',
+  // The `proofs` member of the credential request (OpenID4VCI 1.0 section 8.2): an object with exactly one proof type the
+  // configuration lists, whose value is a non-empty array of strings
+  'proofs',
   // KA (OpenID4VCI 1.0 Appendix D; TS3 2.2.2), as the `key_attestation` header of the proof carries it
   'ka-format',
   'ka-signature',

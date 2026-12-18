@@ -1,6 +1,6 @@
 --- a/tools/fcaf_lint.py
 +++ b/tools/fcaf_lint.py
-@@ -169,7 +169,7 @@
+@@ -197,7 +197,7 @@
  # step ("Perform all Shared_JSON test cases on ..."), so the ID names only the
  # family and a two-digit number, and the files live under suts/shared/.
  SHARED_ID = re.compile(r"^Shared_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*_\d{2}$")
@@ -9,7 +9,7 @@
  CURLY = re.compile(r'[\u201c\u201d]')
  
  
-@@ -206,7 +206,7 @@
+@@ -234,7 +234,7 @@
  def controlled_vocabulary(root: pathlib.Path):
      """ICS statements from ics.md and the ISO mdoc test suite page."""
      vocab = set()

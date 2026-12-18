@@ -338,11 +338,13 @@ export async function validateIssuerMetadata(observation: MetadataObservation, o
     await recorder.run('metadata-nonce-endpoint', ['metadata-location'], () => {
       secureUrl(metadata.nonce_endpoint, 'nonce_endpoint', options.allowLoopbackHttp);
       const answers = observation.nonces ?? [];
-      if (answers.length < 2) fail(`${answers.length} nonce request(s) were sent, not two`);
+      if (answers.length < 2) fail(`${answers.length} nonce request(s) were sent, not two or more`);
       const nonces: string[] = [];
       for (const [i, answer] of answers.entries()) {
         if (answer.status !== 200) fail(`nonce request ${i + 1}: HTTP ${answer.status}`);
         if (!/(^|,)\s*no-store\s*(,|$)/i.test(answer.cacheControl ?? '')) fail(`nonce request ${i + 1}: no Cache-Control: no-store`);
+        // OpenID4VCI 1.0 section 7.2: the parameters are "in the message body of the HTTP response using the application/json media type".
+        if (answer.contentType !== undefined && !/^application\/json\s*(;|$)/i.test(answer.contentType.trim())) fail(`nonce request ${i + 1}: the media type is ${answer.contentType || 'absent'}, not application/json`);
         const body = (() => {
           try {
             return JSON.parse(answer.body) as unknown;
@@ -354,8 +356,9 @@ export async function validateIssuerMetadata(observation: MetadataObservation, o
         if (typeof cNonce !== 'string' || !cNonce) fail(`nonce request ${i + 1}: no c_nonce`);
         nonces.push(cNonce as string);
       }
-      if (new Set(nonces).size !== nonces.length) fail('the nonce endpoint answered the same c_nonce twice');
-      return `${nonces.length} distinct c_nonce values, Cache-Control: no-store`;
+      const assessed = assessNonces(nonces);
+      if (assessed.predictable) fail(assessed.predictable);
+      return `${nonces.length} nonce request(s), Cache-Control: no-store; ${assessed.detail}`;
     });
 
     await recorder.run('metadata-authorization-server', ['metadata-location'], () => {
@@ -460,6 +463,16 @@ export async function validateIssuerMetadata(observation: MetadataObservation, o
       if (other.length) fail(`configuration(s) in another format: ${other.map(([id, c]) => `${id} (${String(c.format)})`).join(', ')}`);
       return `${Object.keys(configurations()).length} configuration(s), each dc+sd-jwt or mso_mdoc`;
     });
+
+    // HAIP 1.0 section 4.1: "The Credential Issuer metadata MUST include a scope for every Credential Configuration it
+    // supports" (a wallet of section 4.3 requests a credential by that `scope`).
+    await recorder.run('metadata-scope', ['metadata-location'], () => {
+      const entries = Object.entries(configurations());
+      if (!entries.length) fail('the metadata offers no credential configuration');
+      const without = entries.filter(([, c]) => typeof c.scope !== 'string' || !c.scope.trim() || /\s/.test(c.scope as string));
+      if (without.length) fail(`configuration(s) without a scope value (one non-empty string without white space): ${without.map(([id]) => id).join(', ')}`);
+      return entries.map(([id, c]) => `${id}: ${String(c.scope)}`).join(', ');
+    });
   });
 }
 
@@ -479,7 +492,15 @@ export interface OfferObservation {
   /** The adapter asked for a `tx_code`: the pre-authorized code grant must declare one. */
   txCodeExpected?: boolean;
   allowLoopbackHttp?: boolean;
+  /** The offer as the adapter handed it over: the link the Provider shows the User, or a bare `credential_offer_uri` (`offer-link`). */
+  link?: string;
 }
+
+/** The custom URL schemes a specification names for a Credential Offer link. */
+const OFFER_SCHEMES: Record<string, string> = {
+  'openid-credential-offer': 'registered by OpenID4VCI 1.0 Appendix G.7.1',
+  'haip-vci': 'HAIP 1.0 section 4.2 (MAY be supported)',
+};
 
 /** An offer without its session values (codes, `issuer_state`), for comparing two offers of the same kind. */
 function offerShape(offer: Json): unknown {
@@ -569,6 +590,42 @@ export function validateCredentialOffer(observation: OfferObservation): Promise<
       if ((t.description as string).length > 300) fail('tx_code description is longer than 300 characters');
       return `opaque pre-authorized_code; tx_code ${String(t.input_mode)}, length ${String(t.length)}`;
     });
+    // OpenID4VCI 1.0 section 4.1: "The Credential Offer contains a single URI query parameter, either credential_offer
+    // or credential_offer_uri"; each "MUST NOT be present when" the other is; `credential_offer_uri` is "a URL using the
+    // https scheme". No specification has the Provider use one scheme for the link (section 12.1 leaves the Credential
+    // Offer Endpoint to the wallet; HAIP 1.0 section 4.2: `haip-vci://` "MAY be supported"), so the scheme is recorded.
+    await recorder.run('offer-link', [], () => {
+      const link = observation.link;
+      if (link === undefined) return new NotApplicable('the offer link was not captured');
+      const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(link)?.[1]?.toLowerCase();
+      if (!scheme) return fail('the offer is not a URI');
+      const query = link.includes('?') ? link.slice(link.indexOf('?') + 1).split('#')[0] : '';
+      const params = new URLSearchParams(query);
+      const byValue = params.getAll('credential_offer');
+      const byReference = params.getAll('credential_offer_uri');
+      if (byValue.length + byReference.length === 0) {
+        // The adapter handed over what a `credential_offer_uri` names, not a link with it.
+        if (scheme === 'https' || scheme === 'http') {
+          secureUrl(link, 'credential_offer_uri', observation.allowLoopbackHttp);
+          return 'no offer link: the adapter handed over the credential_offer_uri itself, an https URL';
+        }
+        return fail('the offer link carries neither credential_offer nor credential_offer_uri');
+      }
+      if (byValue.length + byReference.length !== 1) fail(`the offer link carries ${byValue.length} credential_offer and ${byReference.length} credential_offer_uri parameter(s); exactly one of them is allowed`);
+      const other = [...new Set([...params.keys()])].filter((name) => name !== 'credential_offer' && name !== 'credential_offer_uri');
+      if (byReference.length) secureUrl(byReference[0], 'credential_offer_uri', observation.allowLoopbackHttp);
+      else {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(byValue[0] as string);
+        } catch {
+          return fail('credential_offer is not JSON');
+        }
+        if (!isObject(parsed)) fail('credential_offer is not a JSON object');
+      }
+      const known = OFFER_SCHEMES[scheme];
+      return `${byReference.length ? 'credential_offer_uri (https)' : 'credential_offer'} only; scheme ${scheme}:// recorded (${known ?? (scheme === 'https' ? 'a claimed https URL' : 'named by neither OpenID4VCI 1.0 nor HAIP 1.0; no specification has the Provider use one scheme')})${other.length ? `; further parameters recorded: ${other.join(', ')}` : ''}`;
+    });
     await recorder.run('offer-issuer-state', [], () => {
       const grant = grants.authorization_code;
       if (!isObject(grant)) return new NotApplicable('the offer has no authorization code grant');
@@ -629,4 +686,75 @@ export function validateCredentialRequest(body: unknown, context: CredentialRequ
       return String(request.credential_identifier);
     });
   });
+}
+
+// ------------------------------------------------------------------------------------------------- c_nonce values
+
+/** The number of distinct values from which an order among them is taken as a pattern: 8 random values are in ascending or descending order with a probability of 2/8!, about 1 in 20 000. */
+export const NONCE_ORDER_MIN = 8;
+
+/**
+ * The range, in bits, within which a series of ordered values is taken as a counter or a clock: ten answers of a counter,
+ * or of a clock down to nanoseconds read within four seconds, differ by less than 2^32. A time-ordered value that ends in
+ * 32 or more random bits spans more as soon as its time part changes.
+ */
+export const NONCE_ORDER_SPAN_BITS = 32;
+
+/** The bits a value of the characters used can hold at most: its length times the bits of the smallest alphabet that fits it. */
+function capacityBits(value: string): number {
+  const alphabet = /^\d*$/.test(value) ? 10 : /^[0-9a-f]*$/.test(value) || /^[0-9A-F]*$/.test(value) ? 16 : /^[A-Za-z0-9_-]*$/.test(value) || /^[A-Za-z0-9+/=]*$/.test(value) ? 64 : 95;
+  return Math.floor(value.length * Math.log2(alphabet));
+}
+
+/**
+ * What a series of `c_nonce` values, in the order the nonce endpoint returned them, shows about their freshness
+ * (OpenID4VCI 1.0 section 7.2, issuer catalogue section 8.7).
+ *
+ * "It is at the discretion of the Credential Issuer when to return a new challenge value as opposed to the one returned
+ * in the previous request. New challenge values MUST be unpredictable." So a value returned again is no failure: it is
+ * counted in the detail. `predictable` names the evidence that the new values can be predicted: the parts in which they
+ * differ are all numbers (decimal, or hexadecimal of one length) in ascending or descending order, and the whole series
+ * lies within a range of 2^`NONCE_ORDER_SPAN_BITS`, as a counter or a clock gives them. The order is judged from
+ * `NONCE_ORDER_MIN` distinct values on, so that random values do not show it by chance. Values in order over a wider
+ * range are recorded, not failed: a time-ordered value with a random part (a timestamp followed by a MAC or by random
+ * bytes, a UUID version 7 without hyphens) is in order too, and its random part may make it unpredictable.
+ * Unpredictability cannot be proven from outside; the detail also gives how many bits the differing part of a
+ * value can hold at most, and notes where that is below the 128 bits RFC 6749 section 10.10 requires of tokens (the
+ * specification names no size for a `c_nonce`).
+ */
+export function assessNonces(values: string[]): { predictable?: string; detail: string } {
+  const distinct = [...new Set(values)];
+  const repeats = values.length - distinct.length;
+  const repeated = repeats ? `, ${repeats} of them a value returned before (which section 7.2 leaves to the Credential Issuer)` : '';
+  if (distinct.length < 2) {
+    return { detail: `${distinct.length} distinct c_nonce value(s) in ${values.length} answers${repeated}; with one value nothing shows whether new values are unpredictable (recorded)` };
+  }
+  // The part in which the values differ: without the prefix and the suffix they all share.
+  let prefix = 0;
+  while (distinct.every((v) => prefix < v.length && v[prefix] === distinct[0][prefix])) prefix += 1;
+  let suffix = 0;
+  while (distinct.every((v) => suffix < v.length - prefix && v[v.length - 1 - suffix] === distinct[0][distinct[0].length - 1 - suffix])) suffix += 1;
+  const parts = distinct.map((v) => v.slice(prefix, v.length - suffix));
+  const bits = Math.min(...parts.map(capacityBits));
+  const size = `the part in which they differ has ${Math.min(...parts.map((p) => p.length))} to ${Math.max(...parts.map((p) => p.length))} characters and can hold at most ${bits} bits${bits < 128 ? ' (below 128 bits; recorded, the specification names no size)' : ''}`;
+  const detail = `${distinct.length} distinct c_nonce values in ${values.length} answers${repeated}; ${size}`;
+  const decimal = parts.every((p) => /^\d{1,30}$/.test(p));
+  const hex = !decimal && parts.every((p) => /^[0-9a-fA-F]{1,60}$/.test(p)) && new Set(parts.map((p) => p.length)).size === 1;
+  if ((decimal || hex) && distinct.length >= NONCE_ORDER_MIN) {
+    const numbers = parts.map((p) => BigInt(decimal ? p : `0x${p}`));
+    const ascending = numbers.every((n, i) => i === 0 || n > numbers[i - 1]);
+    const descending = numbers.every((n, i) => i === 0 || n < numbers[i - 1]);
+    if (ascending || descending) {
+      const span = ascending ? numbers[numbers.length - 1] - numbers[0] : numbers[0] - numbers[numbers.length - 1];
+      const order = `numbers in ${ascending ? 'ascending' : 'descending'} order where they differ (${parts.slice(0, 3).join(', ')}, …)`;
+      if (span >= 1n << BigInt(NONCE_ORDER_SPAN_BITS)) {
+        return { detail: `${detail}; they are ${order} over a range of 2^${NONCE_ORDER_SPAN_BITS} or more, as time-ordered values with a random part are (recorded: the order alone does not show that the random part is predictable)` };
+      }
+      return {
+        predictable: `the ${distinct.length} distinct c_nonce values are ${order} within a range of ${span.toString()}, as a counter or a clock gives them: new values are predictable`,
+        detail,
+      };
+    }
+  }
+  return { detail: `${detail}; no order among them` };
 }

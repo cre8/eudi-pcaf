@@ -7,7 +7,7 @@ Verify that the Relying Party rejects a PuB-EAA in SD-JWT VC format signed under
 ## References
 
 - [ARF] Annex 2, OIA_14, OIA_15
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [HAIP] section 6.1.1
 - [RFC5280] section 6.1
 - [ETSI TS 119 602]
@@ -29,7 +29,7 @@ EUDI_specific | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_001a` passed in the same environment.
+3. Test case `RP_WS_IA_MainInteraction_003a` passed in the same environment.
 
 ## Test Scenario
 

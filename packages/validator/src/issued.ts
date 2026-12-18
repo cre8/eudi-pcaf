@@ -9,8 +9,22 @@ import { type AttestationSubject, type CheckId, type CheckResult, type PidSubjec
 // Issue 27: the rulebook of `default_credential_A` and the device binding of an attestation.
 import { checkAttestationAttributes, checkAttestationDisclosure, checkAttestationType, checkAttestationValues, checkQualifiedService, checkRevocationMethod } from './attestation-rulebook';
 import { base64url, type CborMap, decodeCbor, verifyEs256 } from '@eudi-pcaf/forge';
-import { CheckRecorder, type ValidationMode, type ValidationResult } from './checks';
+import { CheckRecorder, NotApplicable, type ValidationMode, type ValidationResult } from './checks';
 import { describeKey, processDisclosures } from './disclosures';
+// Issuer catalogue section 8.7: the output checks added after the coverage audit, and the Type Metadata a Provider publishes.
+import { checkIssuerIdentifier, checkPidMdocPicture, checkPidSdJwtPicture, checkValiditySigner } from './issued-output';
+import { verifyEcdsaJws } from './jws-verify';
+import {
+  checkTypeMetadataClaims,
+  checkTypeMetadataDocument,
+  checkTypeMetadataExtends,
+  checkTypeMetadataRendering,
+  type FetchedDocument,
+  matchesIntegrity,
+  resolveTypeMetadata,
+  TYPE_METADATA_CHECKS,
+  type TypeMetadataChain,
+} from './type-metadata';
 import {
   asMap,
   checkDocumentSignerTrust,
@@ -104,8 +118,13 @@ export interface IssuedOutputOptions {
   declaredValiditySeconds?: number;
   /** `validity-declared`: the tolerance, the timestamp precision the ICS declares (ICS-16), seconds. */
   precisionSeconds?: number;
-  /** `type-metadata`: fetches the Type Metadata of an https `vct`. */
-  fetchTypeMetadata?: (url: string) => Promise<{ status: number; body: Uint8Array }>;
+  /** `type-metadata`: fetches the Type Metadata of an https `vct`, and for the `type-metadata-*` checks what it references. */
+  fetchTypeMetadata?: (url: string) => Promise<FetchedDocument>;
+  /**
+   * `type-metadata` and the `type-metadata-*` checks: the URL the ICS declares for the Type Metadata of the
+   * configuration's type (`ICS-02.type_metadata.<format>`), for a `vct` that is no https URL (SD-JWT VC section 5.3.3).
+   */
+  typeMetadataUrl?: string;
   /** `pid-extension`: the claims a published rulebook documents for a domestic `vct`. */
   documentedClaims?: string[];
 }
@@ -171,7 +190,17 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
       if (header.typ !== 'dc+sd-jwt') fail(`typ is ${String(header.typ)}, expected dc+sd-jwt`);
       if (!Array.isArray(header.x5c) || header.x5c.length === 0 || header.x5c.some((c) => typeof c !== 'string')) fail('x5c is missing');
       x5c = header.x5c as string[];
-      if (!options.expectedVct.includes(String(payload.vct))) fail(`vct ${String(payload.vct)} is not the requested ${options.expectedVct.join(', ')}`);
+      // SD-JWT VC section 2.2.2.1: "Its value MUST be a case-sensitive string". Not compared as text: an array of one
+      // element reads like its element.
+      if (typeof payload.vct !== 'string') fail(`vct ${JSON.stringify(payload.vct)} is not a JSON string`);
+      // SD-JWT VC section 2.2.2.2 (draft 28): the value of `aka_vcts` "MUST be a non-empty array of case-sensitive
+      // strings", and "The array MUST NOT contain the value of the vct claim of the SD-JWT VC".
+      if (payload.aka_vcts !== undefined) {
+        const aka = payload.aka_vcts;
+        if (!Array.isArray(aka) || aka.length === 0 || !aka.every((type) => typeof type === 'string')) fail(`aka_vcts ${JSON.stringify(aka)} is not a non-empty array of strings`);
+        if ((aka as string[]).includes(payload.vct as string)) fail(`aka_vcts contains the value of vct, ${String(payload.vct)}`);
+      }
+      if (!options.expectedVct.includes(payload.vct as string)) fail(`vct ${String(payload.vct)} is not the requested ${options.expectedVct.join(', ')}`);
     });
 
     await recorder.run('issuer-trust', ['format'], async () => {
@@ -189,9 +218,16 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
 
     await recorder.run('issuer-signature', ['format'], async () => {
       const key = describeKey(x5c[0]);
+      const [h, p, s] = issuerJwt.split('.');
+      // The ECCG agreed ECDSA algorithms (`signer-algorithm` of `SM_IssuerIntegrity_001`): ES256 on P-256, ES384 on P-384
+      // and ES512 on P-521, each with the curve and hash RFC 7518 section 3.4 gives it.
+      if (header.alg === 'ES384' || header.alg === 'ES512') {
+        const reason = verifyEcdsaJws(header.alg, x5c[0], `${h}.${p}`, attempt(() => base64url.decode(s ?? ''), 'the signature is not base64url'));
+        if (reason) fail(reason === 'the signature does not verify' ? 'the issuer signature does not verify' : reason);
+        return `${header.alg} with the key ${key} of the signing certificate`;
+      }
       if (key !== 'P-256') fail(`the signing certificate holds a key ${key}, not on P-256`);
       if (header.alg !== 'ES256') fail(`alg ${String(header.alg)} is not supported`);
-      const [h, p, s] = issuerJwt.split('.');
       if (!(await verifyEs256(leafJwk(x5c) as JsonWebKey, `${h}.${p}`, base64url.decode(s ?? '')))) fail('the issuer signature does not verify');
     });
 
@@ -201,10 +237,15 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
       return `${count} disclosures`;
     });
 
+    // `iat` MAY be in a Disclosure (SD-JWT VC section 2.2.2.3; `exp` and `nbf` must not): the time claims of the
+    // credential are those of the issuer-signed payload, with `iat` from its Disclosure where the payload has none.
+    const times = (): Record<string, unknown> => (payload.iat === undefined && claims?.iat !== undefined ? { ...payload, iat: claims.iat } : payload);
+
     await recorder.run('validity', ['format'], () => {
       if (typeof payload.exp === 'number' && nowSeconds > payload.exp + skew) fail(`expired: exp ${payload.exp}, now ${nowSeconds}, skew ${skew}`);
       if (typeof payload.nbf === 'number' && nowSeconds < payload.nbf - skew) fail(`not yet valid: nbf ${payload.nbf}, now ${nowSeconds}, skew ${skew}`);
-      if (typeof payload.iat === 'number' && payload.iat > nowSeconds + skew) return `iat ${payload.iat} lies in the future (informative)`;
+      const iat = times().iat;
+      if (typeof iat === 'number' && iat > nowSeconds + skew) return `iat ${iat} lies in the future (informative)`;
     });
 
     await recorder.run('holder-binding', ['format'], () => (options.deviceBound === false ? checkNotBound(payload.cnf !== undefined, 'cnf') : checkHolderBinding(payload, options.proofKeys, options.keyAttestations)));
@@ -212,7 +253,7 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
     await recorder.run('status-reference', ['format'], () => {
       const status = payload.status as { status_list?: Record<string, unknown> } | undefined;
       if (status === undefined) {
-        const start = typeof payload.nbf === 'number' ? payload.nbf : payload.iat;
+        const start = typeof payload.nbf === 'number' ? payload.nbf : times().iat;
         const period = typeof payload.exp === 'number' && typeof start === 'number' ? payload.exp - start : Number.POSITIVE_INFINITY;
         if (!options.requireStatus) return 'no status reference (accepted by policy)';
         if (period <= DAY) return `no status reference; validity period ${period} s is at most 24 hours`;
@@ -239,9 +280,33 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
     });
 
     const output = options.output;
-    if (wants(output, 'validity-period')) await recorder.run('validity-period', ['format'], () => checkSdJwtValidityPeriod(payload, nowSeconds, skew));
-    if (wants(output, 'validity-declared')) await recorder.run('validity-declared', ['format'], () => checkDeclaredValidity(sdJwtPeriod(payload), output as IssuedOutputOptions));
-    if (wants(output, 'type-metadata')) await recorder.run('type-metadata', ['format'], () => checkTypeMetadata(payload, output?.fetchTypeMetadata));
+    if (wants(output, 'validity-period')) await recorder.run('validity-period', ['format'], () => checkSdJwtValidityPeriod(times(), nowSeconds, skew));
+    if (wants(output, 'validity-declared')) await recorder.run('validity-declared', ['format'], () => checkDeclaredValidity(sdJwtPeriod(times()), output as IssuedOutputOptions));
+    // The `type-metadata-*` checks read the documents `type-metadata` proved retrievable and well-formed, so it runs with them.
+    const published = TYPE_METADATA_CHECKS.filter((check) => wants(output, check));
+    if (wants(output, 'type-metadata') || published.length) await recorder.run('type-metadata', ['format'], () => checkTypeMetadata(payload, output?.fetchTypeMetadata, output?.typeMetadataUrl));
+    if (published.length) {
+      let resolved: ReturnType<typeof resolveTypeMetadata> | undefined;
+      const chain = () => (resolved ??= resolveTypeMetadata(payload, { ...(output?.fetchTypeMetadata ? { fetch: output.fetchTypeMetadata } : {}), ...(output?.typeMetadataUrl ? { declaredUrl: output.typeMetadataUrl } : {}) }));
+      const withChain = async (use: (chain: TypeMetadataChain) => Promise<string | NotApplicable> | string | NotApplicable) => {
+        const documents = await chain();
+        return documents instanceof NotApplicable ? documents : use(documents);
+      };
+      if (wants(output, 'type-metadata-document')) await recorder.run('type-metadata-document', ['type-metadata'], () => withChain(checkTypeMetadataDocument));
+      if (wants(output, 'type-metadata-extends')) await recorder.run('type-metadata-extends', ['type-metadata'], () => withChain(checkTypeMetadataExtends));
+      if (wants(output, 'type-metadata-claims')) {
+        await recorder.run('type-metadata-claims', ['type-metadata', 'disclosures'], () => withChain((documents) => checkTypeMetadataClaims(documents, payload, parts.slice(1, -1))));
+      }
+      if (wants(output, 'type-metadata-rendering')) await recorder.run('type-metadata-rendering', ['type-metadata'], () => withChain((documents) => checkTypeMetadataRendering(documents, output?.fetchTypeMetadata)));
+    }
+    if (wants(output, 'validity-signer')) {
+      await recorder.run('validity-signer', ['format'], () => {
+        const { iat, nbf, exp } = times() as { iat?: unknown; nbf?: unknown; exp?: unknown };
+        const issued = typeof iat === 'number' ? iat : typeof nbf === 'number' ? nbf : undefined;
+        return checkValiditySigner(x5c[0], issued, typeof exp === 'number' ? exp : undefined, { issued: typeof iat === 'number' ? 'iat' : 'nbf', until: 'exp' });
+      });
+    }
+    if (wants(output, 'issuer-identifier')) await recorder.run('issuer-identifier', ['format'], () => checkIssuerIdentifier(payload, x5c[0]));
     if (wants(output, 'pid-type')) await recorder.run('pid-type', ['format'], () => checkPidVct(payload));
     const disclosed = () => claims as Record<string, unknown>;
     if (wants(output, 'pid-attributes')) await recorder.run('pid-attributes', ['disclosures'], () => checkPidSdJwtAttributes(disclosed()));
@@ -249,6 +314,7 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
     if (wants(output, 'pid-dates')) await recorder.run('pid-dates', ['disclosures'], () => checkPidSdJwtDates(disclosed(), skew));
     if (wants(output, 'pid-extension')) await recorder.run('pid-extension', ['disclosures'], () => checkPidSdJwtExtension(disclosed(), output?.documentedClaims));
     if (wants(output, 'pid-portrait')) await recorder.run('pid-portrait', ['disclosures'], () => checkPidSdJwtPortraitOptOut(disclosed()));
+    if (wants(output, 'pid-picture')) await recorder.run('pid-picture', ['disclosures'], () => checkPidSdJwtPicture(disclosed()));
     // Issue 27: the rulebook of `default_credential_A`, the revocation method and the qualified service.
     if (wants(output, 'attestation-type')) await recorder.run('attestation-type', ['format'], () => checkAttestationType('dc+sd-jwt', payload.vct));
     if (wants(output, 'attestation-attributes')) await recorder.run('attestation-attributes', ['disclosures'], () => checkAttestationAttributes(disclosed(), now));
@@ -256,7 +322,7 @@ export async function validateIssuedSdJwtVc(credential: string, options: IssuedS
     if (wants(output, 'attestation-disclosure')) await recorder.run('attestation-disclosure', ['disclosures'], () => checkAttestationDisclosure(payload, parts.slice(1, -1)));
     if (wants(output, 'revocation-method')) {
       await recorder.run('revocation-method', ['format'], () => {
-        const start = typeof payload.nbf === 'number' ? payload.nbf : payload.iat;
+        const start = typeof payload.nbf === 'number' ? payload.nbf : times().iat;
         const period = typeof payload.exp === 'number' && typeof start === 'number' ? payload.exp - start : undefined;
         return checkRevocationMethod(isObject(payload.status) && isObject((payload.status as Record<string, unknown>).status_list), period);
       });
@@ -284,8 +350,9 @@ const sdJwtPeriod = (payload: Record<string, unknown>) => {
 };
 
 /**
- * `validity-period` of an SD-JWT VC (SD-JWT VC section 3.2.2, `SM_Validity_001`): `iat` and `exp` present as NumericDate,
- * `nbf` optional, the period not empty, and the credential valid at the time of issuance within `T_skew`.
+ * `validity-period` of an SD-JWT VC (SD-JWT VC section 2.2.2, `SM_Validity_001`): `iat` and `exp` present as NumericDate,
+ * `nbf` optional, the period not empty, and the credential valid at the time of issuance within `T_skew`. `payload` is
+ * the issuer-signed payload, with `iat` from its Disclosure where the Provider made it selectively disclosable.
  */
 export function checkSdJwtValidityPeriod(payload: Record<string, unknown>, nowSeconds: number, skew: number): string {
   for (const claim of ['iat', 'exp']) if (typeof payload[claim] !== 'number') fail(`${claim} is missing or not a NumericDate`);
@@ -309,40 +376,89 @@ export function checkDeclaredValidity(periodSeconds: number, output: IssuedOutpu
   return `${periodSeconds} s, declared ${declared} s (tolerance ${tolerance} s)`;
 }
 
-/** The Type Metadata URL of an https `vct` (SD-JWT VC section 6.3.1): `/.well-known/vct` inserted before the path. */
+/**
+ * The URL the Type Metadata of an https `vct` is retrieved from: the `vct` itself (SD-JWT VC section 5.3.1, draft 28:
+ * "If the type is a URL using the HTTPS scheme, Type Metadata might be retrievable from that URL", and "The Type
+ * Metadata is retrieved from that URL using an HTTP GET request"). The `/.well-known/vct` path of the first drafts is
+ * not part of the specification (its document history, -07: "Remove the requirement to insert a .well-known part for
+ * vct URLs").
+ */
 export function typeMetadataUrl(vct: string): string {
-  const url = new URL(vct);
-  return `${url.origin}/.well-known/vct${url.pathname === '/' ? '' : url.pathname}${url.search}`;
+  if (new URL(vct).protocol !== 'https:') fail(`vct ${vct} is not an https URL`);
+  return vct;
 }
 
+/** A hash expression of an "integrity metadata" string (W3C Subresource Integrity section 3.1), with its options. */
+const SRI_HASH = /^(sha256|sha384|sha512)-([A-Za-z0-9+/_-]+={0,2})(?:\?[\x21-\x7E]*)?$/;
+
 /**
- * `type-metadata` (`DM_PidSdJwt_006`, SD-JWT VC section 6): for an https `vct`, the Type Metadata is retrievable, names
- * the same `vct`, and matches `vct#integrity` when present (W3C Subresource Integrity). A URN `vct` has no retrieval
- * the specification defines; the check records that.
+ * The hash expressions of a `vct#integrity` value. SD-JWT VC section 5.3 (draft 28): "If the claim vct#integrity is
+ * present in the SD-JWT VC, its value MUST be an "integrity metadata" string as defined in Section 6", whatever the
+ * `vct` is: one or more `sha256-`, `sha384-` or `sha512-` hash expressions separated by white space (section 6 takes
+ * the syntax from Section 3 of W3C Subresource Integrity). A value without any is no hash of the Type Metadata document.
  */
-export async function checkTypeMetadata(payload: Record<string, unknown>, fetchTypeMetadata?: (url: string) => Promise<{ status: number; body: Uint8Array }>): Promise<string> {
+export function integrityMetadata(value: unknown, claim = 'vct#integrity'): { algorithm: string; digest: string }[] {
+  if (typeof value !== 'string') return fail(`${claim} is not a string`);
+  const entries = value.trim().split(/\s+/).filter(Boolean);
+  if (entries.length === 0) fail(`${claim} is empty: no hash expression`);
+  return entries.map((entry) => {
+    const match = SRI_HASH.exec(entry);
+    if (!match) return fail(`${claim} is no integrity metadata string: ${JSON.stringify(entry)} is not sha256-, sha384- or sha512- followed by a base64 value`);
+    return { algorithm: match[1], digest: match[2] };
+  });
+}
+
+/** A base64 or base64url value without padding, for comparing digests whichever alphabet the issuer used. */
+const unpadded = (value: string) => value.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
+
+/**
+ * `type-metadata` (`DM_PidSdJwt_006`, `AP_WS_DM_Rulebook_103`; SD-JWT VC draft 28, sections 5.3, 5.3.1 and 6):
+ * `vct#integrity`, when present, is an integrity metadata string, for a URN `vct` too; for an https `vct`, the Type
+ * Metadata the URL serves is a JSON object that names the same `vct` (section 5.3: "the vct value in the retrieved
+ * document is identical to the reference used to retrieve it") and matches `vct#integrity` (section 6). A URN `vct` has
+ * no retrieval the specification defines; the check records that. It also records an https `vct` that does not serve
+ * the document: section 5.3.1 says the Type Metadata "might be retrievable from that URL" and sections 5.3.2 to 5.3.4
+ * name other ways (a registry, a defined retrieval method, a local cache), so no MUST has the issuer publish it there.
+ * What it does serve with HTTP 200 must be right ("A successful response carries a JSON object as defined in Section
+ * 5.2 as its content").
+ */
+export async function checkTypeMetadata(payload: Record<string, unknown>, fetchTypeMetadata?: (url: string) => Promise<FetchedDocument>, declaredUrl?: string): Promise<string> {
   const vct = payload.vct;
   if (typeof vct !== 'string') return fail('vct is not a string');
-  const integrity = payload['vct#integrity'];
+  const integrity = payload['vct#integrity'] === undefined ? undefined : integrityMetadata(payload['vct#integrity']);
+  // Issuer catalogue section 8.7: a type that is no https URL, whose Type Metadata the Provider publishes at the URL its
+  // ICS declares (SD-JWT VC section 5.3.3, "Using a Defined Retrieval Method"). The Provider said the document is there,
+  // so a URL that does not serve it fails; what it serves names the `vct` and matches `vct#integrity`.
+  if (!/^https:\/\//.test(vct) && declaredUrl) {
+    if (!fetchTypeMetadata) return fail('the harness cannot fetch Type Metadata');
+    const response = await fetchTypeMetadata(declaredUrl).catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+    if (typeof response === 'string' || response.status !== 200) return fail(`the URL ${declaredUrl} the ICS declares for the Type Metadata of ${vct} does not serve it (${typeof response === 'string' ? response : `HTTP ${response.status}`})`);
+    const metadata = attempt(() => JSON.parse(Buffer.from(response.body).toString('utf8')) as unknown, `the Type Metadata at ${declaredUrl} is not JSON`);
+    if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) return fail(`the Type Metadata at ${declaredUrl} is not a JSON object`);
+    if ((metadata as Record<string, unknown>).vct !== vct) fail(`the Type Metadata at ${declaredUrl} names vct ${JSON.stringify((metadata as Record<string, unknown>).vct)}`);
+    if (integrity && !matchesIntegrity(integrity, response.body)) fail(`vct#integrity ${String(payload['vct#integrity'])} does not match the Type Metadata at ${declaredUrl}`);
+    return `Type Metadata of ${vct} retrieved from the declared URL ${declaredUrl}${integrity ? ', vct#integrity matches' : ''}`;
+  }
   if (!/^https:\/\//.test(vct)) {
-    return `vct ${vct} is not an https URL, so SD-JWT VC defines no retrieval of its Type Metadata${integrity !== undefined ? '; vct#integrity cannot be matched' : ''} (recorded)`;
+    return `vct ${vct} is not an https URL, so SD-JWT VC defines no retrieval of its Type Metadata${integrity ? `; vct#integrity is an integrity metadata string (${integrity.map((e) => e.algorithm).join(', ')}) and cannot be matched` : ''} (recorded)`;
   }
   if (!fetchTypeMetadata) return fail('the harness cannot fetch Type Metadata');
   const url = typeMetadataUrl(vct);
-  const response = await fetchTypeMetadata(url);
-  if (response.status !== 200) fail(`GET ${url}: HTTP ${response.status}`);
-  const metadata = attempt(() => JSON.parse(Buffer.from(response.body).toString('utf8')) as Record<string, unknown>, `the Type Metadata at ${url} is not JSON`);
-  if (metadata.vct !== vct) fail(`the Type Metadata at ${url} names vct ${JSON.stringify(metadata.vct)}`);
-  if (integrity !== undefined) {
-    if (typeof integrity !== 'string') fail('vct#integrity is not a string');
-    const matches = (integrity as string).split(/\s+/).some((entry) => {
-      const [alg, digest] = entry.split('-', 2);
-      const node = { sha256: 'sha256', sha384: 'sha384', sha512: 'sha512' }[alg ?? ''];
-      return node !== undefined && createHash(node).update(response.body).digest('base64') === digest;
-    });
-    if (!matches) fail(`vct#integrity ${String(integrity)} does not match the Type Metadata at ${url}`);
+  const noted = integrity ? '; vct#integrity is an integrity metadata string and cannot be matched' : '';
+  const response = await fetchTypeMetadata(url).catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+  if (typeof response === 'string') return `the Type Metadata is not retrievable from ${url} (${response}), which SD-JWT VC section 5.3.1 does not require${noted} (recorded)`;
+  if (response.status !== 200) return `the Type Metadata is not retrievable from ${url} (HTTP ${response.status}), which SD-JWT VC section 5.3.1 does not require${noted} (recorded)`;
+  const metadata = attempt(() => JSON.parse(Buffer.from(response.body).toString('utf8')) as unknown, `the Type Metadata at ${url} is not JSON`);
+  if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) return fail(`the Type Metadata at ${url} is not a JSON object`);
+  if ((metadata as Record<string, unknown>).vct !== vct) fail(`the Type Metadata at ${url} names vct ${JSON.stringify((metadata as Record<string, unknown>).vct)}`);
+  if (integrity) {
+    // SD-JWT VC section 6 (draft 28): "the Consumer MUST use the hash expressions with the strongest hash algorithm it
+    // supports; verification succeeds if the computed digest matches the digest value of any of those hash expressions".
+    const strongest = ['sha512', 'sha384', 'sha256'].find((algorithm) => integrity.some((e) => e.algorithm === algorithm));
+    const matches = integrity.some(({ algorithm, digest }) => algorithm === strongest && unpadded(createHash(algorithm).update(response.body).digest('base64')) === unpadded(digest));
+    if (!matches) fail(`vct#integrity ${String(payload['vct#integrity'])} does not match the Type Metadata at ${url}`);
   }
-  return `Type Metadata retrieved from ${url}${integrity !== undefined ? ', vct#integrity matches' : ''}`;
+  return `Type Metadata retrieved from ${url}${integrity ? ', vct#integrity matches' : ''}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -456,6 +572,18 @@ export async function validateIssuedMdoc(credential: string, options: IssuedMdoc
       });
     }
     if (wants(output, 'pid-portrait')) await recorder.run('pid-portrait', ['disclosures'], () => checkPidMdocPortraitOptOut(elements));
+    if (wants(output, 'pid-picture')) {
+      await recorder.run('pid-picture', ['disclosures'], () => {
+        const portrait = elements.find((element) => element.identifier === 'portrait');
+        return checkPidMdocPicture(portrait?.value, portrait !== undefined);
+      });
+    }
+    if (wants(output, 'validity-signer')) {
+      await recorder.run('validity-signer', ['format'], () => {
+        const { signed, validUntil } = validityOf(mso());
+        return checkValiditySigner((parsed as ReturnType<typeof readIssuerSigned>).x5chain[0], Math.floor(signed.getTime() / 1000), Math.floor(validUntil.getTime() / 1000), { issued: 'signed', until: 'validUntil', signedMustBeWithin: true });
+      });
+    }
     // Issue 27: the rulebook of `default_credential_A`, the revocation method and the qualified service.
     if (wants(output, 'attestation-type')) await recorder.run('attestation-type', ['disclosures'], () => checkAttestationType('mso_mdoc', mso().get('docType'), elements));
     if (wants(output, 'attestation-attributes')) await recorder.run('attestation-attributes', ['disclosures'], () => checkAttestationAttributes(elements, now));

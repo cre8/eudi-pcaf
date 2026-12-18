@@ -8,7 +8,7 @@ Record whether the Relying Party releases attributes of a PID in SD-JWT VC forma
 
 - [OpenID4VP] section 6.4
 - [GDPR] Art. 5(1)(c)
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

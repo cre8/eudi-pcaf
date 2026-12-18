@@ -239,6 +239,20 @@ const signingCertificateOf = (xml: string) => {
   return /<(?:\w+:)?X509Certificate>([^<]+)</.exec(xml.slice(signature))?.[1]?.replace(/\s+/g, '');
 };
 
+/**
+ * Whether the XML signature of a list covers the list (ETSI TS 119 612 Annex B.1, rule 2): one of its references names
+ * the `TrustServiceStatusList` element that envelops it, by the empty URI or by the `Id` of that element. A signature
+ * that verifies over another element says nothing about the rest of the list.
+ */
+export function signatureCoversList(xml: string): boolean {
+  const signature = xml.search(/<(?:\w+:)?Signature[\s>]/);
+  if (signature < 0) return false;
+  const rootId = /<(?:\w+:)?TrustServiceStatusList\b[^>]*?\sId="([^"]*)"/.exec(xml)?.[1];
+  const signedInfo = /<(?:\w+:)?SignedInfo[\s>][\s\S]*?<\/(?:\w+:)?SignedInfo>/.exec(xml.slice(signature))?.[0] ?? '';
+  const references = [...signedInfo.matchAll(/<(?:\w+:)?Reference\b([^>]*)>/g)].map((m) => /\sURI="([^"]*)"/.exec(m[1] ?? '')?.[1]);
+  return references.some((uri) => uri === '' || (rootId !== undefined && uri === `#${rootId}`));
+}
+
 /** Where a Member State list is checked against: the certificates of its LOTL pointer and the territory it announces. */
 export interface TrustedListPointerSource {
   id: string;
@@ -272,6 +286,7 @@ export async function checkTrustedList(xml: string, pointer: TrustedListPointerS
       } catch (error) {
         fail(`${id}: ${(error as Error).message}`);
       }
+      if (!signatureCoversList(xml)) fail(`${id}: no reference of the signature names the TrustServiceStatusList element, so the signature does not cover the list`);
     });
     await recorder.run('trust-list-type', ['trust-list-signature'], () => {
       const profile = validateTrustedListProfile(tl as TrustedList, MEMBER_STATE_LIST);
@@ -294,6 +309,56 @@ export async function checkTrustedList(xml: string, pointer: TrustedListPointerS
     list = { id, kind: 'trusted-list', type: tl.tslType ?? '', sequenceNumber: tl.sequenceNumber ?? 0, nextUpdate: new Date(tl.nextUpdate as string), entities: entitiesOf(tl) };
   });
   return { ...result, ...(list ? { list } : {}) };
+}
+
+/**
+ * Checks a new version of the list of trusted lists (ETSI TS 119 612) like a Member State list (`TRUST_LIST_CHECKS`):
+ * it is signed by a certificate the Relying Party is configured with, its XAdES signature verifies and covers the
+ * list, it has the profile of a list of trusted lists, its `NextUpdate` has not passed by more than the grace period,
+ * and its sequence number is not lower than that of the version in use.
+ */
+export async function checkListOfTrustedLists(
+  xml: string,
+  source: ListOfTrustedListsSource,
+  options: Omit<ListCheckOptions, 'current'> & { currentSequenceNumber?: number } = {},
+): Promise<ValidationResult & { lotl?: TrustedList }> {
+  const recorder = new CheckRecorder(options.mode ?? 'first-failure');
+  const now = options.now ?? new Date();
+  const anchors = source.signingCertificatesPem.map(der);
+  let lotl: TrustedList | undefined;
+  let usable = false;
+  const result = await recorder.collect(async () => {
+    await recorder.run('trust-list-signer', [], () => {
+      const certificate = signingCertificateOf(xml);
+      if (!certificate) fail('LOTL: the signature carries no signing certificate');
+      const signer = Buffer.from(certificate as string, 'base64');
+      if (!anchors.some((anchor) => signer.equals(Buffer.from(anchor)))) fail('LOTL: signed by a certificate other than the configured ones');
+    });
+    await recorder.run('trust-list-signature', ['trust-list-signer'], async () => {
+      try {
+        lotl = await loadTrustedList(xml, { trustAnchors: anchors });
+      } catch (error) {
+        fail(`LOTL: ${(error as Error).message}`);
+      }
+      if (!signatureCoversList(xml)) fail('LOTL: no reference of the signature names the TrustServiceStatusList element, so the signature does not cover the list');
+    });
+    await recorder.run('trust-list-type', ['trust-list-signature'], () => {
+      const profile = validateTrustedListProfile(lotl as TrustedList, TrustedListProfiles.euLotl);
+      if (!profile.valid) fail(`LOTL: not a list of trusted lists: ${issuesOf(profile)}`);
+    });
+    await recorder.run('trust-list-freshness', ['trust-list-signature'], () => {
+      if (!lotl?.nextUpdate) fail('LOTL: NextUpdate is null, the list is closed');
+      return checkFreshness('LOTL', new Date(lotl?.nextUpdate as string), now, options.graceMs ?? 0);
+    });
+    await recorder.run('trust-list-sequence', ['trust-list-signature'], () => {
+      const sequence = lotl?.sequenceNumber ?? 0;
+      if (options.currentSequenceNumber !== undefined && sequence < options.currentSequenceNumber) {
+        fail(`LOTL: TSLSequenceNumber ${sequence} is lower than ${options.currentSequenceNumber} of the version in use`);
+      }
+    });
+    usable = recorder.failures.length === 0;
+  });
+  return { ...result, ...(usable && lotl ? { lotl } : {}) };
 }
 
 /** A Trusted List's providers as trusted entities: every service with its type, status and certificates. */
@@ -375,6 +440,8 @@ export type TrustMatch =
       leaf: Certificate;
       /** The list's `NextUpdate` has passed and it is used within the grace period: the result signals `trust-list-stale`. */
       stale: boolean;
+      /** The chain carried a copy of the trust anchor at its end (`PathResult.anchorInChain`). */
+      anchorInChain?: true;
     }
   | { ok: false; reason: string };
 
@@ -387,6 +454,8 @@ export class TrustStore {
 
   /** The grace period `G` after a list's `NextUpdate` (ICS RP.T.2), milliseconds. */
   readonly graceMs: number;
+  /** The sequence number of the version of the LOTL in use, which a new version must not undercut. */
+  private lotlSequenceNumber?: number;
 
   constructor(
     sources: TrustSources | ListSource[],
@@ -448,13 +517,16 @@ export class TrustStore {
     let lotl: TrustedList;
     try {
       const xml = await this.fetchText('LOTL', source.url);
-      lotl = await loadTrustedList(xml, { trustAnchors: source.signingCertificatesPem.map(der) });
-      const profile = validateTrustedListProfile(lotl, TrustedListProfiles.euLotl);
-      if (!profile.valid) throw new TrustListError(`LOTL: not a list of trusted lists: ${issuesOf(profile)}`);
-      checkFreshness('LOTL', new Date(lotl.nextUpdate ?? 'closed'), now, this.graceMs);
+      const validation = await checkListOfTrustedLists(xml, source, { now, graceMs: this.graceMs, currentSequenceNumber: this.lotlSequenceNumber });
+      if (!validation.lotl) {
+        const failed = validation.checks.find((c) => c.status === 'fail');
+        throw new TrustListError(failed?.detail ?? 'LOTL: not usable', failed?.check as TrustListCheck);
+      }
+      lotl = validation.lotl;
+      this.lotlSequenceNumber = lotl.sequenceNumber ?? this.lotlSequenceNumber;
     } catch (error) {
       for (const [id, list] of this.lists) if (list.kind === 'trusted-list' && !this.usable(list, now)) this.lists.delete(id);
-      return [{ id: 'LOTL', error: (error as Error).message }];
+      return [refused('LOTL', error)];
     }
     const results: RefreshResult[] = [{ id: 'LOTL' }];
     const pointers = (lotl.pointersToOtherLists ?? []).filter((p) => p.tslType?.replace(/^https?:\/\//, '') === TS119612.euGeneric.replace(/^https?:\/\//, ''));
@@ -493,7 +565,7 @@ export class TrustStore {
         for (const service of entity.services.filter(rule.issuance)) {
           if (service.anchors.length === 0) continue;
           const path = await validatePath(x5c, service.anchors, now);
-          if (path.ok) return { ok: true, list, entity, service, anchor: path.anchor, leaf: path.leaf, stale: list.nextUpdate < now };
+          if (path.ok) return { ok: true, list, entity, service, anchor: path.anchor, leaf: path.leaf, stale: list.nextUpdate < now, ...(path.anchorInChain ? { anchorInChain: true as const } : {}) };
           reasons.push(`${entity.name}: ${path.reason}`);
         }
       }

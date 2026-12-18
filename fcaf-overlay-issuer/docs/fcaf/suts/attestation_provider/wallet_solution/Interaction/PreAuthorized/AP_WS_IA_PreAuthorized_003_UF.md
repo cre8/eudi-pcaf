@@ -9,6 +9,7 @@
 ## References
 
 - [OpenID4VCI] sections 4.1.1 and 6.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 
@@ -35,7 +36,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, pre-authorized code with `tx_code`. `CW-1` runs `SCN-I` as in `AP_WS_IA_MainInteraction_001`, except that its token request is sent one hour after the lifetime of the pre-authorized code the SUT declares (ICS-14.pre_authorized_code) (fault `token-request.pre-authorized-code-expired`).
+1. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, pre-authorized code with `tx_code`. `CW-1` runs `SCN-I` as in `AP_WS_IA_MainInteraction_001`, except that its token request is sent once the lifetime of the pre-authorized code the SUT declares (ICS-14.pre_authorized_code), plus the `T_skew` it declares, plus one minute has passed (fault `token-request.pre-authorized-code-expired`).
 
 ## Expected results
 
@@ -43,8 +44,8 @@ EUDI_generic | EUDI_required
 
 ## Comments
 
-The lifetime is the one the Provider declares (ICS-14.pre_authorized_code); the token request is sent one hour after it (issuer catalogue section 3.5).
+The lifetime is the one the Provider declares (ICS-14.pre_authorized_code); the token request is sent once it has passed, plus the `T_skew` the Provider declares (ICS-14, at most 5 minutes), plus one minute (issuer catalogue sections 3.5 and 8.6).
 
-The step waits that long only when the run allows it (`--max-wait`), and then runs last; otherwise it is NOT APPLICABLE in the run. Against EUDIPLO (ICS-14.pre_authorized_code PT24H) it waits 25 hours, so the reference run does not execute it.
+The step waits that long only when the run allows it (`--max-wait`), and then runs last; otherwise it is NOT APPLICABLE in the run. Against EUDIPLO (ICS-14.pre_authorized_code PT24H) it waits a day, so the reference run does not execute it.
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA+Q` (`P-Q`, `P-SD`, `P-PA`), `SD+PA+PB` (`P-PB`, `P-SD`, `P-PA`), `SD+PA+E` (`P-E`, `P-SD`, `P-PA`).

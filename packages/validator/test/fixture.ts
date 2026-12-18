@@ -11,6 +11,7 @@ import {
   type FaultId,
   faultInfo,
   type PresentationAction,
+  TRANSACTION_DATA_QUERY,
   type TrustListAction,
 } from '@eudi-pcaf/core';
 import {
@@ -23,11 +24,15 @@ import {
   buildSealedLote,
   buildTrustedLists,
   buildTrustListVersion,
+  isRollback,
   buildRequest,
+  DCQL_SCOPE_ALIAS,
   issueRegistrationCertificate,
   requestAnchorKeyIds,
   trustedListEntitiesOf,
   createTestPki,
+  DEFAULT_TRANSACTION_DATA,
+  encodeTransactionData,
   defaultEntitiesOf,
   defaultQueries,
   type EcKeyPair,
@@ -100,6 +105,8 @@ export interface SelfValidation {
 
 export class Fixture {
   readonly lists = new Map<string, string>();
+  /** How a list location answers instead of serving its list (`TrustListAction.endpoint`): another status or body, or no answer. */
+  readonly listBehaviours = new Map<string, { status?: number; body?: string; unreachable?: boolean }>();
   readonly statusLists = new Map<string, ServedStatusList>();
   trust!: TrustStore;
   queries!: Record<DefaultQueryId, DcqlQuery>;
@@ -119,6 +126,9 @@ export class Fixture {
     fixture.queries = defaultQueries(fixture.pki);
     const fetchList = (async (url: string) => {
       const body = fixture.lists.get(String(url));
+      const behaviour = fixture.listBehaviours.get(String(url));
+      if (behaviour?.unreachable) throw new TypeError('fetch failed');
+      if (behaviour) return new Response(behaviour.body ?? body ?? '', { status: behaviour.status ?? 200 });
       return new Response(body ?? 'not found', { status: body ? 200 : 404 });
     }) as typeof fetch;
     fixture.trust = new TrustStore(
@@ -136,12 +146,23 @@ export class Fixture {
       { graceMs: GRACE_MS },
     );
     for (const id of LISTS) await fixture.publish(id, undefined, false);
-    const trustedLists = await buildTrustedLists({ pki: fixture.pki, locations: TRUSTED_LIST_LOCATIONS, sequenceNumber: fixture.sequence });
-    fixture.latest.set('TL-QEAA', fixture.sequence++);
-    fixture.lists.set(TRUSTED_LIST_LOCATIONS.LOTL, trustedLists.LOTL);
-    fixture.lists.set(TRUSTED_LIST_LOCATIONS['TL-QEAA'], trustedLists['TL-QEAA']);
+    await fixture.publishTrustedLists();
     await fixture.reload();
     return fixture;
+  }
+
+  /** Publishes the LOTL and `TL-QEAA` of `default_trust_configuration_rp` as new versions. */
+  private async publishTrustedLists() {
+    const trustedLists = await buildTrustedLists({ pki: this.pki, locations: TRUSTED_LIST_LOCATIONS, sequenceNumber: this.sequence });
+    this.latest.set('TL-QEAA', this.sequence);
+    this.latest.set('LOTL', this.sequence++);
+    this.lists.set(TRUSTED_LIST_LOCATIONS.LOTL, trustedLists.LOTL);
+    this.lists.set(TRUSTED_LIST_LOCATIONS['TL-QEAA'], trustedLists['TL-QEAA']);
+  }
+
+  /** Where the fixture serves a list a step can publish. */
+  private locationOf(list: TrustListAction['list']) {
+    return list === 'TL-QEAA' || list === 'LOTL' ? TRUSTED_LIST_LOCATIONS[list] : `${BASE}/${list}`;
   }
 
   /** Publishes a list (default: the entities of `default_trust_configuration_rp`) and reloads the trust store. */
@@ -153,8 +174,9 @@ export class Fixture {
   }
 
   /**
-   * Publishes the version of `TL-PID` or `TL-QEAA` a trust-list step publishes, as the harness does, and reloads the
-   * trust store; returns the lists the store refused.
+   * Publishes the version of a list a trust-list step publishes, as the harness does (with the `TL-QEAA` a version of
+   * the LOTL points to, and the answer of a failing endpoint), and reloads the trust store; returns the lists the
+   * store refused.
    */
   async publishVersion(action: TrustListAction, entities: string[]) {
     const version = await buildTrustListVersion(action, {
@@ -166,14 +188,27 @@ export class Fixture {
       locations: TRUSTED_LIST_LOCATIONS,
       graceMs: GRACE_MS,
     });
-    if (!action.faults?.includes('trust-list.rollback')) this.latest.set(action.list, version.sequenceNumber);
-    this.lists.set(action.list === 'TL-QEAA' ? TRUSTED_LIST_LOCATIONS['TL-QEAA'] : `${BASE}/${action.list}`, version.body);
+    if (!isRollback(action.faults?.[0])) this.latest.set(action.list, version.sequenceNumber);
+    if (version.companion) {
+      this.latest.set(version.companion.list, version.companion.sequenceNumber);
+      this.lists.set(this.locationOf(version.companion.list), version.companion.body);
+    }
+    this.lists.set(this.locationOf(action.list), version.body);
+    const { endpoint } = action;
+    if (endpoint) {
+      this.listBehaviours.set(
+        this.locationOf(action.list),
+        endpoint.kind === 'unreachable' ? { unreachable: true } : endpoint.kind === 'status' ? { status: endpoint.status, body: endpoint.body } : { body: endpoint.body },
+      );
+    } else this.listBehaviours.delete(this.locationOf(action.list));
     return (await this.trust.refresh()).filter((r) => r.error);
   }
 
-  /** Restores `TL-PID` and `TL-QEAA` of `default_trust_configuration_rp`. */
+  /** Restores the lists of `default_trust_configuration_rp` a step can publish a version of. */
   async restore() {
-    await this.publishVersion({ kind: 'trust-list', list: 'TL-QEAA' }, trustedListEntitiesOf(this.pki));
+    this.listBehaviours.clear();
+    await this.publishTrustedLists();
+    await this.publish('TL-PUB', undefined, false);
     await this.publish('TL-PID');
   }
 
@@ -189,7 +224,21 @@ export class Fixture {
    * Builds `count` requests of the reference Relying Party's form for a default query via `flow`, the first with
    * `fault` (or, for the faults that repeat an earlier request's value, the second), and runs the request checks over them.
    */
-  async validateRequests(flow: Flow, query: DefaultQueryId, options: { count?: number; fault?: FaultId; requestUri?: 'twice' | 'post' } = {}) {
+  async validateRequests(
+    flow: Flow,
+    query: DefaultQueryId,
+    options: {
+      count?: number;
+      fault?: FaultId;
+      requestUri?: 'twice' | 'post' | 'post-encrypted' | 'post-unknown';
+      /** Via the DC API: multi-signed requests. */
+      multiSigned?: boolean;
+      /** The first credential query asks for no cryptographic holder binding. */
+      unbound?: boolean;
+      /** The registration certificate entry of `verifier_info` names the credential queries in `credential_ids`. */
+      verifierInfoCredentialIds?: boolean;
+    } = {},
+  ) {
     this.registration ??= issueRegistrationCertificate(
       this.pki,
       Object.entries(this.queries)
@@ -208,8 +257,13 @@ export class Fixture {
         query: this.queries[query],
         registrationCertificate,
         baseUrl: 'https://rp.rp-test',
-        // The faults of the second retrieval and of the POST need that retrieval.
-        requestUri: options.fault === 'request.refetch-refused' ? 'twice' : options.fault === 'request.wallet-nonce-missing' ? 'post' : flow === 'redirect' ? options.requestUri : undefined,
+        // The fault of the second retrieval needs that retrieval; those of the POST choose it themselves.
+        requestUri: options.fault === 'request.refetch-refused' ? 'twice' : flow === 'redirect' ? options.requestUri : undefined,
+        ...(options.multiSigned ? { multiSigned: true } : {}),
+        ...(options.unbound ? { unbound: true } : {}),
+        ...(options.verifierInfoCredentialIds ? { verifierInfoCredentialIds: true } : {}),
+        // The request for the query with transaction data carries it, as the reference Relying Party's does.
+        ...(query === TRANSACTION_DATA_QUERY ? { transactionData: DEFAULT_TRANSACTION_DATA } : {}),
         ...(repeat && options.fault === 'request.nonce-reused' ? { nonce: first?.nonce } : {}),
         ...(repeat && options.fault === 'request.enc-key-reused' ? { encryptionJwk: first?.encryptionJwk } : {}),
         ...(i === 0 && options.fault && !['request.nonce-reused', 'request.enc-key-reused'].includes(options.fault) ? { fault: options.fault } : {}),
@@ -222,6 +276,20 @@ export class Fixture {
       registrationCertificateAnchors: [this.pki.entities['RC-A'].anchors.issuance.certificate],
       trustedAuthorityKeyIds: requestAnchorKeyIds(this.pki),
       requireTrustedAuthorities: query.endsWith('_trusted_authorities'),
+      requireTransactionData: query === TRANSACTION_DATA_QUERY,
+      dcqlScopeAliases: [DCQL_SCOPE_ALIAS],
+    });
+  }
+
+  /** Forges the credential of a presentation step as `validate` does, at `now`, without presenting it. */
+  forge(action: PresentationAction, now = new Date()): Promise<ForgedCredential> {
+    return forgePresentation(action, {
+      pki: this.pki,
+      holderPublicJwk: this.holder.publicJwk,
+      holderSecp256k1PublicJwk: this.secp256k1.publicJwk,
+      allocateStatusUri: () => `https://status.rp-test/self-validation/${randomUUID()}`,
+      skewSeconds: SKEW,
+      now,
     });
   }
 
@@ -241,7 +309,14 @@ export class Fixture {
    */
   async validate(
     action: PresentationAction,
-    options: { mode?: ValidationMode; other?: Transaction; flow?: Flow; replayed?: string } = {},
+    options: {
+      mode?: ValidationMode;
+      other?: Transaction;
+      flow?: Flow;
+      replayed?: string;
+      /** Changes the forged credential before it is presented: for the checks of the validator no fault of the catalogue reaches. */
+      change?: (forged: ForgedCredential) => Promise<void> | void;
+    } = {},
   ): Promise<SelfValidation> {
     const mode = options.mode ?? 'all';
     const [fault] = faultsOf(action);
@@ -254,11 +329,12 @@ export class Fixture {
       skewSeconds: SKEW,
     });
     const forged = credentials[0].forged;
+    await options.change?.(forged);
     for (const [i, { forged: credential }] of credentials.entries()) {
       // A status list the Test Status Provider does not serve as a token (RP_PP_IA_Supportive) cannot be retrieved.
       const unserved = i === 0 && Boolean(action.statusList?.endpoint);
       if (credential.statusList && !unserved) this.statusLists.set(credential.statusList.uri, credential.statusList.served);
-      if (credential.identifierList) this.statusLists.set(credential.identifierList.uri, credential.identifierList.served);
+      if (credential.identifierList && !(i === 0 && action.identifierList?.endpoint)) this.statusLists.set(credential.identifierList.uri, credential.identifierList.served);
     }
     const tx = await this.transaction();
     const query = this.queries[action.query];
@@ -270,6 +346,8 @@ export class Fixture {
     if (replay && !options.other) throw new Error('presentation.replay needs another transaction');
     const boundTo = replay ? (options.other as Transaction) : tx;
     const held: HeldCredential[] = credentials.map(heldCredentialOf);
+    // The request for the query with transaction data carries the transaction data of the reference Relying Party.
+    const transactionData = action.query === TRANSACTION_DATA_QUERY ? DEFAULT_TRANSACTION_DATA.map(encodeTransactionData) : undefined;
     const built = await buildVpToken(
       query,
       held,
@@ -284,6 +362,7 @@ export class Fixture {
             nonce: primary ? boundTo.nonce : tx.nonce,
             handover,
             jwkThumbprint: await jwkThumbprint((primary ? boundTo : tx).key.publicJwk as JsonWebKey),
+            ...(transactionData && credential.format === 'dc+sd-jwt' ? { transactionData } : {}),
           },
           { holder: this.holder, secp256k1: this.secp256k1 },
           { fault: primary && !replay ? presentationFault : undefined, skewSeconds: SKEW, kbMaxAgeSeconds: KB_MAX_AGE },
@@ -301,6 +380,7 @@ export class Fixture {
       walletKey: this.walletKey,
       otherTransactionKey: options.other?.key.publicJwk,
       maxResponseBytes: MAX_RESPONSE_BYTES,
+      otherTransactionState: options.other?.state,
     };
     const form = flow === 'dc-api' ? await buildDcApiResponse(input, responseFault) : await buildAuthorizationResponse(input, responseFault);
     const response = await validateAuthorizationResponse(form, { keys: [tx.key], encValues, state, mode, maxResponseBytes: MAX_RESPONSE_BYTES });
@@ -327,6 +407,7 @@ export class Fixture {
           requireIssuerInCertificate: true,
           trustedAuthorities: credentialQuery.trusted_authorities,
           requestedClaims: credentialQuery.claims ?? [],
+          claimSets: credentialQuery.claim_sets,
           mode,
         };
         const result =
@@ -342,6 +423,7 @@ export class Fixture {
               })
             : await validateSdJwtVcPresentation(presented, {
                 ...common,
+                transactionData,
                 expectedVct: (credentialQuery.meta?.vct_values as string[] | undefined) ?? [PID_VCT],
                 audience,
                 kbMaxAgeSeconds: KB_MAX_AGE,

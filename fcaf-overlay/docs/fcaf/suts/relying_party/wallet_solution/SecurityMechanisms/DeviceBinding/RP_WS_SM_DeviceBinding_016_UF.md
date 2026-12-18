@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a credential in mdoc format whose device k
 
 - [RFC9053] section 7.1
 - [ISO/IEC 18013-5] section 9.1.3
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(3), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 
