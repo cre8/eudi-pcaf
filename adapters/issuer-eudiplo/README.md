@@ -190,7 +190,8 @@ EUDIPLO's main answers HTTP 202 since `46f6729` (#1759).
 
 On EUDIPLO's main of 2026-12-18 (`11.2.0-main.aee9340`, revision `aee9340`) the full issuer suite gave 1261 PASS, 49 NOT
 APPLICABLE and 8 FAIL, all eight `PP_WS_SM_ClientAttestation_025_UF` step 4 and its `AP_*` form in both grants
-(EUDIPLO/eudiplo#1950, closed by a change of EUDIPLO's documentation only, see below). Every other known finding of
+(EUDIPLO/eudiplo#1950, closed by a change of EUDIPLO's documentation only; since 2026-12-19 the step is `INFO` and no
+finding, see below). Every other known finding of
 [`known-findings.yaml`](known-findings.yaml) passes there in every variant: `PP_WS_IA_Deferred_001` (#1759),
 `PP_WS_IA_AuthorizationCode_006_UF` (EUDIPLO/eudiplo#1847, fixed by #1850: PAR refuses the request with
 `invalid_authorization_details`), `PP_WS_SM_ClientAttestation_020_UF` and `PP_WS_SM_KeyAttestation_017_UF` (#1948, fixed
@@ -242,7 +243,7 @@ passes the list by URL and needs no change. What the next run has to show, and w
 
 | Question | Test cases | If EUDIPLO differs |
 | --- | --- | --- |
-| Does the PAR endpoint authenticate the client, or only the token endpoint? | every `PP_WS_SM_ClientAttestation_*_UF` in `SD+AC` | FAIL with "refused only a later request": RFC 9126 section 2.1 and draft-ietf-oauth-attestation-based-client-auth-07 section 6.4 require the checks at PAR. In the stored run `PP_Inf_SM_TrustMechanisms_002_UF` [`SD+AC`] was "rejected at par: HTTP 400, error invalid_client", so the PAR endpoint does validate the WIA of an unlisted Wallet Provider; the other checks at PAR are open |
+| Does the PAR endpoint authenticate the client, or only the token endpoint? | every `PP_WS_SM_ClientAttestation_*_UF` in `SD+AC` | FAIL with "refused only a later request": RFC 9126 section 2.1 requires the checks at PAR ("Authenticate the client in the same way as at the token endpoint"), with draft-ietf-oauth-attestation-based-client-auth-12 sections 7.1 and 7.2 (draft 07 section 6.4 said it itself). In the stored run `PP_Inf_SM_TrustMechanisms_002_UF` [`SD+AC`] was "rejected at par: HTTP 400, error invalid_client", so the PAR endpoint does validate the WIA of an unlisted Wallet Provider; the other checks at PAR are open |
 | Does it accept a WIA and KA chain through an intermediate CA in `x5c`? | `PP_WS_SM_ClientAttestation_019`, `PP_WS_SM_KeyAttestation_016` | FAIL; the negatives `_020_UF` and `_017_UF` are then INCONCLUSIVE |
 | Does it validate the certification path of the signer (validity, certificate signature), and the signature against the `x5c` key? | `PP_WS_SM_ClientAttestation_017_UF`, `_018_UF`; `PP_WS_SM_KeyAttestation_014_UF`, `_015_UF` | FAIL (security relevant: report to the security contact first) |
 | `alg` `none`, `HS256`, `RS256`, `ES256K` on WIA, PoP and KA; changed payloads; two and four parts; missing or mistyped claims | `PP_WS_SM_ClientAttestation_021_UF` to `_026_UF`; `PP_WS_SM_KeyAttestation_018_UF`, `_019_UF`; `PP_WS_SM_ProofOfPossession_013_UF`, `_014_UF` | FAIL per step; the error code must be `invalid_client` or `invalid_proof` (`_023_UF` takes any code) |
@@ -410,7 +411,7 @@ The run of 2026-12-18 against the reference image answered the questions of `PP_
 | `PP_WS_SM_ClientAttestation_020_UF` | Steps 1 to 5 pass. Steps 6 to 8 FAIL: an intermediate certificate with `cA` false, without `keyCertSign`, or below a `pathLenConstraint` of 0 is accepted and the credential issued (RFC 7515 section 4.1.6, RFC 5280 section 6.1.4 (k), (l), (n)); basis: confirmed | [EUDIPLO/eudiplo#1948](https://github.com/EUDIPLO/eudiplo/issues/1948), fixed on main by [#1962](https://github.com/EUDIPLO/eudiplo/pull/1962) |
 | `PP_WS_SM_ClientAttestation_021_UF` | PASS since the corrections of issuer catalogue section 8.10: `alg` `none` on the WIA or PoP is refused at the token endpoint with `invalid_request` (at the pushed authorization request with `invalid_client`), which the steps accept; the WIA signed with `RS256` is accepted, which step 2 records | [`upstream-findings/suggestions/wallet-attestation-rs256-accepted.md`](upstream-findings/suggestions/wallet-attestation-rs256-accepted.md) |
 | `PP_WS_SM_ClientAttestation_023_UF` | PASS since the same corrections: the definition named `invalid_client` by mistake; a WIA or PoP of two or four parts is refused at the token endpoint with `invalid_request` | none |
-| `PP_WS_SM_ClientAttestation_025_UF` | Step 4 FAILs: a PoP without `iss` is accepted (Attestation-Based Client Auth draft 07 sections 5.2 and 9); basis: confirmed. The other steps pass | [EUDIPLO/eudiplo#1950](https://github.com/EUDIPLO/eudiplo/issues/1950) ([text](upstream-findings/client-attestation-pop-without-iss-accepted.md)), closed by [#1959](https://github.com/EUDIPLO/eudiplo/pull/1959) (documentation only); main fails the step too |
+| `PP_WS_SM_ClientAttestation_025_UF` | Step 4 failed: a PoP without `iss` is accepted (Attestation-Based Client Auth draft 07 sections 5.2 and 9). Since 2026-12-19 the step records the outcome (`INFO`, issuer catalogue section 8.12): the latest draft defines no `iss` of the PoP. The other steps pass | [EUDIPLO/eudiplo#1950](https://github.com/EUDIPLO/eudiplo/issues/1950), closed by [#1959](https://github.com/EUDIPLO/eudiplo/pull/1959) (documentation only); resolved by following the latest draft |
 | `PP_WS_SM_ClientAttestation_027_UF` | Step 1 FAILs: a WIA without `client_status` gets a token and the credential in `strict` mode (ISSU_21, WUA_25, TS3 1.5 section 2.4.3); basis: profile. Step 2 passes | [EUDIPLO/eudiplo#1949](https://github.com/EUDIPLO/eudiplo/issues/1949), fixed on main by [#1965](https://github.com/EUDIPLO/eudiplo/pull/1965) |
 | `PP_WS_SM_KeyAttestation_017_UF` (`PA`) | Steps 1 to 5 pass with `invalid_proof`. Steps 6 to 8 FAIL: a KA whose signing certificate stands under an intermediate certificate with `cA` false, without `keyCertSign`, or below a `pathLenConstraint` of 0 gets the credential (RFC 7515 section 4.1.6, RFC 5280 sections 4.2.1.9 and 6.1.4 (k), (l), (n)); basis: confirmed. The same cause as `PP_WS_SM_ClientAttestation_020_UF` | [EUDIPLO/eudiplo#1948](https://github.com/EUDIPLO/eudiplo/issues/1948), fixed on main by [#1962](https://github.com/EUDIPLO/eudiplo/pull/1962) |
 | `PP_WS_SM_KeyAttestation_018_UF` (`PA`) | PASS since the corrections of issuer catalogue section 8.10: the KA signed with `RS256` gets the credential, which step 3 records; the six other steps are refused with `invalid_proof` | [`upstream-findings/suggestions/key-attestation-rs256-accepted.md`](upstream-findings/suggestions/key-attestation-rs256-accepted.md) |
@@ -425,8 +426,29 @@ with the wallet attestation finding beside it. EUDIPLO/eudiplo#1948 has `PP_WS_S
 its main the same day (#1962, #1965); the run against main (`aee9340`) refuses every step of the four test cases with
 `invalid_client` or `invalid_proof`, in every variant. #1950 was closed by #1959, which changes the documentation only:
 EUDIPLO follows draft 08 of Attestation-Based Client Authentication and lists the PoP without `iss` as a known deviation
-from draft 07, and main issues the credential at step 4 as the reference image does. Whether the suite keeps draft 07,
-which OpenID4VCI 1.0 names, as the basis of that step is the maintainer's decision; until then the entry stays.
+from draft 07, and main issues the credential at step 4 as the reference image does.
+
+### Attestation-Based Client Authentication draft-12 (2026-12-19)
+
+The maintainer decided that the suite follows the latest draft of OAuth 2.0 Attestation-Based Client Authentication,
+draft-ietf-oauth-attestation-based-client-auth-12 of 13 October 2026, not draft 07, which OpenID4VCI 1.0 names (issuer
+catalogue section 8.12). For EUDIPLO this means:
+
+- #1950 is resolved by following the latest draft. Draft 12 defines no `iss` claim of the Client Attestation PoP JWT
+  (section 5.1) and compares the `client_id` with the `sub` of the Client Attestation JWT only (section 7.1, item 7).
+  `PP_WS_SM_ClientAttestation_025_UF` step 4 (no `iss`) and `_026_UF` step 1 (another `iss`) record the outcome (`INFO`);
+  the entries in [`known-findings.yaml`](known-findings.yaml) and the issue text are removed. EUDIPLO, which accepts a
+  PoP without `iss` and refuses one with another `iss`, passes both steps against the reference image and main.
+- New: `PP_WS_SM_ClientAttestation_024_UF` step 6 sends a WIA without `iat`, which draft 12 makes REQUIRED (section 4;
+  OPTIONAL in draft 07), and expects `invalid_client`. Not run against EUDIPLO yet; until the next run whether EUDIPLO
+  refuses it is open, and no known finding is added before it is observed.
+- The valid requests are unchanged and accepted by a Provider of either draft, a deliberate choice: the PoP still carries
+  `iss` with the `client_id` (draft 07 requires it, draft 12 ignores a claim it does not define), and the WIA carries
+  `iat` (draft 12 requires it, draft 07 allows it). The WIA carries no `iss`, as before (TS3 section 2.3.2; no claim of
+  draft 12): a Provider that implements draft 07 to the letter refuses the positive controls for that, as since
+  2026-11-17 (issuer catalogue section 8.2). A step without PoP but with a DPoP proof (`_002_UF` step 2) is the DPoP
+  combined mode of draft 12 section 7; the DPoP key of the Conformance Wallet is not the WIA's `cnf` key, so every
+  Provider has to refuse it.
 
 ## DPoP, batch, re-issuance, deferred, notification and robustness (issue 25)
 

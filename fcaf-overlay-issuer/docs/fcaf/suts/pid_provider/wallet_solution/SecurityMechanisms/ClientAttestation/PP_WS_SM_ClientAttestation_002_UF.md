@@ -8,7 +8,7 @@
 ## References
 
 - [ARF] Annex 2, WUA_25, ISSU_21, ISSU_30a
-- [Attestation-Based Client Auth] sections 4 and 5
+- [Attestation-Based Client Auth draft-12] sections 4 and 5.1
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
 - [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR-WIA-4, TR-WIA-4.1, TR-WIA-4.2, TR-WIA-4.3
 
@@ -55,5 +55,7 @@ EUDI_specific | EUDI_required
     - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
 
 ## Comments
+
+Step 2 under draft-ietf-oauth-attestation-based-client-auth-12: the request carries the WIA and a DPoP proof but no `OAuth-Client-Attestation-PoP`, which section 7 reads as the DPoP combined mode ("the receiving server MUST apply the validation rules of Section 7.3"). The DPoP key of the Conformance Wallet is not the key in the WIA's `cnf` claim, so a Provider that supports `attest_jwt_client_auth_dpop` refuses it by section 7.3, item 4, and one that does not "MUST reject the request" (section 7). Either way the request is refused; `invalid_client` is the code section 7.4 keeps as "the more general" one beside the optional `invalid_client_attestation`, which it names for keys that "do not match" and a proof of possession that "is not supported" (issuer catalogue section 8.12).
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`), `SD+AC` (`P-PID`, `P-SD`, `P-AC`).

@@ -11,7 +11,8 @@
 
 ## References
 
-- [Attestation-Based Client Auth] sections 4 and 5
+- [Attestation-Based Client Auth draft-12] sections 4 and 5.1
+- [Attestation-Based Client Auth draft-12] section 7.2
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
 - [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR-WIA-4, TR-WIA-4.1, TR-WIA-4.2, TR-WIA-4.3
 

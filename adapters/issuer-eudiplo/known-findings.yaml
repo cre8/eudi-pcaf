@@ -33,7 +33,7 @@
 #
 # Findings of the run of 2026-12-18 against the reference image (README, "After the audit corrections of 2026-12-17" and
 # the table of PP_WS_SM_ClientAttestation_020_UF to _027_UF), reported upstream the same day as EUDIPLO/eudiplo#1948 to
-# #1951 (upstream-findings/README.md; the text of #1950 is kept there). Each finding has an entry for the PID Provider
+# #1951 (upstream-findings/README.md). Each finding has an entry for the PID Provider
 # test case and one, under the AP_* id, for its Attestation Provider form in Q, PB and E; both hold for every variant
 # the test case runs in:
 # - #1948: PP_WS_SM_ClientAttestation_020_UF and PP_WS_SM_KeyAttestation_017_UF, steps 6 to 8 of each (the CA
@@ -41,21 +41,26 @@
 # - #1949: PP_WS_SM_ClientAttestation_027_UF step 1 and PP_WS_SM_KeyAttestation_020_UF step 1 (an attestation without
 #   its status object is accepted in the strict status check mode; basis profile).
 # - #1950: PP_WS_SM_ClientAttestation_025_UF step 4 (a Client Attestation PoP without iss is accepted; a requirement of
-#   draft 07 of Attestation-Based Client Authentication only).
+#   draft 07 of Attestation-Based Client Authentication only). No entry since 2026-12-19, see below.
 # - #1951: PP_WS_SH_Encoding_001_UF step 1 and PP_WS_SH_Encoding_006_UF step 3 (HTTP 400 with the framework body
 #   "error":"Bad Request" for a credential request with truncated JSON; minor).
 # PP_WS_MS_Metadata_014 was no finding: the adapter set no scope. It gives every configuration one since 2026-12-18.
 #
 # Run of 2026-12-18 against EUDIPLO's main (ghcr.io/eudiplo/eudiplo:main, 11.2.0-main.aee9340, revision aee9340; 1261
-# PASS, 49 NOT APPLICABLE, 8 FAIL, all of them #1950): every entry below but #1950 is fixed on main and its test cases
-# pass there in every variant, while the reference image (reference.env, 7586139) still fails them. The entries stay
-# until the reference image moves (README, "Reference image"), as the Deferred_001 entry did; the nightly run names them
-# as known findings that no longer fail. Fixed by: #1759 by EUDIPLO/eudiplo#1759 (46f6729); #1847 by EUDIPLO/eudiplo#1850
+# PASS, 49 NOT APPLICABLE, 8 FAIL, all of them #1950): every entry below is fixed on main and its test cases pass there
+# in every variant, while the reference image (reference.env, 7586139) still fails them. The entries stay until the
+# reference image moves (README, "Reference image"), as the Deferred_001 entry did; the nightly run names them as known
+# findings that no longer fail. Fixed by: #1759 by EUDIPLO/eudiplo#1759 (46f6729); #1847 by EUDIPLO/eudiplo#1850
 # (19dc34d), with #1851 and #1853; #1948 by EUDIPLO/eudiplo#1962 (3b832ce); #1949 by EUDIPLO/eudiplo#1965 (596d3c2);
-# #1951 by EUDIPLO/eudiplo#1958 (e618e52). #1950 was closed by EUDIPLO/eudiplo#1959 (a4714f4), which changes the
-# documentation only: EUDIPLO follows draft 08 of Attestation-Based Client Authentication and lists the PoP without iss
-# as a known deviation from draft 07. PP_WS_SM_ClientAttestation_025_UF step 4 still fails on main, in both grants and
-# every variant, so that entry holds for both jobs.
+# #1951 by EUDIPLO/eudiplo#1958 (e618e52).
+#
+# #1950 has no entry since 2026-12-19: it was resolved by following the latest draft. EUDIPLO closed it with
+# EUDIPLO/eudiplo#1959 (a4714f4), a documentation change that names draft 08 of Attestation-Based Client
+# Authentication. The suite follows draft-ietf-oauth-attestation-based-client-auth-12, the latest draft, since then
+# (issuer catalogue section 8.12): the draft defines no iss claim of the Client Attestation PoP JWT (section 5.1) and
+# compares the client_id with the sub of the Client Attestation JWT only (section 7.1, item 7).
+# PP_WS_SM_ClientAttestation_025_UF step 4 and _026_UF step 1 therefore record the outcome (INFO) and fail neither
+# against the reference image nor main.
 
 - testCase: PP_WS_IA_Deferred_001
   finding: >-
@@ -162,25 +167,6 @@
     yet in the reference image.
   reference: EUDIPLO/eudiplo#1949
   basis: profile
-
-- testCase: PP_WS_SM_ClientAttestation_025_UF
-  finding: >-
-    A Client Attestation PoP JWT without iss is accepted at the token endpoint and the pushed authorization request,
-    and the credential is issued (step 4). Attestation-Based Client Authentication draft 07, which OpenID4VCI 1.0
-    names, requires the claim (sections 5.2 and 9, items 3 and 13); draft 08 removed it. Not fixed: EUDIPLO closed
-    the issue with EUDIPLO/eudiplo#1959, a documentation change that names draft 08 and lists this as a deviation from
-    draft 07; EUDIPLO's main (aee9340) fails the step as the reference image does.
-  reference: EUDIPLO/eudiplo#1950
-  basis: confirmed
-- testCase: AP_WS_SM_ClientAttestation_025_UF
-  finding: >-
-    A Client Attestation PoP JWT without iss is accepted at the token endpoint and the pushed authorization request,
-    and the credential is issued (step 4). Attestation-Based Client Authentication draft 07, which OpenID4VCI 1.0
-    names, requires the claim (sections 5.2 and 9, items 3 and 13); draft 08 removed it. Not fixed: EUDIPLO closed
-    the issue with EUDIPLO/eudiplo#1959, a documentation change that names draft 08 and lists this as a deviation from
-    draft 07; EUDIPLO's main (aee9340) fails the step as the reference image does.
-  reference: EUDIPLO/eudiplo#1950
-  basis: confirmed
 
 - testCase: PP_WS_SH_Encoding_001_UF
   finding: >-

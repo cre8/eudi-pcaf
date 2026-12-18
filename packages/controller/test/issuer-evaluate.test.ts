@@ -166,7 +166,7 @@ describe('REJ at the request that carried the fault', () => {
   it('names the request of every fault and reused artifact the definitions expect a rejection for', () => {
     expect(faultRequests('wia.signature-bitflip', 'pre-authorized_code')).toEqual(['token']);
     // Authorization code flow: the pushed authorization request carries the WIA and its PoP first and must refuse them
-    // (RFC 9126 section 2.1; draft-ietf-oauth-attestation-based-client-auth-07 section 6.4).
+    // (RFC 9126 section 2.1; draft-ietf-oauth-attestation-based-client-auth-12 sections 7.1 and 7.2).
     expect(faultRequests('wia.signature-bitflip', 'authorization_code')).toEqual(['par']);
     expect(faultRequests('wia-pop.other-key', 'authorization_code')).toEqual(['par']);
     expect(faultRequests('wia.missing', 'authorization_code')).toEqual(['par']);

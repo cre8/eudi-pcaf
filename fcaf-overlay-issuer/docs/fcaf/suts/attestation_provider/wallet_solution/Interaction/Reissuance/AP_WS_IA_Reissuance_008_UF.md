@@ -10,7 +10,7 @@
 
 - [RFC 6749] sections 5.2 and 6
 - [HAIP] section 4.4.1
-- [Attestation-Based Client Auth] section 6.2
+- [Attestation-Based Client Auth draft-12] sections 7, 7.1, 7.2 and 10.3
 - [ARF] Annex 2, ISSU_21, ISSU_65
 - [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 

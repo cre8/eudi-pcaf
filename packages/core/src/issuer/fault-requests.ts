@@ -29,9 +29,10 @@ export const issuanceRequestIndex = (request: string): number => ISSUANCE_REQUES
  *
  * - The WIA and its PoP authenticate the client. In the pre-authorized code flow they travel at the token request. In
  *   the authorization code flow the pushed authorization request carries them first, and the Authorization Server
- *   authenticates the client there "in the same way as at the token endpoint" (RFC 9126 section 2.1; draft-ietf-oauth-
- *   attestation-based-client-auth-07 section 6.4: "The Authorization Server MUST perform all of the checks outlined in
- *   Section 6.2 for a received PAR request"; HAIP 1.0 section 4.3). The rejection is therefore judged at the pushed
+ *   authenticates the client there "in the same way as at the token endpoint" (RFC 9126 section 2.1; HAIP 1.0 section
+ *   4.3; draft-ietf-oauth-attestation-based-client-auth-12 sections 7.1 and 7.2: "the receiving server MUST ensure the
+ *   following conditions and rules are met", for any request that carries the attestation; draft 07 had a section on
+ *   the PAR endpoint, 6.4, which draft 08 dropped). The rejection is therefore judged at the pushed
  *   authorization request: a Provider that accepts it and refuses only the token request has accepted the fault once.
  * - The status of a WIA (`wia-status`, or a fault that leaves the Provider without a status reference, `beforeIssuing`)
  *   is to be checked "before issuing" (ISSU_21), which no specification ties to one endpoint: every request of the

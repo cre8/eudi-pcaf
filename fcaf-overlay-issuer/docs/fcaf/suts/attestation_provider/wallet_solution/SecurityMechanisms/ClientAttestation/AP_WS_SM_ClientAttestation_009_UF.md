@@ -11,8 +11,8 @@
 
 ## References
 
-- [Attestation-Based Client Auth] sections 4 and 5
-- [Attestation-Based Client Auth] section 12.1
+- [Attestation-Based Client Auth draft-12] sections 4 and 5.1
+- [Attestation-Based Client Auth draft-12] sections 7.2 and 12.1
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
 - [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR-WIA-4, TR-WIA-4.1, TR-WIA-4.2, TR-WIA-4.3
 
@@ -67,7 +67,7 @@ EUDI_generic | EUDI_required
 3. Per variant:
     - `SD+PA+Q`, `SD+PA+PB`, `SD+PA+E`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
     - `SD+AC+Q`, `SD+AC+PB`, `SD+AC+E`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
-4. Whether the Provider rejects the replayed PoP is recorded; HTTP 5xx fails. draft-ietf-oauth-attestation-based-client-auth-08 section 12.1: "An Authorization Server SHOULD implement measures to detect replay attacks", with a `jti` list as one RECOMMENDED option; no MUST.
+4. Whether the Provider rejects the replayed PoP is recorded; HTTP 5xx fails. draft-ietf-oauth-attestation-based-client-auth-12 section 12.1: "An Authorization Server or Resource Server SHOULD implement measures to detect replay attacks", with a list of witnessed `jti` values as one RECOMMENDED option; no MUST (section 7.2, item 8: additional replay checks "might need to be applied").
 
 ## Comments
 

@@ -8,7 +8,7 @@
 ## References
 
 - [OpenID4VCI] Appendix E
-- [Attestation-Based Client Auth] sections 4 and 5
+- [Attestation-Based Client Auth draft-12] section 4
 - [RFC7519] sections 4.1.4 and 4.1.5
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
 - [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR-WIA-4, TR-WIA-4.1, TR-WIA-4.2, TR-WIA-4.3
@@ -56,5 +56,7 @@ EUDI_generic | EUDI_required
     - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
 
 ## Comments
+
+draft-ietf-oauth-attestation-based-client-auth-12 section 4: "The Authorization Server or Resource Server MUST reject any JWT with an expiration time that has passed, subject to allowable clock skew between systems." Draft 12 no longer lists `nbf` (draft 07 section 5.1 did, OPTIONAL); step 2 rests on the rule of the same section, "The Authorization Server or Resource Server MUST reject a JWT that is not valid in all other respects per "JSON Web Token (JWT)" [RFC7519]", and RFC 7519 section 4.1.5: before `nbf` the JWT "MUST NOT be accepted for processing" (issuer catalogue section 8.12).
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`), `SD+AC` (`P-PID`, `P-SD`, `P-AC`).

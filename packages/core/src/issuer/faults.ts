@@ -198,6 +198,9 @@ export const ISSUER_FAULTS = {
   'wia.cnf-missing': wia('wia-format', 'its WIA carries no `cnf` claim', `${CA}_024_UF`),
   'wia.exp-missing': wia('wia-format', 'its WIA carries no `exp` claim', `${CA}_024_UF`),
   'wia.sub-missing': wia('wia-format', 'its WIA carries no `sub` claim', `${CA}_024_UF`),
+  // Attestation-Based Client Auth draft-12 (issuer catalogue section 8.12): `iat` of the Client Attestation JWT is
+  // REQUIRED since draft 12 (section 4); it was OPTIONAL in draft 07 (section 5.1).
+  'wia.iat-missing': wia('wia-format', 'its WIA carries no `iat` claim', `${CA}_024_UF`),
   'wia.typ-missing': wia('wia-format', 'the header of its WIA has no `typ` member', `${CA}_024_UF`),
   'wia.exp-string': wia('wia-format', 'the `exp` claim of its WIA is its valid value as a JSON string instead of a JSON number', `${CA}_024_UF`),
   'wia.client-status-missing': { ...wia('wia-format', 'its WIA carries no `client_status` claim, and so no status reference', `${CA}_027_UF`), beforeIssuing: true },
@@ -245,10 +248,14 @@ export const ISSUER_FAULTS = {
   'wia-pop.aud-missing': pop('wia-pop', "its WIA's PoP carries no `aud` claim", `${CA}_025_UF`),
   'wia-pop.jti-missing': pop('wia-pop', "its WIA's PoP carries no `jti` claim", `${CA}_025_UF`),
   'wia-pop.iat-missing': pop('wia-pop', "its WIA's PoP carries no `iat` claim", `${CA}_025_UF`),
-  'wia-pop.iss-missing': pop('wia-pop', "its WIA's PoP carries no `iss` claim", `${CA}_025_UF`),
+  // Not a fault since issuer catalogue section 8.12: draft-ietf-oauth-attestation-based-client-auth-12 defines no `iss`
+  // claim of the PoP (section 5.1, `aud`, `jti`, `iat` and `challenge`), and its client_id rule compares the `sub` of the
+  // Client Attestation JWT only (sections 7.1, item 7, and 7.5). Draft 07 required it (sections 5.2 and 9, items 3 and
+  // 13). `null`: the reference validator accepts either PoP, and the catalogue records the outcome (`INFO`).
+  'wia-pop.iss-missing': pop(null, "its WIA's PoP carries no `iss` claim", `${CA}_025_UF`),
   'wia-pop.typ-missing': pop('wia-pop', "the header of its WIA's PoP has no `typ` member", `${CA}_025_UF`),
   'wia-pop.iat-string': pop('wia-pop', "the `iat` claim of its WIA's PoP is its valid value as a JSON string instead of a JSON number", `${CA}_025_UF`),
-  'wia-pop.iss-other': pop('wia-pop', "the `iss` claim of its WIA's PoP is `other-wallet-unit`, while the request and the WIA's `sub` carry the `client_id` of the Wallet Unit", `${CA}_026_UF`),
+  'wia-pop.iss-other': pop(null, "the `iss` claim of its WIA's PoP is `other-wallet-unit`, while the request and the WIA's `sub` carry the `client_id` of the Wallet Unit", `${CA}_026_UF`),
   'wia-pop.iat-future': pop('wia-pop', "the `iat` claim of its WIA's PoP is the current time plus `T_skew` plus one hour", `${CA}_026_UF`),
 
   // KA, sent in the `key_attestation` header of the key proof.
@@ -558,6 +565,7 @@ export const ISSUER_REQUEST_STIMULI: IssuerStimulus[] = [
   { testCase: `${CA}_022_UF`, stimulus: 'Payload changed after signing; PoP signature corrupted; PoP key in a `jwk` header', faults: ['wia.payload-modified', 'wia-pop.signature-bitflip', 'wia-pop.payload-modified', 'wia-pop.jwk-header'] },
   { testCase: `${CA}_023_UF`, stimulus: 'Two parts; four parts', faults: ['wia.two-part', 'wia.four-part', 'wia-pop.two-part', 'wia-pop.four-part'] },
   { testCase: `${CA}_024_UF`, stimulus: 'WIA without `cnf`, `exp`, `sub`, `typ`; `exp` as a string', faults: ['wia.cnf-missing', 'wia.exp-missing', 'wia.sub-missing', 'wia.typ-missing', 'wia.exp-string'] },
+  { testCase: `${CA}_024_UF`, stimulus: 'WIA without `iat` (draft 12, §8.12)', faults: ['wia.iat-missing'] },
   { testCase: `${CA}_025_UF`, stimulus: 'PoP without `aud`, `jti`, `iat`, `iss`, `typ`; `iat` as a string', faults: ['wia-pop.aud-missing', 'wia-pop.jti-missing', 'wia-pop.iat-missing', 'wia-pop.iss-missing', 'wia-pop.typ-missing', 'wia-pop.iat-string'] },
   { testCase: `${CA}_026_UF`, stimulus: 'PoP `iss` other than the `client_id`; `iat` in the future', faults: ['wia-pop.iss-other', 'wia-pop.iat-future'] },
   { testCase: `${CA}_027_UF`, stimulus: 'No `client_status`; `idx` beyond the list', faults: ['wia.client-status-missing', 'wia.status-idx-out-of-range'] },

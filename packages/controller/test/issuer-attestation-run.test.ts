@@ -314,7 +314,14 @@ describe('the attestation and proof test cases against a Provider that decides w
   it('judges a fault of the WIA or its PoP at the token request, and in the authorization code flow at the pushed authorization request', () => {
     for (const id of ['003_UF', '008_UF', '017_UF', '021_UF', '022_UF', '024_UF', '025_UF', '026_UF']) {
       // `021_UF` step 2, the WIA signed with RS256, is recorded (issuer catalogue section 8.10); the reference validator refuses it.
-      const recorded = (request: string, index: number) => (id === '021_UF' && index === 1 ? `PASS: recorded: ended at ${request} HTTP 401 error invalid_client` : `PASS: rejected at ${request}: HTTP 401, error invalid_client`);
+      // `025_UF` step 4 and `026_UF` step 1, a PoP without `iss` or with another `iss`, are recorded (section 8.12): the
+      // reference validator follows Attestation-Based Client Auth draft-12, which defines no `iss` of the PoP, and issues.
+      const recorded = (request: string, index: number) =>
+        id === '021_UF' && index === 1
+          ? `PASS: recorded: ended at ${request} HTTP 401 error invalid_client`
+          : (id === '025_UF' && index === 3) || (id === '026_UF' && index === 0)
+            ? 'PASS: recorded: issued 1 credential(s)'
+            : `PASS: rejected at ${request}: HTTP 401, error invalid_client`;
       steps(resultOf(report, `${CA}${id}`)).forEach((step, index) => expect(step, id).toBe(recorded('token', index)));
       steps(resultOf(report, `${CA}${id}`, 'SD+AC')).forEach((step, index) => expect(step, id).toBe(recorded('par', index)));
     }

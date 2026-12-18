@@ -27,7 +27,10 @@ export const TYP = {
   keyAttestation: 'key-attestation+jwt',
 } as const;
 
-/** Claims of the WIA: Attestation-Based Client Authentication, OpenID4VCI 1.0 Appendix E, and TS3 section 2.3.1. */
+/**
+ * Claims of the WIA: Attestation-Based Client Authentication draft-12 section 4 (`sub`, `exp`, `cnf`, `iat` REQUIRED; no
+ * `iss` or `nbf` since draft 08), OpenID4VCI 1.0 Appendix E, and TS3 section 2.3.1.
+ */
 export const WIA_CLAIMS = {
   issuer: 'iss',
   /** The `client_id` of the Wallet Instance. */
@@ -44,14 +47,20 @@ export const WIA_CLAIMS = {
   clientStatus: 'client_status',
 } as const;
 
-/** Claims of the WIA's proof of possession (Attestation-Based Client Authentication). */
+/**
+ * Claims of the WIA's proof of possession: draft-ietf-oauth-attestation-based-client-auth-12 section 5.1 defines `aud`,
+ * `jti`, `iat` (REQUIRED) and `challenge` (OPTIONAL). `iss` is no claim of the PoP since draft 08; the Conformance
+ * Wallet still sends it with the `client_id`, which draft 07 requires (sections 5.2 and 9, item 13) and draft 12 ignores
+ * ("All claims that are not understood by implementations MUST be ignored"), so that a Provider of either draft accepts
+ * the valid PoP (issuer catalogue section 8.12).
+ */
 export const POP_CLAIMS = {
   issuer: 'iss',
   audience: 'aud',
   jwtId: 'jti',
   issuedAt: 'iat',
   expiresAt: 'exp',
-  nonce: 'nonce',
+  challenge: 'challenge',
 } as const;
 
 /** Claims of the KA: OpenID4VCI 1.0 Appendix D.1, and TS3 section 2.3.2. */

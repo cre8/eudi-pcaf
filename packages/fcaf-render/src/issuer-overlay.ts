@@ -55,7 +55,7 @@ export const ISSUER_TECHNOLOGY: Record<string, string> = {
   HAIP: 'Every Provider; [HAIP] section 4.',
   'SD-JWT VC': 'Follows ICS-02 (`P-SD`); [SD-JWT VC draft-28].',
   'ISO/IEC 18013-5 mdoc': 'Follows ICS-02 (`P-MD`); [ISO/IEC 18013-5].',
-  'Attestation-Based Client Authentication': 'Every Provider; Wallet Instance Attestation as client authentication, [IETF draft-attestation-based-client-auth].',
+  'Attestation-Based Client Authentication': 'Every Provider; Wallet Instance Attestation as client authentication, [Attestation-Based Client Auth draft-12].',
   'Token Status List': 'Follows ICS-05 (`P-REV`); [Token Status List].',
   HTTP: 'Every Provider that publishes status lists or identifier lists.',
   // Issue 26: PP_Inf_SM_TrustMechanisms

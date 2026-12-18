@@ -42,7 +42,7 @@ Surrogate items that select test cases through their Technology section.
 | N/A | SD-JWT VC | Yes/No | Follows ICS-02 (`P-SD`); [SD-JWT VC draft-28]. |
 | N/A | ISO/IEC 18013-5 mdoc | Yes/No | Follows ICS-02 (`P-MD`); [ISO/IEC 18013-5]. |
 | N/A | HAIP | Yes/No | Every Provider; [HAIP] section 4. |
-| N/A | Attestation-Based Client Authentication | Yes/No | Every Provider; Wallet Instance Attestation as client authentication, [IETF draft-attestation-based-client-auth]. |
+| N/A | Attestation-Based Client Authentication | Yes/No | Every Provider; Wallet Instance Attestation as client authentication, [Attestation-Based Client Auth draft-12]. |
 | N/A | Token Status List | Yes/No | Follows ICS-05 (`P-REV`); [Token Status List]. |
 | N/A | HTTP | Yes/No | Every Provider that publishes status lists or identifier lists. |
 | N/A | ETSI TS 119 602 LoTE | Yes/No | Every Provider; the Wallet Provider list `TL-WP`, [ETSI TS 119 602]. |

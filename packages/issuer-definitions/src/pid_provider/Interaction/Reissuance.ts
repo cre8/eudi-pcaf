@@ -28,7 +28,7 @@ const reissuance002 = (format: FormatVariant, grant: GrantVariant) =>
     variants: [format, grant],
     control: MAIN,
     objective: 'Verify that the PID Provider rejects a refresh token presented by another Wallet Unit than the one it was issued to.',
-    references: ['[ARF] Annex 2, ISSU_65', '[RFC 6749] sections 6 and 10.4', '[RFC 9449] section 5'],
+    references: ['[ARF] Annex 2, ISSU_65', '[RFC 6749] sections 6 and 10.4', '[RFC 9449] section 5', '[Attestation-Based Client Auth draft-12] section 10.3'],
     profile: profileOf(format, grant, 'P-REISS'),
     relevancy: relevancy.specificRequired,
     technology: technologyOf(format),
@@ -43,6 +43,7 @@ const reissuance002 = (format: FormatVariant, grant: GrantVariant) =>
     ],
     comments: [
       'The Wallet Unit authenticates with its WIA (a confidential client), so RFC 9449 section 5 does not bind its refresh token to the DPoP key: "Refresh tokens issued to confidential clients ... are not bound to the DPoP proof public key", they are bound to the client (RFC 6749 sections 6 and 10.4). The test therefore presents the refresh token as another client, `CW-2`, as the catalogue words the stimulus; a refresh with the same client and a new DPoP key is not a fault (spec review 2026-11-20, issuer catalogue section 8.3).',
+      'draft-ietf-oauth-attestation-based-client-auth-12 section 10.3 binds the refresh token to the Client Instance: "Authorization Servers issuing a refresh token in response to a token request using the client attestation mechanism defined by this specification MUST bind the refresh token to the Client Instance", and "the refresh token MUST be bound to the Client Instance Key" unless a profile says otherwise. `CW-2` is another Client Instance with another key, so the expected rejection holds (draft 07 section 10.3 said the same; issuer catalogue section 8.12).',
     ],
   });
 
@@ -190,7 +191,7 @@ const reissuance008 = (format: FormatVariant, grant: GrantVariant) =>
     variants: [format, grant],
     control: MAIN,
     objective: 'Verify that the PID Provider rejects a refresh request without client authentication: one without the WIA and its PoP, and one with the WIA and no PoP.',
-    references: ['[RFC 6749] sections 5.2 and 6', '[HAIP] section 4.4.1', '[Attestation-Based Client Auth] section 6.2', '[ARF] Annex 2, ISSU_21, ISSU_65'],
+    references: ['[RFC 6749] sections 5.2 and 6', '[HAIP] section 4.4.1', '[Attestation-Based Client Auth draft-12] sections 7, 7.1, 7.2 and 10.3', '[ARF] Annex 2, ISSU_21, ISSU_65'],
     profile: profileOf(format, grant, 'P-REISS'),
     relevancy: relevancy.specificRequired,
     technology: technologyOf(format),

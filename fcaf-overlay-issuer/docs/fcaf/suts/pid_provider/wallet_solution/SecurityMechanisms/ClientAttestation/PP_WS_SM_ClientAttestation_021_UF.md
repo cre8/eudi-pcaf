@@ -9,7 +9,7 @@
 
 - [ARF] Annex 2, WUA_04, OIA_03
 - [TS3] section 2.6
-- [Attestation-Based Client Auth] sections 6.2, 6.4 and 9
+- [Attestation-Based Client Auth draft-12] sections 7.1 and 7.2
 - [RFC 8725] sections 3.1 and 3.2
 - [RFC 9126] section 2.1
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
@@ -62,7 +62,7 @@ EUDI_specific | EUDI_required
 1. Per variant:
     - `SD+PA`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client` or `invalid_request`; never HTTP 5xx.
     - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client` or `invalid_request`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
-2. Whether the Provider rejects the request or issues the PID is recorded; HTTP 5xx fails. TS3 section 2.6 has the Wallet Provider sign a WIA with `ES256`, `ES384` or `ES512` ("No other curve-algorithm combinations are allowed for these purposes") and the Provider "support all of these". For the Provider, draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 4, requires that `alg` "indicates a registered asymmetric digital signature algorithm", "is not none", "is supported by the application, and is acceptable per local policy": `RS256` is such an algorithm, and what the application supports is its own choice. Rejecting a WIA signed with an algorithm outside the `client_attestation_signing_alg_values_supported` the Provider publishes (`invalid_client`) is the hardened behaviour, and what the reference validator does.
+2. Whether the Provider rejects the request or issues the PID is recorded; HTTP 5xx fails. TS3 section 2.6 has the Wallet Provider sign a WIA with `ES256`, `ES384` or `ES512` ("No other curve-algorithm combinations are allowed for these purposes") and the Provider "support all of these". For the Provider, draft-ietf-oauth-attestation-based-client-auth-12 section 7.1, item 3, requires that the `alg` of the Client Attestation JWT "contains a registered algorithm [IANA.JOSE.ALGS], is not none, is supported by the application, and is acceptable per local policy" (draft 07 section 9, item 4, asked for "a registered asymmetric digital signature algorithm"): `RS256` is such an algorithm, and what the application supports is its own choice. Rejecting a WIA signed with an algorithm outside the `client_attestation_signing_alg_values_supported` the Provider publishes (`invalid_client`) is the hardened behaviour, and what the reference validator does.
 3. Per variant:
     - `SD+PA`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client` or `invalid_request`; never HTTP 5xx.
     - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client` or `invalid_request`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
@@ -75,12 +75,12 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-The two steps with `alg` `none` also pass with `invalid_request`, as the unsecured DPoP proof of `PP_WS_SM_TokenBinding_014_UF` does: the JWT has an empty signature part, a Provider that reads the header as a signed compact JWS refuses the value before it reads `alg`, and RFC 6749 section 5.2 has `invalid_request` for a request that is "otherwise malformed". draft-ietf-oauth-attestation-based-client-auth-07 section 6.2 names `invalid_client` as "the more general" code without requiring it (issuer catalogue section 8.10).
+The two steps with `alg` `none` also pass with `invalid_request`, as the unsecured DPoP proof of `PP_WS_SM_TokenBinding_014_UF` does: the JWT has an empty signature part, a Provider that reads the header as a signed compact JWS refuses the value before it reads `alg`, and RFC 6749 section 5.2 has `invalid_request` for a request that is "otherwise malformed". draft-ietf-oauth-attestation-based-client-auth-12 section 7.4 names `invalid_client` as "the more general" code without requiring it (issuer catalogue sections 8.10 and 8.12).
 
-Complements `PP_WS_SM_ClientAttestation_014_UF` (`ES256K` and `HS256` on the WIA). draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 4: the `alg` of both JWTs "indicates a registered asymmetric digital signature algorithm", "is not none"; TS3 section 2.6 allows `ES256`, `ES384` and `ES512` only.
+Complements `PP_WS_SM_ClientAttestation_014_UF` (`ES256K` and `HS256` on the WIA). draft-ietf-oauth-attestation-based-client-auth-12 sections 7.1 and 7.2, item 3: the `alg` of each JWT "is not none"; section 5.1: the PoP "MUST be digitally signed using an asymmetric cryptographic algorithm", so `HS256` fails it; TS3 section 2.6 allows `ES256`, `ES384` and `ES512` only.
 
 In the `ES256K` step the WIA is valid and names the secp256k1 key in `cnf`, so the algorithm of the PoP is the only difference; in the `RS256` step the RSA certificate is issued under the anchor of `WP-A`.
 
-Step 2 is informational (the rule of issuer catalogue section 8.3, as `PP_WS_SM_KeyAttestation_018_UF` step 3 for the KA): the WIA is validly signed with `RS256`, a registered asymmetric algorithm, by an RSA certificate under the listed anchor. TS3 section 2.6 binds the Wallet Provider that signs; item 4 of section 9 of the draft leaves the choice among such algorithms to the Provider.
+Step 2 is informational (the rule of issuer catalogue section 8.3, as `PP_WS_SM_KeyAttestation_018_UF` step 3 for the KA): the WIA is validly signed with `RS256`, a registered asymmetric algorithm, by an RSA certificate under the listed anchor. TS3 section 2.6 binds the Wallet Provider that signs; item 3 of section 7.1 of the draft leaves the choice of algorithm to the Provider.
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`), `SD+AC` (`P-PID`, `P-SD`, `P-AC`).

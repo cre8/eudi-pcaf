@@ -22,10 +22,16 @@ import {
   securityTestCase,
 } from './attestations';
 
-const ACBA = '[Attestation-Based Client Auth] sections 4 and 5';
+/** draft-ietf-oauth-attestation-based-client-auth-12 (issuer catalogue section 8.12): the Client Attestation JWT and its PoP. */
+const ACBA = '[Attestation-Based Client Auth draft-12] sections 4 and 5.1';
+const DRAFT = '[Attestation-Based Client Auth draft-12]';
 const OPENID4VCI = '[OpenID4VCI] Appendix E';
-/** draft-ietf-oauth-attestation-based-client-auth-07: the checks an Authorization Server MUST make, also for a pushed authorization request. */
-const ACBA_CHECKS = '[Attestation-Based Client Auth] sections 6.2, 6.4 and 9';
+/**
+ * draft-ietf-oauth-attestation-based-client-auth-12 sections 7.1 and 7.2: the checks "the receiving server MUST ensure",
+ * also for a pushed authorization request, where RFC 9126 section 2.1 has the client authenticated "in the same way as at
+ * the token endpoint" (draft 07 section 6.4 said so itself; draft 08 dropped that section).
+ */
+const ACBA_CHECKS = '[Attestation-Based Client Auth draft-12] sections 7.1 and 7.2';
 const PAR = '[RFC 9126] section 2.1';
 const PATH = '[RFC 5280] section 6.1';
 /** The test cases whose result does not depend on the request that carries the WIA: they run in the pre-authorized code flow only. */
@@ -42,7 +48,11 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
    * binds the Wallet Provider; none has the Provider refuse an asymmetric algorithm it is able to verify.
    */
   const rs256Info = recordedOutcome(
-    'TS3 section 2.6 has the Wallet Provider sign a WIA with `ES256`, `ES384` or `ES512` ("No other curve-algorithm combinations are allowed for these purposes") and the Provider "support all of these". For the Provider, draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 4, requires that `alg` "indicates a registered asymmetric digital signature algorithm", "is not none", "is supported by the application, and is acceptable per local policy": `RS256` is such an algorithm, and what the application supports is its own choice. Rejecting a WIA signed with an algorithm outside the `client_attestation_signing_alg_values_supported` the Provider publishes (`invalid_client`) is the hardened behaviour, and what the reference validator does.',
+    'TS3 section 2.6 has the Wallet Provider sign a WIA with `ES256`, `ES384` or `ES512` ("No other curve-algorithm combinations are allowed for these purposes") and the Provider "support all of these". For the Provider, draft-ietf-oauth-attestation-based-client-auth-12 section 7.1, item 3, requires that the `alg` of the Client Attestation JWT "contains a registered algorithm [IANA.JOSE.ALGS], is not none, is supported by the application, and is acceptable per local policy" (draft 07 section 9, item 4, asked for "a registered asymmetric digital signature algorithm"): `RS256` is such an algorithm, and what the application supports is its own choice. Rejecting a WIA signed with an algorithm outside the `client_attestation_signing_alg_values_supported` the Provider publishes (`invalid_client`) is the hardened behaviour, and what the reference validator does.',
+  );
+  /** A PoP without `iss`, or with another `iss`: draft 07 refuses it, draft 12 defines no `iss` of the PoP (issuer catalogue section 8.12). */
+  const popIssInfo = recordedOutcome(
+    'draft-ietf-oauth-attestation-based-client-auth-12 defines no `iss` claim of the Client Attestation PoP JWT (section 5.1: `aud`, `jti`, `iat`, `challenge`; "All claims that are not understood by implementations MUST be ignored") and compares the `client_id` with the `sub` of the Client Attestation JWT only (section 7.1, item 7). Draft 07, which OpenID4VCI 1.0 names, required `iss` and its match with the `client_id` (sections 5.2 and 9, items 3 and 13). A rejection conforms to draft 07, an issuance to draft 12; both are recorded.',
   );
   /** `REJ` without an error code, at the same request: for a WIA or PoP that the Provider may refuse as malformed (`invalid_request`) or as failed client authentication (`invalid_client`). */
   const anyCode = clientRejected(grant, null);
@@ -61,6 +71,9 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
       objective: `Verify that the PID Provider rejects a request without WIA, or with a WIA but without its PoP, ${where}.`,
       references: ['[ARF] Annex 2, WUA_25, ISSU_21, ISSU_30a', ACBA],
       steps: [faultStep(format, grant, 'wia.missing', invalidClient), faultStep(format, grant, 'wia-pop.missing', invalidClient)],
+      comments: [
+        'Step 2 under draft-ietf-oauth-attestation-based-client-auth-12: the request carries the WIA and a DPoP proof but no `OAuth-Client-Attestation-PoP`, which section 7 reads as the DPoP combined mode ("the receiving server MUST apply the validation rules of Section 7.3"). The DPoP key of the Conformance Wallet is not the key in the WIA\'s `cnf` claim, so a Provider that supports `attest_jwt_client_auth_dpop` refuses it by section 7.3, item 4, and one that does not "MUST reject the request" (section 7). Either way the request is refused; `invalid_client` is the code section 7.4 keeps as "the more general" one beside the optional `invalid_client_attestation`, which it names for keys that "do not match" and a proof of possession that "is not supported" (issuer catalogue section 8.12).',
+      ],
     }),
     testCase(format, grant, {
       id: id('003_UF'),
@@ -101,21 +114,24 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
     testCase(format, grant, {
       id: id('007_UF'),
       objective: `Verify that the PID Provider rejects an expired WIA, and a WIA that is not yet valid beyond \`T_skew\`, ${where}.`,
-      references: [OPENID4VCI, ACBA, '[RFC7519] sections 4.1.4 and 4.1.5'],
+      references: [OPENID4VCI, `${DRAFT} section 4`, '[RFC7519] sections 4.1.4 and 4.1.5'],
       relevancy: relevancy.genericRequired,
       steps: [faultStep(format, grant, 'wia.exp-past', invalidClient), faultStep(format, grant, 'wia.nbf-future', invalidClient)],
+      comments: [
+        'draft-ietf-oauth-attestation-based-client-auth-12 section 4: "The Authorization Server or Resource Server MUST reject any JWT with an expiration time that has passed, subject to allowable clock skew between systems." Draft 12 no longer lists `nbf` (draft 07 section 5.1 did, OPTIONAL); step 2 rests on the rule of the same section, "The Authorization Server or Resource Server MUST reject a JWT that is not valid in all other respects per "JSON Web Token (JWT)" [RFC7519]", and RFC 7519 section 4.1.5: before `nbf` the JWT "MUST NOT be accepted for processing" (issuer catalogue section 8.12).',
+      ],
     }),
     testCase(format, grant, {
       id: id('008_UF'),
       objective: `Verify that the PID Provider rejects a PoP signed with a key other than the WIA's \`cnf\` key ${where}.`,
-      references: [ACBA],
+      references: [ACBA, `${DRAFT} section 7.2`],
       relevancy: relevancy.genericRequired,
       steps: [faultStep(format, grant, 'wia-pop.other-key', invalidClient)],
     }),
     testCase(format, grant, {
       id: id('009_UF'),
       objective: `Verify that the PID Provider rejects a PoP with a wrong \`aud\` or a stale \`iat\` ${where}, and record whether it detects a \`jti\` it has seen before.`,
-      references: [ACBA, '[Attestation-Based Client Auth] section 12.1'],
+      references: [ACBA, `${DRAFT} sections 7.2 and 12.1`],
       relevancy: relevancy.genericRequired,
       steps: [
         validStep(format, grant, { why: 'its PoP `jti` is replayed in the last step' }),
@@ -123,7 +139,7 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
         faultStep(format, grant, 'wia-pop.iat-stale', invalidClient),
         faultStep(format, grant, 'wia-pop.jti-replayed', {
           codes: ['INFO'],
-          text: 'Whether the Provider rejects the replayed PoP is recorded; HTTP 5xx fails. draft-ietf-oauth-attestation-based-client-auth-08 section 12.1: "An Authorization Server SHOULD implement measures to detect replay attacks", with a `jti` list as one RECOMMENDED option; no MUST.',
+          text: 'Whether the Provider rejects the replayed PoP is recorded; HTTP 5xx fails. draft-ietf-oauth-attestation-based-client-auth-12 section 12.1: "An Authorization Server or Resource Server SHOULD implement measures to detect replay attacks", with a list of witnessed `jti` values as one RECOMMENDED option; no MUST (section 7.2, item 8: additional replay checks "might need to be applied").',
         }),
       ],
       comments: [
@@ -133,14 +149,14 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
     testCase(format, grant, {
       id: id('010_UF'),
       objective: `Verify that the PID Provider rejects a WIA whose \`sub\` differs from the \`client_id\` of the request ${where}.`,
-      references: [ACBA],
+      references: [ACBA, `${DRAFT} sections 7.1 and 7.5`],
       relevancy: relevancy.genericRequired,
       steps: [faultStep(format, grant, 'wia.sub-other', invalidClient)],
     }),
     testCase(format, grant, {
       id: id('011_UF'),
       objective: `Verify that the PID Provider rejects a WIA or a PoP whose \`typ\` is \`JWT\` ${where}.`,
-      references: [ACBA],
+      references: [ACBA, `${DRAFT} sections 7.1 and 7.2`],
       relevancy: relevancy.genericRequired,
       steps: [faultStep(format, grant, 'wia.typ-jwt', invalidClient), faultStep(format, grant, 'wia-pop.typ-jwt', invalidClient)],
     }),
@@ -278,10 +294,10 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
         faultStep(format, grant, fault, fault.endsWith('.alg-none') ? unsecured : fault === 'wia.rs256' ? rs256Info : invalidClient),
       ),
       comments: [
-        'The two steps with `alg` `none` also pass with `invalid_request`, as the unsecured DPoP proof of `PP_WS_SM_TokenBinding_014_UF` does: the JWT has an empty signature part, a Provider that reads the header as a signed compact JWS refuses the value before it reads `alg`, and RFC 6749 section 5.2 has `invalid_request` for a request that is "otherwise malformed". draft-ietf-oauth-attestation-based-client-auth-07 section 6.2 names `invalid_client` as "the more general" code without requiring it (issuer catalogue section 8.10).',
-        'Complements `PP_WS_SM_ClientAttestation_014_UF` (`ES256K` and `HS256` on the WIA). draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 4: the `alg` of both JWTs "indicates a registered asymmetric digital signature algorithm", "is not none"; TS3 section 2.6 allows `ES256`, `ES384` and `ES512` only.',
+        'The two steps with `alg` `none` also pass with `invalid_request`, as the unsecured DPoP proof of `PP_WS_SM_TokenBinding_014_UF` does: the JWT has an empty signature part, a Provider that reads the header as a signed compact JWS refuses the value before it reads `alg`, and RFC 6749 section 5.2 has `invalid_request` for a request that is "otherwise malformed". draft-ietf-oauth-attestation-based-client-auth-12 section 7.4 names `invalid_client` as "the more general" code without requiring it (issuer catalogue sections 8.10 and 8.12).',
+        'Complements `PP_WS_SM_ClientAttestation_014_UF` (`ES256K` and `HS256` on the WIA). draft-ietf-oauth-attestation-based-client-auth-12 sections 7.1 and 7.2, item 3: the `alg` of each JWT "is not none"; section 5.1: the PoP "MUST be digitally signed using an asymmetric cryptographic algorithm", so `HS256` fails it; TS3 section 2.6 allows `ES256`, `ES384` and `ES512` only.',
         'In the `ES256K` step the WIA is valid and names the secp256k1 key in `cnf`, so the algorithm of the PoP is the only difference; in the `RS256` step the RSA certificate is issued under the anchor of `WP-A`.',
-        'Step 2 is informational (the rule of issuer catalogue section 8.3, as `PP_WS_SM_KeyAttestation_018_UF` step 3 for the KA): the WIA is validly signed with `RS256`, a registered asymmetric algorithm, by an RSA certificate under the listed anchor. TS3 section 2.6 binds the Wallet Provider that signs; item 4 of section 9 of the draft leaves the choice among such algorithms to the Provider.',
+        'Step 2 is informational (the rule of issuer catalogue section 8.3, as `PP_WS_SM_KeyAttestation_018_UF` step 3 for the KA): the WIA is validly signed with `RS256`, a registered asymmetric algorithm, by an RSA certificate under the listed anchor. TS3 section 2.6 binds the Wallet Provider that signs; item 3 of section 7.1 of the draft leaves the choice of algorithm to the Provider.',
       ],
     }),
     testCase(format, grant, {
@@ -292,51 +308,54 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
       steps: (['wia.payload-modified', 'wia-pop.signature-bitflip', 'wia-pop.payload-modified', 'wia-pop.jwk-header'] as const).map((fault) => faultStep(format, grant, fault, invalidClient)),
       comments: [
         'Complements `PP_WS_SM_ClientAttestation_003_UF` (signature of the WIA corrupted) and `_008_UF` (PoP signed with another key). The changed payloads stay valid in every claim, so the signature is the only check that fails.',
-        'Last step: the key that verifies the PoP is the one in the WIA\'s `cnf` claim (draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 7), never a key the PoP brings along.',
+        'Last step: the key that verifies the PoP is the one in the WIA\'s `cnf` claim (draft-ietf-oauth-attestation-based-client-auth-12 section 7.2, item 4: "The signature of the Client Attestation PoP JWT verifies with the public key contained in the cnf claim of the Client Attestation JWT"), never a key the PoP brings along.',
       ],
     }),
     testCase(format, grant, {
       id: id('023_UF'),
       objective: `Verify that the PID Provider rejects ${where} a WIA and a PoP that are not a JWT in compact serialization of three parts: two parts, and four parts.`,
-      references: ['[Attestation-Based Client Auth] section 6.2', '[RFC7515] section 7.1', PAR],
+      references: [ACBA_CHECKS, '[RFC7515] section 7.1', PAR],
       relevancy: relevancy.genericRequired,
       steps: (['wia.two-part', 'wia.four-part', 'wia-pop.two-part', 'wia-pop.four-part'] as const).map((fault) => faultStep(format, grant, fault, anyCode)),
       comments: [
-        'draft-ietf-oauth-attestation-based-client-auth-07 section 6.2: each header field carries "a single well-formed JWT". The expected result names no error code (issuer catalogue decision 1): `invalid_client` and `invalid_request` both describe a header that is no JWT.',
+        'draft-ietf-oauth-attestation-based-client-auth-12 sections 7.1 and 7.2, item 1: "There is precisely one OAuth-Client-Attestation HTTP request header field containing a Client Attestation JWT", and one `OAuth-Client-Attestation-PoP` "containing a Client Attestation PoP JWT"; sections 4 and 5.1 carry the JWT "in compact serialization" (draft 07 section 6.2: "a single well-formed JWT"). The expected result names no error code (issuer catalogue decision 1): `invalid_client` and `invalid_request` both describe a header that is no JWT.',
         '`PP_WS_SH_Encoding_001_UF` sends the two-part WIA at the token endpoint of the pre-authorized code flow; this test case adds the PoP, the four-part form and the pushed authorization request.',
       ],
     }),
     testCase(format, grant, {
       id: id('024_UF'),
-      objective: `Verify that the PID Provider rejects ${where} a WIA that lacks a required claim or header parameter (\`cnf\`, \`exp\`, \`sub\`, \`typ\`, one per step), and a WIA whose \`exp\` is a string.`,
-      references: ['[Attestation-Based Client Auth] sections 5.1 and 9', '[RFC7519] section 2', PAR],
+      objective: `Verify that the PID Provider rejects ${where} a WIA that lacks a required claim or header parameter (\`cnf\`, \`exp\`, \`sub\`, \`typ\`, \`iat\`, one per step), and a WIA whose \`exp\` is a string.`,
+      references: [`${DRAFT} sections 4 and 7.1`, '[RFC7519] section 2', PAR],
       relevancy: relevancy.genericRequired,
-      steps: (['wia.cnf-missing', 'wia.exp-missing', 'wia.sub-missing', 'wia.typ-missing', 'wia.exp-string'] as const).map((fault) => faultStep(format, grant, fault, invalidClient)),
+      steps: (['wia.cnf-missing', 'wia.exp-missing', 'wia.sub-missing', 'wia.typ-missing', 'wia.exp-string', 'wia.iat-missing'] as const).map((fault) => faultStep(format, grant, fault, invalidClient)),
       comments: [
-        'draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 2: the Client Attestation JWT "contains all claims and header parameters as per Section 5.1", which makes `sub`, `exp`, `cnf` and `typ` REQUIRED. RFC 7519 section 2: a NumericDate is a JSON numeric value.',
-        'No step removes `iss`: section 5.1 of the draft requires it, TS3 section 2.3.2 says "`iss` is not required in either the WIA or KA", and the valid WIA of the suite carries none. An `iss` rule cannot be tested until the two agree.',
+        'draft-ietf-oauth-attestation-based-client-auth-12 section 7.1, item 2: "The Client Attestation JWT contains all required claims and header parameters as per Section 4", which makes `typ`, `alg`, `sub`, `exp`, `cnf` and `iat` REQUIRED. RFC 7519 section 2: a NumericDate is a JSON numeric value.',
+        'Step 6 (no `iat`) since issuer catalogue section 8.12: draft 12 made `iat` REQUIRED ("make iat claim of Client Attestation JWT REQUIRED", document history -12); draft 07 section 5.1 had it OPTIONAL, so a Provider that implements draft 07 may accept the WIA and fails the step. The valid WIA carries `iat`, so the positive control is the same under both drafts.',
+        'No step removes `iss`: draft 12 defines no `iss` for the Client Attestation JWT (removed in draft 08), TS3 section 2.3.2 says "`iss` is not required in either the WIA or KA", and the valid WIA of the suite carries none. Draft 07 section 5.1 required it; a Provider that implements draft 07 refuses the positive control.',
       ],
     }),
     testCase(format, grant, {
       id: id('025_UF'),
-      objective: `Verify that the PID Provider rejects ${where} a PoP that lacks a required claim or header parameter (\`aud\`, \`jti\`, \`iat\`, \`iss\`, \`typ\`, one per step), and a PoP whose \`iat\` is a string.`,
-      references: ['[Attestation-Based Client Auth] sections 5.2 and 9', '[RFC7519] section 2', PAR],
+      objective: `Verify that the PID Provider rejects ${where} a PoP that lacks a required claim or header parameter (\`aud\`, \`jti\`, \`iat\`, \`typ\`, one per step), and a PoP whose \`iat\` is a string; and record how it treats a PoP without \`iss\`.`,
+      references: [`${DRAFT} sections 5.1 and 7.2`, '[RFC7519] section 2', PAR],
       relevancy: relevancy.genericRequired,
       steps: (['wia-pop.aud-missing', 'wia-pop.jti-missing', 'wia-pop.iat-missing', 'wia-pop.iss-missing', 'wia-pop.typ-missing', 'wia-pop.iat-string'] as const).map((fault) =>
-        faultStep(format, grant, fault, invalidClient),
+        faultStep(format, grant, fault, fault === 'wia-pop.iss-missing' ? popIssInfo : invalidClient),
       ),
       comments: [
-        'draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 3: the Client Attestation PoP JWT "contains all claims and header parameters as per Section 5.2": `iss`, `aud`, `jti` and `iat` are REQUIRED, `exp` is not a claim of the PoP since draft 06.',
+        'draft-ietf-oauth-attestation-based-client-auth-12 section 7.2, item 2: "The Client Attestation PoP JWT contains all required claims and header parameters as per Section 5.1": `typ`, `alg`, `aud`, `jti` and `iat` are REQUIRED; `exp` is not a claim of the PoP since draft 06.',
+        'Step 4 is informational since issuer catalogue section 8.12. Draft 12 defines no `iss` for the PoP (document history -08: "remove iss from Client Attestation JWT and Client Attestation PoP JWT"), and section 5.1 says "All claims that are not understood by implementations MUST be ignored". Draft 07, which OpenID4VCI 1.0 names, required it (sections 5.2 and 9, item 3), so a Provider that refuses the PoP conforms to draft 07 and one that accepts it to draft 12. Until the catalogue followed draft 12 the step expected the rejection (EUDIPLO/eudiplo#1950).',
       ],
     }),
     testCase(format, grant, {
       id: id('026_UF'),
-      objective: `Verify that the PID Provider rejects ${where} a PoP whose \`iss\` is not the \`client_id\` of the request, and a PoP whose \`iat\` lies in the future beyond \`T_skew\`.`,
-      references: ['[Attestation-Based Client Auth] sections 5.2, 9 and 10.6', PAR],
+      objective: `Verify that the PID Provider rejects ${where} a PoP whose \`iat\` lies in the future beyond \`T_skew\`, and record how it treats a PoP whose \`iss\` is not the \`client_id\` of the request.`,
+      references: [`${DRAFT} sections 5.1, 7.2 and 10.7`, PAR],
       relevancy: relevancy.genericRequired,
-      steps: [faultStep(format, grant, 'wia-pop.iss-other', invalidClient), faultStep(format, grant, 'wia-pop.iat-future', invalidClient)],
+      steps: [faultStep(format, grant, 'wia-pop.iss-other', popIssInfo), faultStep(format, grant, 'wia-pop.iat-future', invalidClient)],
       comments: [
-        'draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 13: a `client_id` in the request "matches the sub claim" of the WIA and the `iss` of the PoP; item 9 has the creation time of the PoP checked against an acceptable window; section 10.6: PoPs "outside this time window MUST be rejected". `PP_WS_SM_ClientAttestation_009_UF` has the stale `iat`; this is the other side of the window.',
+        'draft-ietf-oauth-attestation-based-client-auth-12 section 7.2, item 6: the creation time of the PoP "is within an acceptable window per local policy"; section 10.7: the server "MUST first evaluate the iat of the Client Attestation PoP and reject any Client Attestation PoP whose iat falls outside this time window". `PP_WS_SM_ClientAttestation_009_UF` has the stale `iat`; this is the other side of the window.',
+        'Step 1 is informational since issuer catalogue section 8.12: draft 12 compares the `client_id` of the request with the `sub` of the Client Attestation JWT only (section 7.1, item 7: a `client_id` in the request "matches the sub claim of the Client Attestation JWT"; section 7.5) and defines no `iss` of the PoP. Draft 07 section 9, item 13, also compared it with "the iss claim of the Client Attestation PoP JWT", so a Provider that implements draft 07 refuses the PoP.',
       ],
     }),
     testCase(format, grant, {
@@ -370,7 +389,7 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
     testCase(format, grant, {
       id: id('029_UF'),
       objective: `Verify that the PID Provider rejects ${where} a WIA that has expired by one minute more than the clock tolerance \`T_skew\` it declares, and record how it treats one that has expired by half of that tolerance.`,
-      references: ['[Attestation-Based Client Auth] section 5.1', '[RFC7519] section 4.1.4', PAR],
+      references: [`${DRAFT} section 4`, '[RFC7519] section 4.1.4', PAR],
       relevancy: relevancy.genericRequired,
       steps: [
         faultStep(
@@ -382,7 +401,7 @@ function clientAttestation(format: FormatVariant, grant: GrantVariant): IssuerTe
         faultStep(format, grant, 'wia.exp-beyond-skew', invalidClient),
       ],
       comments: [
-        '`PP_WS_SM_ClientAttestation_007_UF` places `exp` one hour beyond `T_skew`; this test case places it at the boundary. draft-ietf-oauth-attestation-based-client-auth-07 section 5.1: "The authorization server MUST reject any JWT with an expiration time that has passed, subject to allowable clock skew".',
+        '`PP_WS_SM_ClientAttestation_007_UF` places `exp` one hour beyond `T_skew`; this test case places it at the boundary. draft-ietf-oauth-attestation-based-client-auth-12 section 4: "The Authorization Server or Resource Server MUST reject any JWT with an expiration time that has passed, subject to allowable clock skew between systems".',
         'Step 1 needs a declared `T_skew` of at least four seconds (ICS-14) and is NOT APPLICABLE below that; `T_skew` is capped at 5 minutes (issuer catalogue section 3.5).',
       ],
     }),

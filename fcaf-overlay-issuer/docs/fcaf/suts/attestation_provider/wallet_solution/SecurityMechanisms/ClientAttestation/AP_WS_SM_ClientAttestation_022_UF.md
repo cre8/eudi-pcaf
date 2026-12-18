@@ -11,7 +11,7 @@
 
 ## References
 
-- [Attestation-Based Client Auth] sections 6.2, 6.4 and 9
+- [Attestation-Based Client Auth draft-12] sections 7.1 and 7.2
 - [RFC7515] section 5.2
 - [RFC 9126] section 2.1
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
@@ -75,6 +75,6 @@ EUDI_generic | EUDI_required
 
 Complements `AP_WS_SM_ClientAttestation_003_UF` (signature of the WIA corrupted) and `_008_UF` (PoP signed with another key). The changed payloads stay valid in every claim, so the signature is the only check that fails.
 
-Last step: the key that verifies the PoP is the one in the WIA's `cnf` claim (draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 7), never a key the PoP brings along.
+Last step: the key that verifies the PoP is the one in the WIA's `cnf` claim (draft-ietf-oauth-attestation-based-client-auth-12 section 7.2, item 4: "The signature of the Client Attestation PoP JWT verifies with the public key contained in the cnf claim of the Client Attestation JWT"), never a key the PoP brings along.
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA+Q` (`P-Q`, `P-SD`, `P-PA`), `SD+AC+Q` (`P-Q`, `P-SD`, `P-AC`), `SD+PA+PB` (`P-PB`, `P-SD`, `P-PA`), `SD+AC+PB` (`P-PB`, `P-SD`, `P-AC`), `SD+PA+E` (`P-E`, `P-SD`, `P-PA`), `SD+AC+E` (`P-E`, `P-SD`, `P-AC`).
