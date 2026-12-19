@@ -8,9 +8,25 @@
 The suite is validated against a digest of EUDIPLO's main image, pinned in [`reference.env`](reference.env) (read by
 `docker compose --env-file` and by `REFERENCE_EUDIPLO` in [`src/reference.ts`](src/reference.ts); change it there only):
 
-`EUDIPLO_IMAGE` (the digest), `EUDIPLO_EXPECT_VERSION` (what `GET /api/version` reports: `10.0.0-main.7586139`
-since 2026-11-23, `9.1.0-main.ae0792a` before) and `EUDIPLO_REVISION` (the source revision, which the CI job `eudiplo` compares with the image's
-`org.opencontainers.image.revision` label).
+`EUDIPLO_IMAGE` (the digest), `EUDIPLO_EXPECT_VERSION` (what `GET /api/version` reports: `11.2.0-main.aee9340`
+since 2026-12-19, `10.0.0-main.7586139` from 2026-11-23, `9.1.0-main.ae0792a` before) and `EUDIPLO_REVISION` (the
+source revision, which the CI job `eudiplo` compares with the image's `org.opencontainers.image.revision` label).
+
+The pin moved to `aee9340` (`sha256:cf1fd4262d2fcd032d2e7b864e05bdcb7bf937ed22637bca53ac6b58ee6f5f4c`, built
+2026-12-18) on 2026-12-19, by decision of the maintainer: it has the fixes of every issuer finding reported upstream
+(EUDIPLO/eudiplo#1759, #1847, #1948, #1949, #1951) and of EUDIPLO/eudiplo#1650, so
+[`known-findings.yaml`](known-findings.yaml) lists only EUDIPLO/eudiplo#1973 (below) and the adapter's workaround for #1650 is gone. Every source
+value of [`ics.yaml`](ics.yaml) and every configuration call of the adapter was checked against EUDIPLO's source at
+`aee9340`, after the breaking changes of 11.0 (secrets, KMS providers, the configuration envelope, roles, the credential
+lifetime per offer); none of the ICS values changed, and the adapter already gave the tenants `keys:manage` (#1700).
+The reference run of 2026-12-19 against it gave 1261 PASS, 49 NOT APPLICABLE and 8 FAIL. The 8 FAILs are
+`PP_WS_SM_ClientAttestation_024_UF` step 6 and its `AP_*` form in `Q`, `PB` and `E`, in both grants: a WIA without
+`iat`, which draft 12 of Attestation-Based Client Authentication makes REQUIRED (section 4), gets a token and the
+credential (see "Attestation-Based Client Authentication draft-12" below). They are reported as
+[EUDIPLO/eudiplo#1973](https://github.com/EUDIPLO/eudiplo/issues/1973) (2026-12-19) and are the known findings in
+[`known-findings.yaml`](known-findings.yaml), so the reference run reports them as known findings. The steps that wait longer than the default (`PP_WS_IA_AuthorizationCode_004_UF` step 3,
+`_008_UF` step 2, `PP_WS_SM_ProofOfPossession_015_UF`, each with its `AP_*` form) passed with `--max-wait PT3M` and
+`ISSUER_MAX_WAIT_SECONDS=700` (28 PASS with their positive controls), and the integration test passed (15 tests).
 
 It stays a digest of the main image until a release of EUDIPLO has the features below (decision of 2026-11-20). The
 release 9.1.0 lacks too much of what the catalogue tests:
@@ -160,8 +176,15 @@ would test the same against EUDIPLO plus a test IdP, at the cost of a second ser
 
 ## What the pinned image still lacks, and the test cases it leaves not validated
 
-Checked against the running image and EUDIPLO's source at `ae0792a`. The full reference run against `7586139`
-(2026-11-23) gives the same NOT APPLICABLE test cases.
+Checked against the running image and EUDIPLO's source at `ae0792a`, and again at `aee9340` (2026-12-19). The full
+reference runs against `7586139` (2026-11-23) and `aee9340` (2026-12-19) give the same NOT APPLICABLE test cases for
+these gaps. The 49 NOT APPLICABLE results of the run of 2026-12-19, each with its `AP_*` form where it has one:
+`PP_WS_SM_TokenBinding_006_UF` (DPoP server nonce), `PP_RP_SM_Revocation_007` [`MD`] (identifier lists),
+`PP_WS_IA_PreAuthorized_003_UF` (a wait of a day), `PP_WS_SM_ProofOfPossession_015_UF` (665 s, above the default
+`ISSUER_MAX_WAIT_SECONDS`), `PP_WS_MS_CredentialEndpoint_006_UF` (below), `PP_WS_DM_Portrait_001` (ICS-17),
+`PP_WS_DM_PidSdJwt_007` to `_010` and `AP_WS_DM_Rulebook_104` to `_107` (no Type Metadata declared),
+`AP_WS_MS_Metadata_102` and `AP_WS_SM_Revocation_102` in `PB` and `E` (ICS-19), `AP_WS_SM_Revocation_101` in `E` (no
+chaining).
 
 | Gap | Effect | Test cases not validated against EUDIPLO |
 | --- | --- | --- |
@@ -174,7 +197,7 @@ Checked against the running image and EUDIPLO's source at `ae0792a`. The full re
 | Shortest status list lifetime 60 s (`ttl` minimum, live) | `T_rev` PT1M with `immediateUpdate` | none: `REVOKED(T_rev)` test cases (`PP_WS_SM_Revocation_003`, `PP_RP_SM_Revocation_008`) poll for a minute, `PP_RP_SM_Revocation_005` across one `exp` |
 | Revocation chaining is a poll, and a suspended wallet unit changes nothing | `T_chain` PT7M; a suspended WIA or KA is still rejected at issuance (strict), but suspension does not chain | none (the catalogue chains revocation only) |
 | Pre-authorized codes live as long as the session (`SESSION_TTL` 24 h) | The expiry step waits the lifetime, `T_skew` and one minute (issuer catalogue section 8.6; one hour beyond the lifetime until 2026-12-18): a day, above any reference run's `--max-wait`, so NOT APPLICABLE there | `PP_WS_IA_PreAuthorized_003_UF` |
-| PAR `request_uri` lives 60 s | Its expiry half waits 125 s since 2026-12-18 (`expires_in` 60, `T_skew` 5 s, one minute; issuer catalogue section 8.6), 61 minutes before; NOT APPLICABLE in a run with the default `--max-wait` 0, it runs with `--max-wait PT3M`. Validated once with the earlier wait (`--max-wait PT1H5M`); not run since | `PP_WS_IA_AuthorizationCode_004_UF` step 3 |
+| PAR `request_uri` lives 60 s | Its expiry half waits 125 s since 2026-12-18 (`expires_in` 60, `T_skew` 5 s, one minute; issuer catalogue section 8.6), 61 minutes before; NOT APPLICABLE in a run with the default `--max-wait` 0, it runs with `--max-wait PT3M`. Validated with `--max-wait PT3M` against `aee9340` on 2026-12-19 (`invalid_request_uri`, with its `AP_*` form) | `PP_WS_IA_AuthorizationCode_004_UF` step 3 |
 
 Known findings of the security mechanism test cases (issue 19) against `ae0792a`, all fixed in the reference image
 since 2026-11-23 (the issues and their fixes are listed in [`upstream-findings/`](upstream-findings)): the status of a
@@ -183,25 +206,30 @@ TS3 1.5 WIA or KA (`client_status.status`, `key_storage_status.status`) was neve
 bounded by the WIA's revocation maintenance period (`PP_WS_SM_ClientAttestation_016_UF`), and a key proof with `alg`
 `none` was rejected with `invalid_credential_request` instead of `invalid_proof` (`PP_WS_SM_ProofOfPossession_002_UF`).
 
-Known finding of the reference image (`10.0.0-main.7586139`): a pending deferred transaction is answered with the
-pre-1.0 HTTP 400 `issuance_pending` instead of HTTP 202 (OpenID4VCI 1.0 section 9.2), so `PP_WS_IA_Deferred_001` and its
-`AP_*` form fail their check `deferred-pending`; the wallet follows the old answer, so `_002_UF` and `_003_UF` pass.
-EUDIPLO's main answers HTTP 202 since `46f6729` (#1759).
+Known finding of the reference image of the time (`10.0.0-main.7586139`): a pending deferred transaction was answered
+with the pre-1.0 HTTP 400 `issuance_pending` instead of HTTP 202 (OpenID4VCI 1.0 section 9.2), so `PP_WS_IA_Deferred_001`
+and its `AP_*` form failed their check `deferred-pending`; the wallet follows the old answer, so `_002_UF` and `_003_UF`
+passed. EUDIPLO answers HTTP 202 since `46f6729` (#1759), in the reference image since 2026-12-19.
 
 On EUDIPLO's main of 2026-12-18 (`11.2.0-main.aee9340`, revision `aee9340`) the full issuer suite gave 1261 PASS, 49 NOT
 APPLICABLE and 8 FAIL, all eight `PP_WS_SM_ClientAttestation_025_UF` step 4 and its `AP_*` form in both grants
 (EUDIPLO/eudiplo#1950, closed by a change of EUDIPLO's documentation only; since 2026-12-19 the step is `INFO` and no
-finding, see below). Every other known finding of
-[`known-findings.yaml`](known-findings.yaml) passes there in every variant: `PP_WS_IA_Deferred_001` (#1759),
-`PP_WS_IA_AuthorizationCode_006_UF` (EUDIPLO/eudiplo#1847, fixed by #1850: PAR refuses the request with
+finding, see below). Every other known finding of the time passed there in every variant: `PP_WS_IA_Deferred_001`
+(#1759), `PP_WS_IA_AuthorizationCode_006_UF` (EUDIPLO/eudiplo#1847, fixed by #1850: PAR refuses the request with
 `invalid_authorization_details`), `PP_WS_SM_ClientAttestation_020_UF` and `PP_WS_SM_KeyAttestation_017_UF` (#1948, fixed
 by #1962), `PP_WS_SM_ClientAttestation_027_UF` and `PP_WS_SM_KeyAttestation_020_UF` (#1949, fixed by #1965),
-`PP_WS_SH_Encoding_001_UF` and `_006_UF` (#1951, fixed by #1958), each with its `AP_*` form. Their entries stay until the
-reference image moves past the fixes, since the reference run still fails them against `7586139`; the nightly run names
-them as known findings that no longer fail. Compared per test case and variant with the full run of the same day
-against the reference image (1221 PASS, 49 NOT APPLICABLE, 48 FAIL), the 40 results of these fixes changed from FAIL to
-PASS and no other verdict changed. The run against main ran beside the Relying Party suite on the same instance and had
-no INCONCLUSIVE result.
+`PP_WS_SH_Encoding_001_UF` and `_006_UF` (#1951, fixed by #1958), each with its `AP_*` form. Compared per test case and
+variant with the full run of the same day against the reference image of the time (1221 PASS, 49 NOT APPLICABLE, 48
+FAIL), the 40 results of these fixes changed from FAIL to PASS and no other verdict changed. The run against main ran
+beside the Relying Party suite on the same instance and had no INCONCLUSIVE result.
+
+That image is the reference image since 2026-12-19 ("Reference image" above), and the entries are removed. The
+reference run of 2026-12-19 against it, with the suite of commit `6e83455` (draft 12 of Attestation-Based Client
+Authentication) and without the #1650 workaround, gave 1261 PASS, 49 NOT APPLICABLE and 8 FAIL again, a different eight:
+`PP_WS_SM_ClientAttestation_025_UF` step 4 is `INFO` now and passes, and the new `PP_WS_SM_ClientAttestation_024_UF`
+step 6 fails (see "Attestation-Based Client Authentication draft-12" below). Every known finding of the time passed in
+every variant (the run named each as a known finding that no longer fails), every `MD` variant passed without the
+workaround, and no result was INCONCLUSIVE.
 
 ### After the audit corrections of 2026-12-17
 
@@ -324,7 +352,10 @@ deferred credential and notification endpoints (`PP_WS_IA_Deferred_004_UF` step 
 8; within the default `ISSUER_MAX_WAIT_SECONDS` of 600) and for the authorization code
 (`PP_WS_IA_AuthorizationCode_008_UF` step 2, `ICS-03.authorization_code_lifetime` PT60S; needs `--max-wait PT3M`);
 665 s for the `c_nonce` (`PP_WS_SM_ProofOfPossession_015_UF`, `ICS-14.c_nonce` PT10M: above the default, so NOT
-APPLICABLE unless `ISSUER_MAX_WAIT_SECONDS` is raised to 700). The ICS declares no `ICS-14.refresh_token`, so the
+APPLICABLE unless `ISSUER_MAX_WAIT_SECONDS` is raised to 700). With `--max-wait PT3M` and `ISSUER_MAX_WAIT_SECONDS=700`
+against `aee9340` (2026-12-19) the expired authorization code was refused with `invalid_grant`
+(`PP_WS_IA_AuthorizationCode_008_UF` step 2) and the expired `c_nonce` with `invalid_nonce` (recorded), each with its
+`AP_*` form. The ICS declares no `ICS-14.refresh_token`, so the
 expired refresh token (`PP_WS_IA_Reissuance_006_UF` step 5) is NOT APPLICABLE; EUDIPLO's refresh token lifetime was
 not looked up.
 
@@ -386,13 +417,13 @@ section 9, step 4, has to answer:
 
 | Question | Test case | What to expect |
 | --- | --- | --- |
-| Does the deferred credential endpoint check that the access token is the one the `transaction_id` was issued to, and that it has not expired? | `PP_WS_IA_Deferred_003_UF` step 2, `PP_WS_IA_Deferred_004_UF` step 5 | Open. The reference image answers a pending transaction with HTTP 400 `issuance_pending` (`PP_WS_IA_Deferred_001`, known finding), and both steps sent their one faulty request while the transaction was pending, so a PASS of an earlier run showed nothing. The adapter now completes the issuance first (`POST /api/issuer/deferred/{transactionId}/complete`): EUDIPLO answers with HTTP 4xx, or with the credential, which fails the step |
+| Does the deferred credential endpoint check that the access token is the one the `transaction_id` was issued to, and that it has not expired? | `PP_WS_IA_Deferred_003_UF` step 2, `PP_WS_IA_Deferred_004_UF` step 5 | PASS in the reference run of 2026-12-19 against `aee9340`, after completion: `invalid_transaction_id` (HTTP 400) for the access token of another Wallet Unit's session, `invalid_token` (HTTP 401) for the expired one. Before: the reference image of the time answered a pending transaction with HTTP 400 `issuance_pending` (`PP_WS_IA_Deferred_001`, known finding), and both steps sent their one faulty request while the transaction was pending, so a PASS of an earlier run showed nothing. The adapter now completes the issuance first (`POST /api/issuer/deferred/{transactionId}/complete`): EUDIPLO answers with HTTP 4xx, or with the credential, which fails the step |
 | Does EUDIPLO refuse a forged Status List Token of the Wallet Provider? | `PP_WS_SM_ClientAttestation_013_UF`, `PP_WS_SM_KeyAttestation_009_UF`: the last eight `REJ` pairs of steps (a key the chain does not certify, no signature, a signer certificate the anchor did not sign, `exp` or `iat` as a string, `exp` before `iat`) | FAIL per step; the last pair (`iat` in the future) is recorded |
 | Does it validate the whole certification path of a WIA and a KA? | `PP_WS_SM_ClientAttestation_017_UF` step 4, `_020_UF` steps 3 to 8; `PP_WS_SM_KeyAttestation_014_UF` step 4, `_017_UF` steps 3 to 8 | FAIL per step |
 | Does it refuse a forged `TL-WP` that adds a Wallet Provider? | `PP_Inf_SM_TrustMechanisms_009_UF` (and its `AP_*` forms) | FAIL per issuance step. The adapter's `refreshTrust` empties the trust list cache, so after a forged version EUDIPLO has no list and refuses `CW-C` for that reason too; a FAIL here is a version it loaded |
 
-No known finding is added for these: none of them has been observed. Known findings since 2026-12-18
-([`known-findings.yaml`](known-findings.yaml)) are `PP_WS_SH_Encoding_001_UF` step 1 and `PP_WS_SH_Encoding_006_UF` step
+No known finding is added for these: none of them has been observed. Known findings from 2026-12-18 to 2026-12-19
+(entries removed when the reference image moved to `aee9340`) were `PP_WS_SH_Encoding_001_UF` step 1 and `PP_WS_SH_Encoding_006_UF` step
 3 (the framework body `"error":"Bad Request"`), each with its `AP_*` form in `Q`, `PB` and `E`. The run of 2026-12-18
 against the reference image confirmed both: a credential request whose JSON is truncated, and nothing else wrong, gets
 HTTP 400 with `{"statusCode":400,…,"message":"Unterminated string in JSON at position 1473 …","error":"Bad Request"}`.
@@ -400,10 +431,10 @@ The JSON body parser refuses the body before the controller that maps errors to 
 (OpenID4VCI 1.0 section 8.3.1.2) sees it. Reported as
 [EUDIPLO/eudiplo#1951](https://github.com/EUDIPLO/eudiplo/issues/1951) (basis: confirmed, minor), fixed on EUDIPLO's main
 by [EUDIPLO/eudiplo#1958](https://github.com/EUDIPLO/eudiplo/pull/1958): main answers both steps with HTTP 400 and
-`invalid_credential_request` (run of 2026-12-18 against `aee9340`).
+`invalid_credential_request` (run of 2026-12-18 against `aee9340`, and the reference run of 2026-12-19).
 `PP_WS_MS_Metadata_014` (no `scope` per configuration) was the adapter's and is corrected (above).
 
-The run of 2026-12-18 against the reference image answered the questions of `PP_WS_SM_ClientAttestation_020_UF` to
+The run of 2026-12-18 against the reference image of the time (`7586139`) answered the questions of `PP_WS_SM_ClientAttestation_020_UF` to
 `_027_UF` (each also for the `AP_*` forms in `Q`, `PB` and `E`, in both grants unless noted):
 
 | Test case | Result against `10.0.0-main.7586139` | Issue or text |
@@ -417,8 +448,8 @@ The run of 2026-12-18 against the reference image answered the questions of `PP_
 | `PP_WS_SM_KeyAttestation_018_UF` (`PA`) | PASS since the corrections of issuer catalogue section 8.10: the KA signed with `RS256` gets the credential, which step 3 records; the six other steps are refused with `invalid_proof` | [`upstream-findings/suggestions/key-attestation-rs256-accepted.md`](upstream-findings/suggestions/key-attestation-rs256-accepted.md) |
 | `PP_WS_SM_KeyAttestation_020_UF` (`PA`) | Step 1 FAILs: a KA without `key_storage_status` gets the credential in `strict` mode (TS3 1.5 sections 2.3.2, 2.4.1 and 2.4.3, ISSU_21); basis: profile. Step 2 passes (`invalid_proof`, "Status list index 10000 is outside the list"). The same cause as `PP_WS_SM_ClientAttestation_027_UF` | [EUDIPLO/eudiplo#1949](https://github.com/EUDIPLO/eudiplo/issues/1949), fixed on main by [#1965](https://github.com/EUDIPLO/eudiplo/pull/1965) |
 
-The five FAILs of the table are known findings since 2026-12-18 ([`known-findings.yaml`](known-findings.yaml), each
-with its `AP_*` form): they were reported that day as three issues, because a key attestation finding shares its cause
+The five FAILs of the table were known findings from 2026-12-18 until the reference image moved to `aee9340` on
+2026-12-19 (each with its `AP_*` form; the entries are removed): they were reported that day as three issues, because a key attestation finding shares its cause
 with the wallet attestation finding beside it. EUDIPLO/eudiplo#1948 has `PP_WS_SM_ClientAttestation_020_UF` and
 `PP_WS_SM_KeyAttestation_017_UF` (steps 6 to 8 of each), EUDIPLO/eudiplo#1949 has `PP_WS_SM_ClientAttestation_027_UF` and
 `PP_WS_SM_KeyAttestation_020_UF` (step 1 of each), and EUDIPLO/eudiplo#1950 has `PP_WS_SM_ClientAttestation_025_UF` step
@@ -426,7 +457,8 @@ with the wallet attestation finding beside it. EUDIPLO/eudiplo#1948 has `PP_WS_S
 its main the same day (#1962, #1965); the run against main (`aee9340`) refuses every step of the four test cases with
 `invalid_client` or `invalid_proof`, in every variant. #1950 was closed by #1959, which changes the documentation only:
 EUDIPLO follows draft 08 of Attestation-Based Client Authentication and lists the PoP without `iss` as a known deviation
-from draft 07, and main issues the credential at step 4 as the reference image does.
+from draft 07, and main issues the credential at step 4 as `7586139` did. The reference run of 2026-12-19 against
+`aee9340` passes the four test cases of #1948 and #1949 in every variant.
 
 ### Attestation-Based Client Authentication draft-12 (2026-12-19)
 
@@ -440,8 +472,18 @@ catalogue section 8.12). For EUDIPLO this means:
   the entries in [`known-findings.yaml`](known-findings.yaml) and the issue text are removed. EUDIPLO, which accepts a
   PoP without `iss` and refuses one with another `iss`, passes both steps against the reference image and main.
 - New: `PP_WS_SM_ClientAttestation_024_UF` step 6 sends a WIA without `iat`, which draft 12 makes REQUIRED (section 4;
-  OPTIONAL in draft 07), and expects `invalid_client`. Not run against EUDIPLO yet; until the next run whether EUDIPLO
-  refuses it is open, and no known finding is added before it is observed.
+  OPTIONAL in draft 07), and expects `invalid_client`. The reference run of 2026-12-19 against `aee9340` FAILs it, in the
+  PID Provider and the three Attestation Provider forms, in both grants: the WIA (payload `sub`, `wallet_name`,
+  `wallet_version`, `wallet_link`, `wallet_solution_certification_information`, `exp`, `client_status`, `cnf`; no `iat`)
+  with a valid PoP and DPoP proof got HTTP 200 at the token endpoint (in `AC` HTTP 201 at PAR and the code first), and
+  the credential request HTTP 200 with the PID. EUDIPLO leaves the check of the WIA claims to `@openid4vc/openid4vci`
+  0.11.0 (`Openid4vciIssuer.verifyWalletAttestation`, called in `apps/backend/src/trust/wallet-attestation.service.ts`
+  at `aee9340`), whose `zClientAttestationJwtPayload` (`@openid4vc/oauth2` 0.11.0, as shipped in the image) requires
+  `sub`, `exp` and `cnf` and takes `iat` from `zJwtPayload` of `@owf/jose` 0.9.0, where it is optional. The steps before
+  it (no `cnf`, `exp`, `sub`, `typ`; `exp` a string) are refused with `invalid_client`. Reported on 2026-12-19 as
+  [EUDIPLO/eudiplo#1973](https://github.com/EUDIPLO/eudiplo/issues/1973), with its entries in
+  [`known-findings.yaml`](known-findings.yaml) and its text in
+  [`upstream-findings/`](upstream-findings/wallet-attestation-without-iat-accepted.md).
 - The valid requests are unchanged and accepted by a Provider of either draft, a deliberate choice: the PoP still carries
   `iss` with the `client_id` (draft 07 requires it, draft 12 ignores a claim it does not define), and the WIA carries
   `iat` (draft 12 requires it, draft 07 allows it). The WIA carries no `iss`, as before (TS3 section 2.3.2; no claim of
@@ -453,8 +495,9 @@ catalogue section 8.12). For EUDIPLO this means:
 ## DPoP, batch, re-issuance, deferred, notification and robustness (issue 25)
 
 The test cases of `PP_WS_SM_TokenBinding`, `PP_WS_IA_Batch`, `_Reissuance`, `_Deferred`, `_Notification`,
-`PP_WS_SH_Encoding` and `_Encryption` run against the pinned image and passed in the run of 2026-11-23 (since the audit
-corrections of 2026-12-17, `PP_WS_SH_Encoding_001_UF` step 1 does not: see above). Against `ae0792a`
+`PP_WS_SH_Encoding` and `_Encryption` run against the pinned image and passed in the run of 2026-11-23 (after the audit
+corrections of 2026-12-17, `PP_WS_SH_Encoding_001_UF` step 1 failed against `7586139`, EUDIPLO/eudiplo#1951; it passes
+against the reference image since 2026-12-19). Against `ae0792a`
 four of them failed: HTTP 500 for a malformed `transaction_id` (`PP_WS_IA_Deferred_002_UF`, confirmed), and three on the
 missing status check of a TS3 1.5 WIA or KA (EUDI profile). The others pass or record what the specifications leave open (INFO): `batch_size` exceeded with `jwt` proofs, refresh
 after revocation, HTTP 201 at the notification endpoint (any 2xx is allowed), the error body for an unknown event, 413
