@@ -37,8 +37,8 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     # The Relying Party suite takes about 38 minutes with --concurrency 4 (61 one at a time), of which about 28 are the
-    # test cases that change trust lists and run one at a time whatever the concurrency; the issuer suite about 13 with
-    # --concurrency 4 (18 one at a time), of which about 7 are the revocation test cases that wait, in parallel.
+    # test cases that change trust lists and run one at a time whatever the concurrency; the issuer suite about 11 with
+    # --concurrency 4 (18 one at a time), with its revocation test cases waiting next to the others.
     timeout-minutes: 60
     strategy:
       fail-fast: false
