@@ -200,6 +200,22 @@ describe('issuer scheduling', () => {
     expect(events.slice(-4)).toEqual(['start PP_WS_IA_MainInteraction_009', 'end PP_WS_IA_MainInteraction_009', 'start PP_WS_SM_ProofOfPossession_002_UF', 'end PP_WS_SM_ProofOfPossession_002_UF']);
   });
 
+  it('runs the shared ones after the work alongside, which overlaps the others', async () => {
+    const events: string[] = [];
+    const alongside = new Promise<void>((resolve) => setTimeout(() => {
+      events.push('alongside done');
+      resolve();
+    }, 40));
+    events.push('alongside started');
+    await scheduleIssuer([control, sharing, negative], 4, async (d) => {
+      events.push(`start ${d.id}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }, alongside);
+    expect(events.slice(0, 2)).toEqual(['alongside started', `start ${CONTROL}`]);
+    expect(events.indexOf('start PP_WS_SM_KeyAttestation_004_UF')).toBeLessThan(events.indexOf('alongside done'));
+    expect(events.slice(-2)).toEqual(['alongside done', 'start PP_WS_IA_MainInteraction_009']);
+  });
+
   it('refuses a concurrency that is not a positive integer', async () => {
     await expect(scheduleIssuer([control], 0, async () => {})).rejects.toThrow(/positive integer/);
   });

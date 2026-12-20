@@ -135,7 +135,9 @@ negative test case still starts after its positive control in the same variant. 
 what the category's test cases share run after the others, one at a time: those that publish a version of `TL-WP`,
 change the subject's data or the disclosure policy, inspect the Provider's requests to the harness services
 (`inspect`), or expect that a URL was not fetched (`NOFETCH`). The test cases whose steps wait (`REVOKED(t)`, a
-lifetime past `--max-wait`) run last, in parallel, whatever the concurrency.
+lifetime past `--max-wait`) run in parallel with each other: one at a time, after the other test cases; with
+`--concurrency` above 1, from the start, next to the others, so that their waits overlap with them. The test cases that
+share the category's state then run after them too.
 
 The report goes to `reports/<run>/` as for the RP suite (`report.json` with every request and response and the check
 results, `summary.md`, `junit.xml`, the credentials, and `report.html` with its `report-data-<gen>` folder). In the

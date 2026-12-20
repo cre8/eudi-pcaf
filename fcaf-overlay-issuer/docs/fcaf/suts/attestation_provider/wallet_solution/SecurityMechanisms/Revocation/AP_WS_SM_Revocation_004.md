@@ -56,7 +56,7 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
+Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
 
 The logical attestation spans both formats and a batch, so a single definition covers both stimuli of the catalogue ("one credential of a batch, or one format").
 

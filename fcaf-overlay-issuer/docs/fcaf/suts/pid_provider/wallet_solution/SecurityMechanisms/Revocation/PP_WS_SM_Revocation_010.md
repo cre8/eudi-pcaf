@@ -60,7 +60,7 @@ EUDI_specific | EUDI_optional
 
 ## Comments
 
-Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
+Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
 
 The notification `credential_deleted` (the third event of the catalogue) needs the notification step of issue 25 (`PP_WS_IA_Notification`); it is added to this test case when that step is on `main`.
 

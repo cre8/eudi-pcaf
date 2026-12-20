@@ -11,7 +11,7 @@ import { rejected } from './attestations';
 
 const FORMATS: FormatVariant[] = ['SD', 'MD'];
 const hookPrecondition = 'The adapter can revoke, suspend and reinstate an issued credential and report when it has done so (ICS-06, `P-HOOK`); `T_rev` is declared, at most 24 hours (decision 3).';
-const LONG_RUNNING = 'Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).';
+const LONG_RUNNING = 'Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).';
 
 const setStatus = (status: 'revoked' | 'suspended' | 'valid', ofStep: number, what = `the credential of step ${ofStep}`) => ({
   text: `The adapter ${status === 'revoked' ? 'revokes' : status === 'suspended' ? 'suspends' : 'reinstates'} ${what} (\`setStatus\` ${status}) and reports when the Provider has done so (\`OBS-ADM\`).`,

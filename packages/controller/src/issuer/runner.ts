@@ -350,13 +350,22 @@ async function runCategory(
       log(`${record.verdict.padEnd(14)} ${record.testCase} [${record.variant}]${record.knownFinding ? ' (known finding)' : ''}${record.reason ? ` ${record.reason}` : ''}`);
       for (const step of record.steps) log(`    step ${step.step} ${step.verdict}: ${step.reason}`);
     };
-    // Test cases whose steps wait (`REVOKED(t)`, polling across `exp`) run after the others and in parallel (design
-    // section 6.3); a test case gated on a control still runs after it.
+    // Test cases whose steps wait (`REVOKED(t)`, polling across `exp`) run in parallel (design section 6.3): one at a
+    // time, after the others; with concurrency, from the start, next to the others, so that their waits overlap with
+    // them. A test case gated on a control still runs after it.
     const waiting = selected.filter((d) => (waits(d.steps) || grantWaits(d)) && !d.control);
-    await scheduleIssuer(selected.filter((d) => !waiting.includes(d)), options.concurrency ?? 1, execute);
     // Issue 26: a test case that changes the subject's data (`changeSubject`) runs alone, after every other one.
     const exclusive = waiting.filter(changesSubject);
-    await Promise.all(waiting.filter((d) => !exclusive.includes(d)).map(execute));
+    const parallel = waiting.filter((d) => !exclusive.includes(d));
+    const concurrency = options.concurrency ?? 1;
+    const rest = selected.filter((d) => !waiting.includes(d));
+    if (concurrency === 1) {
+      await scheduleIssuer(rest, concurrency, execute);
+      await Promise.all(parallel.map(execute));
+    } else {
+      // The test cases that share the category's state still run after the waiting ones have ended.
+      await scheduleIssuer(rest, concurrency, execute, Promise.all(parallel.map(execute)));
+    }
     for (const definition of exclusive) await execute(definition);
   } finally {
     await options.adapter.tearDown?.().catch(() => {});
@@ -1071,13 +1080,23 @@ export function sharesProviderState(definition: IssuerTestCaseDefinition): boole
 /**
  * Executes the test cases, at most `concurrency` at a time, in their order (the positive controls first). A test case
  * waits for its positive controls in the same variant, whose verdicts gate it. With `concurrency` above 1 the test
- * cases that share the Provider's state, and those gated on one of them, run after the others, one at a time; with 1
- * every test case runs in order.
+ * cases that share the Provider's state, and those gated on one of them, run after the others and after `alongside`,
+ * work that runs next to the others (the waiting test cases), one at a time; with 1 every test case runs in order.
  */
-export async function scheduleIssuer(definitions: IssuerTestCaseDefinition[], concurrency: number, execute: (definition: IssuerTestCaseDefinition) => Promise<void>): Promise<void> {
+export async function scheduleIssuer(
+  definitions: IssuerTestCaseDefinition[],
+  concurrency: number,
+  execute: (definition: IssuerTestCaseDefinition) => Promise<void>,
+  alongside?: Promise<unknown>,
+): Promise<void> {
   if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error(`concurrency must be a positive integer, not ${concurrency}`);
   if (concurrency === 1) {
-    for (const definition of definitions) await execute(definition);
+    try {
+      for (const definition of definitions) await execute(definition);
+    } finally {
+      await alongside?.catch(() => {});
+    }
+    await alongside;
     return;
   }
   const key = (id: string, variant: string) => `${id} ${variant}`;
@@ -1115,8 +1134,10 @@ export async function scheduleIssuer(definitions: IssuerTestCaseDefinition[], co
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, shared.length) }, worker));
+  const [workers, beside] = await Promise.allSettled([Promise.all(Array.from({ length: Math.min(concurrency, shared.length) }, worker)), alongside]);
   if (failure) throw failure.error;
+  if (workers.status === 'rejected') throw workers.reason;
+  if (beside.status === 'rejected') throw beside.reason;
   for (const d of definitions.filter((d) => exclusive.has(key(d.id, variantOf(d))))) await execute(d);
 }
 

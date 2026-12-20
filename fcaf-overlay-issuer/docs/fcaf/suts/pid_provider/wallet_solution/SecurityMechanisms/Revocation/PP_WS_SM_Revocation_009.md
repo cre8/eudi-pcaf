@@ -71,6 +71,6 @@ EUDI_generic | EUDI_required
 
 ## Comments
 
-Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
+Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`, `P-REV`, `P-HOOK`), `MD+PA` (`P-PID`, `P-MD`, `P-PA`, `P-REV`, `P-HOOK`).
