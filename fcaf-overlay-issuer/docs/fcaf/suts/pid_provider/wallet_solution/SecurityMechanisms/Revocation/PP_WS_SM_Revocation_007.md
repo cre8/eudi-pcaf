@@ -60,7 +60,7 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
+Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
 
 The WIA and KA carry their status as TS3 defines it: `client_status.status.status_list` (WIA) and `key_storage_status.status.status_list` (KA).
 

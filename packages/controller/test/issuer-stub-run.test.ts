@@ -202,10 +202,10 @@ afterAll(async () => {
   await rm(reportDir, { recursive: true, force: true });
 });
 
-async function run(behaviour: Behaviour, only: string[]): Promise<IssuerRunReport> {
+async function run(behaviour: Behaviour, only: string[], concurrency?: number): Promise<IssuerRunReport> {
   const stub = await startStub(behaviour);
   try {
-    const { report } = await runIssuerConformance({ adapter: stub.adapter, ics: ics(behaviour.rotatingDpopNonce === true), definitions: issuerDefinitions, only, reportDir, harnessHost: '127.0.0.1' });
+    const { report } = await runIssuerConformance({ adapter: stub.adapter, ics: ics(behaviour.rotatingDpopNonce === true), definitions: issuerDefinitions, only, reportDir, harnessHost: '127.0.0.1', ...(concurrency ? { concurrency } : {}) });
     expect(report.run.error).toBeUndefined();
     return report;
   } finally {
@@ -241,6 +241,15 @@ describe('the issuer runner against a stub Provider', () => {
       'PASS: rejected at deferred: HTTP 400, error invalid_transaction_id; the adapter completed the deferred issuance before the deferred credential request, so a Provider that accepts the request answers it with the credential',
     );
   }, 120_000);
+
+  it('runs test cases concurrently with the same verdicts, each negative after its control', async () => {
+    const only = [REPLAY, ...ENCRYPTION, ...DEFERRED];
+    const sequential = await run({}, only);
+    const concurrent = await run({}, only, 4);
+    const byKey = (report: IssuerRunReport) => Object.fromEntries(report.results.map((r) => [`${r.testCase} ${r.variant}`, r.verdict]));
+    expect(byKey(concurrent)).toEqual(byKey(sequential));
+    for (const id of ENCRYPTION.slice(1)) expect(resultOf(concurrent, id).control).toEqual({ id: 'PP_WS_SH_Encryption_001', verdict: 'PASS' });
+  }, 240_000);
 
   it('a Provider that serves one credential request per access token leaves the replay step NOT APPLICABLE', async () => {
     const report = await run({ severalRequestsPerToken: false }, [REPLAY]);

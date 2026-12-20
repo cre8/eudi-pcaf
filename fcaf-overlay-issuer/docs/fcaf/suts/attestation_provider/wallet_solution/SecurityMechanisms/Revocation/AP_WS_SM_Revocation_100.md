@@ -60,7 +60,7 @@ EUDI_specific | EUDI_optional
 
 ## Comments
 
-Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3).
+Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3).
 
 The catalogue names `P-CHAIN` in the `Var` column, but the objective covers both answers of ICS-07 (`POLICY`), so the test case applies to every Attestation Provider.
 

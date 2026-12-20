@@ -8,7 +8,7 @@ import { issuance, iss, pidProfile, preconditions, rej } from '@eudi-pcaf/issuer
 import { describe, expect, it } from 'vitest';
 import { issuerMain, listIssuerTestCases } from '../src/issuer/cli';
 import { issuerApplicability, resolveConfigurations, usesTxCode } from '../src/issuer/ics';
-import { runIssuerConformance, selectIssuerTestCases } from '../src/issuer/runner';
+import { runIssuerConformance, scheduleIssuer, selectIssuerTestCases, sharesProviderState } from '../src/issuer/runner';
 
 const CONTROL = 'PP_WS_IA_MainInteraction_001';
 
@@ -154,5 +154,69 @@ describe('issuer run report', () => {
     const index = JSON.parse(/<script id="pcaf-index" type="application\/json">([\s\S]*?)<\/script>/.exec(await readFile(htmlPath!, 'utf8'))![1]);
     expect(index).toMatchObject({ suite: 'issuer', run: { id: report.run.id } });
     expect(index.results.map((r: { testCase: string; group: string }) => `${r.testCase} ${r.group}`)).toEqual(report.results.map((r) => `${r.testCase} ${r.variant}`));
+  });
+});
+
+describe('issuer scheduling', () => {
+  // A test case that inspects what the Provider sent to the harness services reads state every test case shares.
+  const inspecting = (d: IssuerTestCaseDefinition): IssuerTestCaseDefinition => ({ ...d, steps: [...d.steps, { text: '', run: { kind: 'inspect', ofSteps: [1] }, expect: { codes: ['CONF'], text: '' } }] });
+  const control = make(CONTROL, ['SD', 'PA']);
+  const negative = make('PP_WS_SM_KeyAttestation_004_UF', ['SD', 'PA'], CONTROL);
+  const other = make('PP_WS_SM_ProofOfPossession_001_UF', ['SD', 'PA'], CONTROL);
+  const sharing = inspecting(make('PP_WS_IA_MainInteraction_009', ['SD', 'PA']));
+  const gated = make('PP_WS_SM_ProofOfPossession_002_UF', ['SD', 'PA'], 'PP_WS_IA_MainInteraction_009');
+
+  const trace = async (definitions: IssuerTestCaseDefinition[], concurrency: number) => {
+    const events: string[] = [];
+    let running = 0;
+    let most = 0;
+    await scheduleIssuer(definitions, concurrency, async (d) => {
+      running += 1;
+      most = Math.max(most, running);
+      events.push(`start ${d.id}`);
+      await new Promise((resolve) => setTimeout(resolve, d.id === CONTROL ? 20 : 5));
+      events.push(`end ${d.id}`);
+      running -= 1;
+    });
+    return { events, most };
+  };
+
+  it('tells the test cases that share the Provider state', () => {
+    expect([control, negative, sharing].map(sharesProviderState)).toEqual([false, false, true]);
+  });
+
+  it('runs one at a time in order with concurrency 1', async () => {
+    const { events, most } = await trace([control, sharing, negative], 1);
+    expect(most).toBe(1);
+    expect(events.filter((e) => e.startsWith('start'))).toEqual([`start ${CONTROL}`, 'start PP_WS_IA_MainInteraction_009', 'start PP_WS_SM_KeyAttestation_004_UF']);
+  });
+
+  it('overlaps the others, starts a negative after its control, and runs the shared ones and what they gate last, alone', async () => {
+    const { events, most } = await trace([control, sharing, negative, other, gated], 4);
+    expect(most).toBe(2);
+    const at = (event: string) => events.indexOf(event);
+    expect(at('start PP_WS_SM_KeyAttestation_004_UF')).toBeGreaterThan(at(`end ${CONTROL}`));
+    expect(at('start PP_WS_SM_ProofOfPossession_001_UF')).toBeGreaterThan(at(`end ${CONTROL}`));
+    expect(events.slice(-4)).toEqual(['start PP_WS_IA_MainInteraction_009', 'end PP_WS_IA_MainInteraction_009', 'start PP_WS_SM_ProofOfPossession_002_UF', 'end PP_WS_SM_ProofOfPossession_002_UF']);
+  });
+
+  it('runs the shared ones after the work alongside, which overlaps the others', async () => {
+    const events: string[] = [];
+    const alongside = new Promise<void>((resolve) => setTimeout(() => {
+      events.push('alongside done');
+      resolve();
+    }, 40));
+    events.push('alongside started');
+    await scheduleIssuer([control, sharing, negative], 4, async (d) => {
+      events.push(`start ${d.id}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }, alongside);
+    expect(events.slice(0, 2)).toEqual(['alongside started', `start ${CONTROL}`]);
+    expect(events.indexOf('start PP_WS_SM_KeyAttestation_004_UF')).toBeLessThan(events.indexOf('alongside done'));
+    expect(events.slice(-2)).toEqual(['alongside done', 'start PP_WS_IA_MainInteraction_009']);
+  });
+
+  it('refuses a concurrency that is not a positive integer', async () => {
+    await expect(scheduleIssuer([control], 0, async () => {})).rejects.toThrow(/positive integer/);
   });
 });

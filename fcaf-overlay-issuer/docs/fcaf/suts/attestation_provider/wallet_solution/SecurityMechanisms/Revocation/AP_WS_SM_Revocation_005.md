@@ -68,7 +68,7 @@ EUDI_specific | EUDI_optional
 
 ## Comments
 
-Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
+Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
 
 "Final" is checked over every version polled until `T_rev` has passed; `PP_TB_003` covers the policy that a revocation is never reversed.
 

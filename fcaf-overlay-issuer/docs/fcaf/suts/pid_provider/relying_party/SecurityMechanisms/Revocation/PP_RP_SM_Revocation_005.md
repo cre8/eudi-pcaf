@@ -46,7 +46,7 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-Long running: the step waits for the token lifetime, which the adapter sets to the shortest the Provider allows (issue 22); it runs after the other test cases.
+Long running: the step waits for the token lifetime, which the adapter sets to the shortest the Provider allows (issue 22); it runs in parallel with other test cases.
 
 A Provider that signs a new version only on request still passes: what counts is that no fetch returns an expired token.
 

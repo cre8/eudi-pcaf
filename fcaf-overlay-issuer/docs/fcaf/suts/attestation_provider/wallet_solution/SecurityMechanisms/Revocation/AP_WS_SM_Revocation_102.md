@@ -50,7 +50,7 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3).
+Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3).
 
 The configuration of `ICS-19.EDP.SD` is one no other test case issues from: a Provider that meets EDP_11 revokes every attestation issued under the old policy, which would revoke the attestations of test cases running at the same time.
 

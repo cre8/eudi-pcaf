@@ -215,6 +215,12 @@ export interface IssuerRunOptions {
    * a timer. The tests of the runner pass a clock they control.
    */
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Up to this many test cases of a category that do not wait run at a time; default 1, one after another. The test
+   * cases that change or read state every test case of the category shares (`sharesProviderState`) then run after them,
+   * one at a time.
+   */
+  concurrency?: number;
 }
 
 const matches = (id: string, pattern: string) =>
@@ -344,13 +350,22 @@ async function runCategory(
       log(`${record.verdict.padEnd(14)} ${record.testCase} [${record.variant}]${record.knownFinding ? ' (known finding)' : ''}${record.reason ? ` ${record.reason}` : ''}`);
       for (const step of record.steps) log(`    step ${step.step} ${step.verdict}: ${step.reason}`);
     };
-    // Test cases whose steps wait (`REVOKED(t)`, polling across `exp`) run after the others and in parallel (design
-    // section 6.3); a test case gated on a control still runs after it.
+    // Test cases whose steps wait (`REVOKED(t)`, polling across `exp`) run in parallel (design section 6.3): one at a
+    // time, after the others; with concurrency, from the start, next to the others, so that their waits overlap with
+    // them. A test case gated on a control still runs after it.
     const waiting = selected.filter((d) => (waits(d.steps) || grantWaits(d)) && !d.control);
-    for (const definition of selected.filter((d) => !waiting.includes(d))) await execute(definition);
     // Issue 26: a test case that changes the subject's data (`changeSubject`) runs alone, after every other one.
     const exclusive = waiting.filter(changesSubject);
-    await Promise.all(waiting.filter((d) => !exclusive.includes(d)).map(execute));
+    const parallel = waiting.filter((d) => !exclusive.includes(d));
+    const concurrency = options.concurrency ?? 1;
+    const rest = selected.filter((d) => !waiting.includes(d));
+    if (concurrency === 1) {
+      await scheduleIssuer(rest, concurrency, execute);
+      await Promise.all(parallel.map(execute));
+    } else {
+      // The test cases that share the category's state still run after the waiting ones have ended.
+      await scheduleIssuer(rest, concurrency, execute, Promise.all(parallel.map(execute)));
+    }
     for (const definition of exclusive) await execute(definition);
   } finally {
     await options.adapter.tearDown?.().catch(() => {});
@@ -1045,6 +1060,87 @@ export function observationOf(evidence: Pick<IssuanceEvidence, 'exchanges' | 'to
 
 // Issue 26: helpers of the trust-list and change-subject test cases.
 /** A test case with an `issuer-event` that changes the subject's data. */
+/**
+ * A test case that changes or reads what every test case of the category shares, so that it cannot overlap with
+ * another one: it publishes a version of `TL-WP`, changes the subject's data or the disclosure policy of the Provider,
+ * inspects the requests the Provider sent to the harness services since it started (`inspect`, `outbound-privacy`), or
+ * expects that the Provider fetched no URL of a kind (`NOFETCH`) in the Test Status Provider's log. Wallet events and
+ * `set-status` change status lists of the test case's own.
+ */
+export function sharesProviderState(definition: IssuerTestCaseDefinition): boolean {
+  return definition.steps.some(
+    (step) =>
+      step.run?.kind === 'trust-list' ||
+      step.run?.kind === 'inspect' ||
+      (step.run?.kind === 'issuer-event' && step.run.event !== 'set-status') ||
+      step.expect.codes.includes('NOFETCH'),
+  );
+}
+
+/**
+ * Executes the test cases, at most `concurrency` at a time, in their order (the positive controls first). A test case
+ * waits for its positive controls in the same variant, whose verdicts gate it. With `concurrency` above 1 the test
+ * cases that share the Provider's state, and those gated on one of them, run after the others and after `alongside`,
+ * work that runs next to the others (the waiting test cases), one at a time; with 1 every test case runs in order.
+ */
+export async function scheduleIssuer(
+  definitions: IssuerTestCaseDefinition[],
+  concurrency: number,
+  execute: (definition: IssuerTestCaseDefinition) => Promise<void>,
+  alongside?: Promise<unknown>,
+): Promise<void> {
+  if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error(`concurrency must be a positive integer, not ${concurrency}`);
+  if (concurrency === 1) {
+    try {
+      for (const definition of definitions) await execute(definition);
+    } finally {
+      await alongside?.catch(() => {});
+    }
+    await alongside;
+    return;
+  }
+  const key = (id: string, variant: string) => `${id} ${variant}`;
+  const controlKeys = (d: IssuerTestCaseDefinition) => controlsOf(d).map((id) => key(id, variantOf(d)));
+  const exclusive = new Set(definitions.filter(sharesProviderState).map((d) => key(d.id, variantOf(d))));
+  // A test case gated on one that runs at the end runs at the end too, so that no worker waits for it.
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const d of definitions) {
+      const k = key(d.id, variantOf(d));
+      if (!exclusive.has(k) && controlKeys(d).some((c) => exclusive.has(c))) {
+        exclusive.add(k);
+        grown = true;
+      }
+    }
+  }
+  const pending = new Map<string, Promise<unknown>>();
+  const run = async (d: IssuerTestCaseDefinition) => {
+    await Promise.all(controlKeys(d).map((c) => pending.get(c)));
+    await execute(d);
+  };
+  const shared = definitions.filter((d) => !exclusive.has(key(d.id, variantOf(d))));
+  // Workers take the test cases in order; a test case's controls were taken before it, so waiting cannot deadlock.
+  let next = 0;
+  let failure: { error: unknown } | undefined;
+  const worker = async () => {
+    while (next < shared.length && !failure) {
+      const d = shared[next++];
+      const done = run(d);
+      pending.set(key(d.id, variantOf(d)), done.catch(() => {}));
+      try {
+        await done;
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+  };
+  const [workers, beside] = await Promise.allSettled([Promise.all(Array.from({ length: Math.min(concurrency, shared.length) }, worker)), alongside]);
+  if (failure) throw failure.error;
+  if (workers.status === 'rejected') throw workers.reason;
+  if (beside.status === 'rejected') throw beside.reason;
+  for (const d of definitions.filter((d) => exclusive.has(key(d.id, variantOf(d))))) await execute(d);
+}
+
 function changesSubject(definition: IssuerTestCaseDefinition): boolean {
   return definition.steps.some((step) => step.run?.kind === 'issuer-event' && step.run.event === 'change-subject');
 }

@@ -33,7 +33,7 @@ inputs:
     description: 'Relying Party suite: flows to run, comma separated (`redirect`, `dc-api`); default: both'
     default: ''
   concurrency:
-    description: 'Relying Party suite: how many test case runs execute at a time'
+    description: 'How many test case runs (Relying Party suite) or test cases of a category (issuer suite) execute at a time'
     default: '1'
   max-wait:
     description: 'Issuer suite: longest a step may wait for an artifact to expire (ISO 8601 or seconds)'
@@ -141,9 +141,9 @@ runs:
         [ -n "$KNOWN_FINDINGS" ] && cli+=(--known-findings "$KNOWN_FINDINGS")
         [ -n "$ONLY" ] && cli+=(--only "$ONLY")
         [ -n "$INPUT_HARNESS_HOST" ] && cli+=(--harness-host "$INPUT_HARNESS_HOST")
+        cli+=(--concurrency "$CONCURRENCY")
         if [ "$SUITE" = rp ]; then
           [ -n "$FLOWS" ] && cli+=(--flows "$FLOWS")
-          cli+=(--concurrency "$CONCURRENCY")
         elif [ -n "$MAX_WAIT" ]; then
           cli+=(--max-wait "$MAX_WAIT")
         fi

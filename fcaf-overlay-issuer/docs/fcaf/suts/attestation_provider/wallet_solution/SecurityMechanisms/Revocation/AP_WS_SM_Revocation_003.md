@@ -56,7 +56,7 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-Long running: the step that waits `T_rev` runs after the other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
+Long running: the step that waits `T_rev` runs in parallel with other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
 
 "Never valid again" is checked over every version polled until `T_rev` has passed; `PP_TB_003` covers the policy that a revocation is never reversed.
 

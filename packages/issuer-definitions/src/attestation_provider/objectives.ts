@@ -310,7 +310,7 @@ const validIssuance = (format: FormatVariant, why = ''): IssuerStepDefinition =>
 const maintenanceConf = (format: FormatVariant, of: 'WIA' | 'KA'): IssuerExpectation =>
   confIssued(format, ['maintenance-period'], `Its \`exp\` is no later than the \`exp\` of the ${of === 'WIA' ? '`client_status`' : '`key_storage_status`'} claim of the ${of} it was issued for (\`maintenance-period\`).`);
 
-const LONG_RUNNING = 'Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3).';
+const LONG_RUNNING = 'Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3).';
 
 const revocation = [
   ...(['SD', 'MD'] as const).flatMap((format) =>

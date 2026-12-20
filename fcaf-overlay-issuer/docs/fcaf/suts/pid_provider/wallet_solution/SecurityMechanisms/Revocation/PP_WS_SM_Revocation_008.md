@@ -61,7 +61,7 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
-Long running: the steps that wait run after the other test cases, in parallel (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
+Long running: the steps that wait run in parallel with other test cases (issuer harness design section 6.3). The nightly job runs with declared values of minutes (decision 3).
 
 The test case runs alone, after every other one, since the change of `SUBJ-1` affects every credential issued for it.
 

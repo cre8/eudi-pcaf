@@ -108,7 +108,7 @@ Host names stay `*.rp-test` until the repository is renamed (catalogue decision 
 | `validator` | All 9 credential checks except `key-binding`, all Status List Token and identifier list checks, path validation, `TrustStore`, `TRUST_RULES` per category | `key-binding` becomes `holder-binding` on the issuer side: `cnf.jwk` or `deviceKeyInfo` equals a proof key and one of the KA's `attested_keys`, since there is no presentation. New: PID Rulebook checks (`DM_*`), metadata checks (`MS_Metadata`), and issuer request checks for the self-validation (§7) |
 | `status-provider` | Unchanged: per-URL artifacts, programmable behaviour, request log | None |
 | `trust-infrastructure` | Unchanged: namespaced, versioned lists, retrieval log | None |
-| `controller` | Selection, gating, step execution, report, JUnit XML, known findings, CLI conventions | A runner per SUT kind behind one CLI (`eudi-pcaf issuer run --adapter … --ics …`). New evaluators for the issuer codes (§6.3). Long-running steps (`REVOKED(t)` with `t` up to 24 h) are scheduled after the others |
+| `controller` | Selection, gating, step execution, report, JUnit XML, known findings, CLI conventions | A runner per SUT kind behind one CLI (`eudi-pcaf issuer run --adapter … --ics …`). New evaluators for the issuer codes (§6.3). Long-running steps (`REVOKED(t)` with `t` up to 24 h) run in parallel, after the others or, with `--concurrency`, next to them (§6.3) |
 | `fcaf-render` | Test case rendering, lint integration | A second overlay, `fcaf-overlay-issuer/`, for the issuer test cases (decision 1, §12) |
 | `wallet`, `reference-rp`, `dc-api-shim` | Used only by `PP_RP_SM_Revocation_008`: the issued credential is presented to the reference RP | None |
 
@@ -268,7 +268,7 @@ That is about 100 new named faults before format and grant variants (about 180 w
 | `POLICY` | Compared with the ICS declaration the expectation names (ICS-07, ICS-15, ICS-18) |
 | `INFO` | Recorded in the report; the step's verdict is PASS |
 
-`OBS-SL` polling: the poll interval is `min(t / 20, 30 s)`, and every version polled is kept as evidence with its `iat`, `exp` and the credential's status. A step that waits `t` runs in parallel with other test cases. The controller schedules such steps last, and the nightly job runs with the declared values of minutes (catalogue decision 3).
+`OBS-SL` polling: the poll interval is `min(t / 20, 30 s)`, and every version polled is kept as evidence with its `iat`, `exp` and the credential's status. A step that waits `t` runs in parallel with other test cases. Without `--concurrency` the controller schedules such steps last; the nightly job runs with the declared values of minutes (catalogue decision 3). With `--concurrency` the other test cases of a category overlap too, and the test cases that wait start first, next to them. Those that change or read state the category's test cases share (a `TL-WP` version, the subject's data, the disclosure policy, the Provider's requests to the harness services for `inspect` and `NOFETCH`) run after all of them, one at a time.
 
 ## 7. Self-validation
 
@@ -302,7 +302,7 @@ The output checks of catalogue §8.7 are validated the same way, in the validato
 | No public WIA/KA status list profile beyond Token Status List | `SL-WP-*` format | Use Token Status List (JWT) as TS3 does; CWT only if TS3 asks for it |
 | SUTs that cannot take certificates from the test PKI | Cannot run the automated suite (decision 6) | Reported as NOT APPLICABLE for the whole run with the reason; the manual adapter remains |
 | User authentication in the authorization code flow is SUT-specific | `AC` variants | Adapter hook; without it the `AC` variants are NOT APPLICABLE |
-| `T_rev` and `T_chain` of up to 24 h | Long runs | Declared values; nightly with minutes; long steps run in parallel and last |
+| `T_rev` and `T_chain` of up to 24 h | Long runs | Declared values; nightly with minutes; long steps run in parallel (§6.3) |
 | `@openid4vc/openid4vci` refuses faulty messages | Fault injection | Fault layer assembles JWTs and HTTP requests directly, as on the RP side |
 | OpenID4VCI and HAIP section numbers in the catalogue not checked against the FCAF-pinned versions (catalogue §8.2) | Wrong references in rendered test cases | Checked when the definitions are written |
 | Issuer classes are not reserved in the FCAF methodology (catalogue §8.2) | FCAF contribution | Rendered in the separate overlay `fcaf-overlay-issuer/` (decision 1) until the FCAF maintainers agree |
