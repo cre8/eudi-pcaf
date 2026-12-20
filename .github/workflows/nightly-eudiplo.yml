@@ -35,7 +35,9 @@ concurrency:
 jobs:
   eudiplo:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # The Relying Party suite takes about 38 minutes with --concurrency 4 (61 one at a time), of which about 28 are the
+    # test cases that change trust lists and run one at a time whatever the concurrency; the issuer suite about 14.
+    timeout-minutes: 90
     env:
       EUDIPLO_IMAGE: ${{ inputs.image || 'ghcr.io/eudiplo/eudiplo:main' }}
       # Docker Library image from Amazon ECR Public: Docker Hub's anonymous pull limit, shared by the runners, has broken
@@ -67,7 +69,7 @@ jobs:
           created=$(docker image inspect "$EUDIPLO_IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.created"}}')
           echo "EUDIPLO \`$EUDIPLO_IMAGE\`: revision \`$revision\`, \`$digest\`, built $created" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run every test case in both flows
-        run: pnpm eudi-pcaf run --adapter eudiplo --known-findings adapters/eudiplo/known-findings.yaml --report-dir reports
+        run: pnpm eudi-pcaf run --adapter eudiplo --known-findings adapters/eudiplo/known-findings.yaml --concurrency 4 --report-dir reports
       - name: Issuer suite against EUDIPLO
         if: ${{ !cancelled() && steps.eudiplo.outcome == 'success' }}
         run: >-
