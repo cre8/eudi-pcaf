@@ -7,7 +7,7 @@
 #     content,
 #  3. adds website/: the configuration, which inherits the FCAF one and replaces the European Commission's name,
 #     logo, navigation and copyright, the stylesheet that replaces its colours, the home page, the overview page of
-#     each suite and the "unofficial" banner,
+#     each suite, the page on the report viewer with its screenshots and the "unofficial" banner,
 #  4. lays the site-only layer over the content (scripts/site-layer.py): removes the Wallet Solution pages, puts
 #     the general pages (introduction, methodology, using the framework, ...) rewritten for these SUTs in their
 #     place, serves everything below /pcaf/ and redirects the old /fcaf/ URLs; the overlays stay a diff against the FCAF,
@@ -44,6 +44,10 @@ sed "s/@FCAF_SUBMITTED@/${SUBMITTED:0:7}/g" "$root/website/index.md" > "$compose
 mkdir -p "$compose/docs/rp" "$compose/docs/issuer"
 cp "$root/website/rp.md" "$compose/docs/rp/index.md"
 cp "$root/website/issuer.md" "$compose/docs/issuer/index.md"
+# The page on the report viewer sits with the project documents on the harness (scripts/site-project-pages.py).
+mkdir -p "$compose/docs/harness/images"
+cp "$root/website/viewer.md" "$compose/docs/harness/viewer.md"
+cp "$root/website/images/"viewer-*.png "$compose/docs/harness/images/"
 python3 "$root/scripts/site-layer.py" "$root" "$compose/docs"
 python3 "$root/scripts/site-project-pages.py" "$root" "$compose/docs"
 

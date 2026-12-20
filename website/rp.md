@@ -14,6 +14,7 @@ The test cases are rendered from the executable definitions into an FCAF overlay
 | [Harness design](harness-design.md) | The Conformance Wallet, the status list and trust list servers, the artifact forge with fault injection, the Relying Party adapter, verdicts and delivery phases |
 | [Running the harness](../harness/running.md) | Running the suites from a clone, with the Docker image or with the GitHub Action: options, flows, the report, the CI jobs |
 | [Testing your own Relying Party or issuer](../harness/adapter-guide.md) | How to run the suite against your Relying Party: writing its adapter from the template, filling in the ICS, networking, reading the report |
+| [Reading a run](../harness/viewer.md) | The report viewer every run writes (`report.html`): the results with the new FAILs first, the failing step and its fault, the decoded artifacts |
 
 ## Reference verifier and EUDIPLO
 

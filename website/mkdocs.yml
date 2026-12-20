@@ -132,6 +132,7 @@ nav:
       - Using the harness:
           - Running the harness: harness/running.md
           - Testing your own RP or issuer: harness/adapter-guide.md
+          - Reading a run (report viewer): harness/viewer.md
       - Relying Party suite:
           - Overview: rp/index.md
           - Test catalogue: rp/rp-test-catalogue.md
