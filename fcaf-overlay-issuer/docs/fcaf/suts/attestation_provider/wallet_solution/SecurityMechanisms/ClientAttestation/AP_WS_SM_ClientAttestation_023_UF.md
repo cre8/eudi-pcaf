@@ -11,7 +11,7 @@
 
 ## References
 
-- [Attestation-Based Client Auth] section 6.2
+- [Attestation-Based Client Auth draft-12] sections 7.1 and 7.2
 - [RFC7515] section 7.1
 - [RFC 9126] section 2.1
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
@@ -73,7 +73,7 @@ EUDI_generic | EUDI_required
 
 ## Comments
 
-draft-ietf-oauth-attestation-based-client-auth-07 section 6.2: each header field carries "a single well-formed JWT". The expected result names no error code (issuer catalogue decision 1): `invalid_client` and `invalid_request` both describe a header that is no JWT.
+draft-ietf-oauth-attestation-based-client-auth-12 sections 7.1 and 7.2, item 1: "There is precisely one OAuth-Client-Attestation HTTP request header field containing a Client Attestation JWT", and one `OAuth-Client-Attestation-PoP` "containing a Client Attestation PoP JWT"; sections 4 and 5.1 carry the JWT "in compact serialization" (draft 07 section 6.2: "a single well-formed JWT"). The expected result names no error code (issuer catalogue decision 1): `invalid_client` and `invalid_request` both describe a header that is no JWT.
 
 `AP_WS_SH_Encoding_001_UF` sends the two-part WIA at the token endpoint of the pre-authorized code flow; this test case adds the PoP, the four-part form and the pushed authorization request.
 

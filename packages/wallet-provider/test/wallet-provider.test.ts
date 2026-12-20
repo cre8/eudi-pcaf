@@ -150,10 +150,12 @@ describe.each(UNITS)('%s', (unitId) => {
 
   it("has a PoP signed with the WIA's cnf key", async () => {
     const unit = twp.units[unitId];
-    const pop = await twp.pop(unitId, { audience: AS, nonce: 'n-1' });
+    // The server-provided Challenge travels in `challenge` (Attestation-Based Client Auth draft-12 section 5.1).
+    const pop = await twp.pop(unitId, { audience: AS, challenge: 'n-1' });
     const { header, payload } = decodeJws(pop);
     expect(header).toEqual({ alg: 'ES256', typ: TYP.wiaPop });
-    expect(payload).toMatchObject({ iss: unit.clientId, aud: AS, nonce: 'n-1' });
+    expect(payload).toMatchObject({ iss: unit.clientId, aud: AS, challenge: 'n-1' });
+    expect(payload).not.toHaveProperty('nonce');
     expect(typeof payload.jti).toBe('string');
     expect(decodeJws(await twp.pop(unitId, { audience: AS })).payload.jti).not.toBe(payload.jti);
     const cnf = decodeJws(await twp.wia(unitId)).payload.cnf as { jwk: JsonWebKey };

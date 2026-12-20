@@ -1,10 +1,12 @@
 # Implementation Conformance Statement of EUDIPLO as PID Provider and, under `categories` (issue 27), as Attestation
 # Provider (issuer test catalogue section 4), as the EUDIPLO issuer adapter configures the reference image pinned in
-# reference.env (main image 10.0.0-main.7586139, by digest; 9.1.0-main.ae0792a until 2026-11-23).
+# reference.env (main image 11.2.0-main.aee9340, by digest, since 2026-12-19; 10.0.0-main.7586139 from 2026-11-23,
+# 9.1.0-main.ae0792a before).
 # `profiles` are the profiles the answers select; `items` the declared values, keyed by ICS item or `<item>.<name>`
 # (IssuerIcs). "live" marks a value checked against the running pinned image by the adapter's integration test or by a
-# call to its API; "source" one read from EUDIPLO at revision ae0792a (apps/backend/src/..., apps/docs/docs/...) that
-# only an issuance can show, which the issuance client confirms in issue 17.
+# call to its API; "source" one read from EUDIPLO (apps/backend/src/..., apps/docs/docs/...) that only an issuance can
+# show, which the issuance client confirms in issue 17. Read at revision ae0792a, and every value checked again at
+# aee9340 when the pin moved (2026-12-19): none changed.
 profiles:
   - P-PID   # ICS-01
   - P-SD    # ICS-02

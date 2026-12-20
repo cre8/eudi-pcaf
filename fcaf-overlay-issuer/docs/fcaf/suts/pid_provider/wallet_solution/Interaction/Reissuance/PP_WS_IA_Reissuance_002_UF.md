@@ -9,6 +9,7 @@ Verify that the PID Provider rejects a refresh token presented by another Wallet
 - [ARF] Annex 2, ISSU_65
 - [RFC 6749] sections 6 and 10.4
 - [RFC 9449] section 5
+- [Attestation-Based Client Auth draft-12] section 10.3
 - [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
@@ -48,5 +49,7 @@ EUDI_specific | EUDI_required
 ## Comments
 
 The Wallet Unit authenticates with its WIA (a confidential client), so RFC 9449 section 5 does not bind its refresh token to the DPoP key: "Refresh tokens issued to confidential clients ... are not bound to the DPoP proof public key", they are bound to the client (RFC 6749 sections 6 and 10.4). The test therefore presents the refresh token as another client, `CW-2`, as the catalogue words the stimulus; a refresh with the same client and a new DPoP key is not a fault (spec review 2026-11-20, issuer catalogue section 8.3).
+
+draft-ietf-oauth-attestation-based-client-auth-12 section 10.3 binds the refresh token to the Client Instance: "Authorization Servers issuing a refresh token in response to a token request using the client attestation mechanism defined by this specification MUST bind the refresh token to the Client Instance", and "the refresh token MUST be bound to the Client Instance Key" unless a profile says otherwise. `CW-2` is another Client Instance with another key, so the expected rejection holds (draft 07 section 10.3 said the same; issuer catalogue section 8.12).
 
 Variant `SD+PA` (`P-PID`, `P-SD`, `P-PA`, `P-REISS`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.

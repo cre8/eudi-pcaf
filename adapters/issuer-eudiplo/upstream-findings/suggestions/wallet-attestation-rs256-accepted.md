@@ -1,8 +1,9 @@
 # Suggestion: refuse a wallet attestation signed with an algorithm outside `client_attestation_signing_alg_values_supported`
 
-**Not a conformance finding.** draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 4, has the server
-ensure that the `alg` of the Client Attestation JWT "indicates a registered asymmetric digital signature algorithm",
-"is not none, is supported by the application, and is acceptable per local policy". `RS256` is such an algorithm, and
+**Not a conformance finding.** draft-ietf-oauth-attestation-based-client-auth-12, the latest draft, section 7.1, item 3,
+has the receiving server ensure that the `alg` of the Client Attestation JWT "contains a registered algorithm
+[IANA.JOSE.ALGS], is not none, is supported by the application, and is acceptable per local policy" (draft 07 section 9,
+item 4, asked for "a registered asymmetric digital signature algorithm"). `RS256` is such an algorithm, and
 what the application supports is its own choice. TS3 section 2.6 ("For signing WIAs, KAs, related proof-of-possessions
 and Token Status Lists, one of the following algorithms SHALL be used: ES256 … ES384 … ES512", "No other
 curve-algorithm combinations are allowed for these purposes") binds the Wallet Provider that signs. ARF Annex 2,

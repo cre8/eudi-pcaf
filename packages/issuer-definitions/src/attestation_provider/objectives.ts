@@ -241,7 +241,7 @@ const keyAttestation = [
     layer: 'SM_KeyAttestation',
     format: 'SD',
     objective: (c) => `Verify that ${provider(c)} still requires a valid, non-revoked WIA of a Wallet Provider on \`TL-WP\` for an attestation that is not device-bound: the stimuli of \`AP_WS_SM_ClientAttestation_002_UF\` to \`_012_UF\` are rejected.`,
-    references: ['[ARF] Annex 2, ISSU_30a, WUA_25', '[Attestation-Based Client Auth]'],
+    references: ['[ARF] Annex 2, ISSU_30a, WUA_25', '[Attestation-Based Client Auth draft-12] sections 7.1 and 7.2'],
     profile: ['P-NDB'],
     technology: ['OpenID4VCI', 'SD-JWT VC', 'Attestation-Based Client Authentication'],
     steps: (c) => [ndbIssuance('without key proof and without KA, all valid (the valid half of this test case)', { proof: 'never' }), ...clientAttestationStimuli(c)],

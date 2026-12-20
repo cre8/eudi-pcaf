@@ -2,12 +2,12 @@
 
 ## Objective
 
-- `SD+PA`: Verify that the PID Provider rejects at the token endpoint in the pre-authorized code flow a WIA that lacks a required claim or header parameter (`cnf`, `exp`, `sub`, `typ`, one per step), and a WIA whose `exp` is a string.
-- `SD+AC`: Verify that the PID Provider rejects at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE a WIA that lacks a required claim or header parameter (`cnf`, `exp`, `sub`, `typ`, one per step), and a WIA whose `exp` is a string.
+- `SD+PA`: Verify that the PID Provider rejects at the token endpoint in the pre-authorized code flow a WIA that lacks a required claim or header parameter (`cnf`, `exp`, `sub`, `typ`, `iat`, one per step), and a WIA whose `exp` is a string.
+- `SD+AC`: Verify that the PID Provider rejects at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE a WIA that lacks a required claim or header parameter (`cnf`, `exp`, `sub`, `typ`, `iat`, one per step), and a WIA whose `exp` is a string.
 
 ## References
 
-- [Attestation-Based Client Auth] sections 5.1 and 9
+- [Attestation-Based Client Auth draft-12] sections 4 and 7.1
 - [RFC7519] section 2
 - [RFC 9126] section 2.1
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
@@ -54,6 +54,9 @@ EUDI_generic | EUDI_required
 5. Per variant:
     - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the `exp` claim of its WIA is its valid value as a JSON string instead of a JSON number.
     - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the `exp` claim of its WIA is its valid value as a JSON string instead of a JSON number.
+6. Per variant:
+    - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA carries no `iat` claim.
+    - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA carries no `iat` claim.
 
 ## Expected results
 
@@ -72,11 +75,16 @@ EUDI_generic | EUDI_required
 5. Per variant:
     - `SD+PA`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
     - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
+6. Per variant:
+    - `SD+PA`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
+    - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
 
 ## Comments
 
-draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 2: the Client Attestation JWT "contains all claims and header parameters as per Section 5.1", which makes `sub`, `exp`, `cnf` and `typ` REQUIRED. RFC 7519 section 2: a NumericDate is a JSON numeric value.
+draft-ietf-oauth-attestation-based-client-auth-12 section 7.1, item 2: "The Client Attestation JWT contains all required claims and header parameters as per Section 4", which makes `typ`, `alg`, `sub`, `exp`, `cnf` and `iat` REQUIRED. RFC 7519 section 2: a NumericDate is a JSON numeric value.
 
-No step removes `iss`: section 5.1 of the draft requires it, TS3 section 2.3.2 says "`iss` is not required in either the WIA or KA", and the valid WIA of the suite carries none. An `iss` rule cannot be tested until the two agree.
+Step 6 (no `iat`) since issuer catalogue section 8.12: draft 12 made `iat` REQUIRED ("make iat claim of Client Attestation JWT REQUIRED", document history -12); draft 07 section 5.1 had it OPTIONAL, so a Provider that implements draft 07 may accept the WIA and fails the step. The valid WIA carries `iat`, so the positive control is the same under both drafts.
+
+No step removes `iss`: draft 12 defines no `iss` for the Client Attestation JWT (removed in draft 08), TS3 section 2.3.2 says "`iss` is not required in either the WIA or KA", and the valid WIA of the suite carries none. Draft 07 section 5.1 required it; a Provider that implements draft 07 refuses the positive control.
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`), `SD+AC` (`P-PID`, `P-SD`, `P-AC`).

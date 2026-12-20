@@ -176,6 +176,7 @@ const REASONS: Partial<Record<IssuerFaultId, RegExp>> = {
   'wia.cnf-missing': /WIA has no cnf\.jwk/,
   'wia.exp-missing': /WIA has no numeric exp/,
   'wia.sub-missing': /WIA has no sub/,
+  'wia.iat-missing': /WIA has no numeric iat/,
   'wia.typ-missing': /WIA typ is undefined/,
   'wia.exp-string': /WIA has no numeric exp/,
   'wia.client-status-missing': /WIA has no client_status object/,
@@ -192,10 +193,8 @@ const REASONS: Partial<Record<IssuerFaultId, RegExp>> = {
   'wia-pop.aud-missing': /PoP aud undefined/,
   'wia-pop.jti-missing': /PoP has no jti/,
   'wia-pop.iat-missing': /PoP has no numeric iat/,
-  'wia-pop.iss-missing': /PoP iss undefined is not the client_id/,
   'wia-pop.typ-missing': /PoP typ is undefined/,
   'wia-pop.iat-string': /PoP has no numeric iat/,
-  'wia-pop.iss-other': /PoP iss other-wallet-unit is not the client_id/,
   'wia-pop.iat-future': /PoP iat \d+ is in the future/,
   'ka.signer-cert-expired': /CN=WP-A expired signer,.* has expired/,
   'ka.signer-cert-not-yet-valid': /CN=WP-A future signer,.* is not yet valid/,
@@ -367,6 +366,11 @@ describe('issuer request faults (level 1)', () => {
     const other = await issue('CW-1', 'ka.other-unit');
     expect(kaOf(other).key_storage_status.status.status_list.idx).toBe(twp.units['CW-2'].kaStatus.idx);
     expect(decodeJws(other.clientAttestation!).payload.sub).toBe(twp.units['CW-1'].clientId);
+    // Attestation-Based Client Auth draft-12 defines no `iss` of the PoP (issuer catalogue section 8.12).
+    const popOf = (sent: Sent) => decodeJws(sent.clientAttestationPop!).payload;
+    expect(popOf(await issue('CW-1'))).toHaveProperty('iss', twp.units['CW-1'].clientId);
+    expect(popOf(await issue('CW-1', 'wia-pop.iss-missing'))).not.toHaveProperty('iss');
+    expect(popOf(await issue('CW-1', 'wia-pop.iss-other'))).toHaveProperty('iss', 'other-wallet-unit');
   });
 
   it('the boundary faults place the time value half of T_skew inside the tolerance, or one minute outside it', async () => {

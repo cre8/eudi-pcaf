@@ -357,7 +357,10 @@ export async function validateIssuerRequest(input: IssuerRequestInput, options: 
       const cnfJwk = (wia!.payload.cnf as { jwk: JsonWebKey }).jwk;
       publicKeyOf(cnfJwk, "the WIA's cnf.jwk");
       verifySignature(pop, cnfJwk, Object.keys(TS3_ALGORITHMS), 'PoP');
-      if (input.clientId !== undefined && pop.payload.iss !== input.clientId) fail(`PoP iss ${String(pop.payload.iss)} is not the client_id ${input.clientId}`);
+      // No `iss` rule: draft-ietf-oauth-attestation-based-client-auth-12 section 5.1 defines `aud`, `jti`, `iat` and
+      // `challenge` for the PoP, "All claims that are not understood by implementations MUST be ignored", and the
+      // client_id is compared with the `sub` of the Client Attestation JWT only (sections 7.1, item 7, and 7.5). Draft 07
+      // required `iss` and compared it (sections 5.2 and 9, item 13); issuer catalogue section 8.12.
       if (pop.payload.aud !== options.authorizationServer) fail(`PoP aud ${JSON.stringify(pop.payload.aud)} is not ${options.authorizationServer}`);
       checkIat(pop.payload.iat, now, window, skew, 'PoP');
       if (typeof pop.payload.exp === 'number' && t > pop.payload.exp + skew) fail('PoP expired');

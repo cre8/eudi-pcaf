@@ -404,6 +404,7 @@ const WIA_FAULTS: Partial<Record<IssuerFaultId, AttestationFault>> = {
   'wia.payload-modified': { after: (jwt) => withChangedPayload(jwt, (payload) => void (payload.wallet_version = '1.0.1')) },
   'wia.cnf-missing': { change: (p) => void delete p.payload.cnf },
   'wia.sub-missing': { change: (p) => void delete p.payload.sub },
+  'wia.iat-missing': { change: (p) => void delete p.payload.iat },
   'wia.signature-bitflip': { after: (jwt) => flipBitInSegment(jwt, 2) },
   'wia.signer-ca-x': { signer: issuanceSigner('CA-X') },
   'wia.signer-pp-a': { signer: issuanceSigner('PP-A') },

@@ -11,7 +11,7 @@
 
 ## References
 
-- [Attestation-Based Client Auth] section 5.1
+- [Attestation-Based Client Auth draft-12] section 4
 - [RFC7519] section 4.1.4
 - [RFC 9126] section 2.1
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
@@ -59,7 +59,7 @@ EUDI_generic | EUDI_required
 
 ## Comments
 
-`AP_WS_SM_ClientAttestation_007_UF` places `exp` one hour beyond `T_skew`; this test case places it at the boundary. draft-ietf-oauth-attestation-based-client-auth-07 section 5.1: "The authorization server MUST reject any JWT with an expiration time that has passed, subject to allowable clock skew".
+`AP_WS_SM_ClientAttestation_007_UF` places `exp` one hour beyond `T_skew`; this test case places it at the boundary. draft-ietf-oauth-attestation-based-client-auth-12 section 4: "The Authorization Server or Resource Server MUST reject any JWT with an expiration time that has passed, subject to allowable clock skew between systems".
 
 Step 1 needs a declared `T_skew` of at least four seconds (ICS-14) and is NOT APPLICABLE below that; `T_skew` is capped at 5 minutes (issuer catalogue section 3.5).
 

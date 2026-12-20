@@ -63,11 +63,9 @@ export const PID_SD_JWT_EXTRA_FIELDS = [
 export const PID_MDOC_NAMESPACE = 'eu.europa.ec.eudi.pid.1';
 
 /**
- * A claim definition in the PID namespace. Its children carry the namespace too: EUDIPLO does not pass a field's
- * `namespace` on to its children, so it would publish their claims paths without it (`["nationality", null]`), and
- * since EUDIPLO/eudiplo#1636 (array steps published as `null`) its OID4VCI library then drops the whole mdoc
- * configuration as unknown (EUDIPLO/eudiplo#1650). The namespace of a child changes only
- * its published path.
+ * A claim definition in the PID namespace. Its children take the namespace of their parent (EUDIPLO/eudiplo#1664,
+ * `cdfd658`, in the reference image since 2026-12-19), so they name none of their own. Until then the adapter set it on
+ * every child, as a workaround for EUDIPLO/eudiplo#1650.
  */
 const mdocField = (name: string, type: string, mandatory = false, children?: Record<string, unknown>[], format?: 'date') => ({
   namespace: PID_MDOC_NAMESPACE,
@@ -75,7 +73,7 @@ const mdocField = (name: string, type: string, mandatory = false, children?: Rec
   type,
   ...(format ? { format } : {}),
   ...(mandatory ? { mandatory: true } : {}),
-  ...(children ? { children: children.map((child) => ({ namespace: PID_MDOC_NAMESPACE, ...child })) } : {}),
+  ...(children ? { children } : {}),
 });
 
 /**

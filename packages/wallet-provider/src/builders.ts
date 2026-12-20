@@ -132,14 +132,14 @@ export function wiaParts(options: WiaOptions): JwtParts {
 export const buildWia = async (options: WiaOptions) => signJwt(wiaParts(options), options.signer);
 
 export interface WiaPopOptions extends CommonOptions {
-  /** `iss`: the `client_id`, the WIA's `sub`. */
+  /** `iss`: the `client_id`, the WIA's `sub` (draft 07 requires it; draft 12 defines no `iss` and ignores it). */
   clientId: string;
   /** `aud`: the issuer identifier of the Authorization Server. */
   audience: string;
   /** `jti`; default a fresh UUID. */
   jti?: string;
-  /** `nonce` from the Authorization Server, when it provides one. */
-  nonce?: string;
+  /** `challenge`: the Challenge the Authorization Server provided, when it provides one (draft-12 sections 5.1 and 6). */
+  challenge?: string;
   /** Seconds from `iat` to `exp`; `exp` is left out unless given. */
   validitySeconds?: number;
 }
@@ -153,7 +153,7 @@ export function wiaPopParts(options: WiaPopOptions): JwtParts {
     [POP_CLAIMS.jwtId]: options.jti ?? randomUUID(),
     [POP_CLAIMS.issuedAt]: iat,
     ...(options.validitySeconds !== undefined ? { [POP_CLAIMS.expiresAt]: iat + options.validitySeconds } : {}),
-    ...(options.nonce !== undefined ? { [POP_CLAIMS.nonce]: options.nonce } : {}),
+    ...(options.challenge !== undefined ? { [POP_CLAIMS.challenge]: options.challenge } : {}),
   };
   return { header: { typ: options.typ ?? TYP.wiaPop, ...options.header }, payload: applyOverrides(payload, options.claims) };
 }

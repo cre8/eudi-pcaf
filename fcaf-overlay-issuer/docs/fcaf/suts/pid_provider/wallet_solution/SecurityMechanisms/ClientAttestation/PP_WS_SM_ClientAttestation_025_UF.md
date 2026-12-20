@@ -2,12 +2,12 @@
 
 ## Objective
 
-- `SD+PA`: Verify that the PID Provider rejects at the token endpoint in the pre-authorized code flow a PoP that lacks a required claim or header parameter (`aud`, `jti`, `iat`, `iss`, `typ`, one per step), and a PoP whose `iat` is a string.
-- `SD+AC`: Verify that the PID Provider rejects at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE a PoP that lacks a required claim or header parameter (`aud`, `jti`, `iat`, `iss`, `typ`, one per step), and a PoP whose `iat` is a string.
+- `SD+PA`: Verify that the PID Provider rejects at the token endpoint in the pre-authorized code flow a PoP that lacks a required claim or header parameter (`aud`, `jti`, `iat`, `typ`, one per step), and a PoP whose `iat` is a string; and record how it treats a PoP without `iss`.
+- `SD+AC`: Verify that the PID Provider rejects at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE a PoP that lacks a required claim or header parameter (`aud`, `jti`, `iat`, `typ`, one per step), and a PoP whose `iat` is a string; and record how it treats a PoP without `iss`.
 
 ## References
 
-- [Attestation-Based Client Auth] sections 5.2 and 9
+- [Attestation-Based Client Auth draft-12] sections 5.1 and 7.2
 - [RFC7519] section 2
 - [RFC 9126] section 2.1
 - [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
@@ -49,8 +49,8 @@ EUDI_generic | EUDI_required
     - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA's PoP carries no `iat` claim.
     - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA's PoP carries no `iat` claim.
 4. Per variant:
-    - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA's PoP carries no `iss` claim.
-    - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that its WIA's PoP carries no `iss` claim.
+    - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid, and its WIA's PoP carries no `iss` claim.
+    - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid, and its WIA's PoP carries no `iss` claim.
 5. Per variant:
     - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the header of its WIA's PoP has no `typ` member.
     - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the header of its WIA's PoP has no `typ` member.
@@ -69,9 +69,7 @@ EUDI_generic | EUDI_required
 3. Per variant:
     - `SD+PA`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
     - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
-4. Per variant:
-    - `SD+PA`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
-    - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
+4. Whether the Provider rejects the request or issues the PID is recorded; HTTP 5xx fails. draft-ietf-oauth-attestation-based-client-auth-12 defines no `iss` claim of the Client Attestation PoP JWT (section 5.1: `aud`, `jti`, `iat`, `challenge`; "All claims that are not understood by implementations MUST be ignored") and compares the `client_id` with the `sub` of the Client Attestation JWT only (section 7.1, item 7). Draft 07, which OpenID4VCI 1.0 names, required `iss` and its match with the `client_id` (sections 5.2 and 9, items 3 and 13). A rejection conforms to draft 07, an issuance to draft 12; both are recorded.
 5. Per variant:
     - `SD+PA`: The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object with `error` `invalid_client`; never HTTP 5xx.
     - `SD+AC`: The Provider refuses the pushed authorization request, the first request that carries the WIA and its PoP, with HTTP 4xx and an OAuth error object with `error` `invalid_client`: it issues no `request_uri`, and so no authorization code, token or credential; never HTTP 5xx. A Provider that accepts the pushed authorization request and refuses only the token request has not rejected it.
@@ -81,6 +79,8 @@ EUDI_generic | EUDI_required
 
 ## Comments
 
-draft-ietf-oauth-attestation-based-client-auth-07 section 9, item 3: the Client Attestation PoP JWT "contains all claims and header parameters as per Section 5.2": `iss`, `aud`, `jti` and `iat` are REQUIRED, `exp` is not a claim of the PoP since draft 06.
+draft-ietf-oauth-attestation-based-client-auth-12 section 7.2, item 2: "The Client Attestation PoP JWT contains all required claims and header parameters as per Section 5.1": `typ`, `alg`, `aud`, `jti` and `iat` are REQUIRED; `exp` is not a claim of the PoP since draft 06.
+
+Step 4 is informational since issuer catalogue section 8.12. Draft 12 defines no `iss` for the PoP (document history -08: "remove iss from Client Attestation JWT and Client Attestation PoP JWT"), and section 5.1 says "All claims that are not understood by implementations MUST be ignored". Draft 07, which OpenID4VCI 1.0 names, required it (sections 5.2 and 9, item 3), so a Provider that refuses the PoP conforms to draft 07 and one that accepts it to draft 12. Until the catalogue followed draft 12 the step expected the rejection (EUDIPLO/eudiplo#1950).
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`), `SD+AC` (`P-PID`, `P-SD`, `P-AC`).
