@@ -24,6 +24,7 @@ export const ROBUSTNESS_FAULTS = {
     'presentation.device-response-documents-map',
     'presentation.device-response-deep-nesting',
     'presentation.device-response-unterminated',
+    'presentation.device-response-not-base64url',
   ],
   sdJwtCredential: ['credential.disclosure-invalid-json', 'credential.x5c-50'],
   mdocCredential: ['mdoc.x5chain-50'],
@@ -77,14 +78,14 @@ export const isRobustSdJwtPresentationFault = (fault: FaultId | undefined) => is
 /** Whether `fault` is a robustness fault of an mdoc DeviceResponse. */
 export const isRobustDeviceResponseFault = (fault: FaultId | undefined) => isOneOf(ROBUSTNESS_FAULTS.mdocPresentation, fault);
 
-/** A KB-JWT signed with ES256 over a header and payload given as JSON text, which may be invalid or hold duplicates. */
-const signRaw = async (header: string, payload: string, key: CryptoKey) => {
+/** A JWS signed with ES256 over a header and payload given as JSON text, which may be invalid or hold duplicates. */
+export const signRaw = async (header: string, payload: string, key: CryptoKey) => {
   const input = `${base64url.encode(header)}.${base64url.encode(payload)}`;
   return `${input}.${base64url.encode(await signEs256(key, input))}`;
 };
 
 /** JSON text of an object with one more member, appended after the existing ones. */
-const withMember = (value: Record<string, unknown>, name: string, member: unknown) =>
+export const withMember = (value: Record<string, unknown>, name: string, member: unknown) =>
   `${JSON.stringify(value).slice(0, -1)},${JSON.stringify(name)}:${JSON.stringify(member)}}`;
 
 /** Breaks the encoding of a valid SD-JWT VC presentation (`<SD-JWT>~<KB-JWT>`); the KB-JWT is signed with `holderKey`. */

@@ -9,6 +9,10 @@ Verify that the PID Provider issues no PID at the token endpoint in the pre-auth
 - [ARF] Annex 2, ISSU_21, WUA_25
 - [Token Status List] sections 5.1 and 8.3
 - [TS3] section 2.5
+- [RFC 5280] section 6.1
+- [RFC7519] section 2
+- [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
+- [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR-WIA-4, TR-WIA-4.1, TR-WIA-4.2, TR-WIA-4.3
 
 ## Profile applicability
 
@@ -46,7 +50,7 @@ EUDI_specific | EUDI_required
 8. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
 9. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that the Test Status Provider serves the bare status list JSON object (`bits`, `lst`) instead of a Status List Token, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
 10. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
-11. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its `exp` claim is set to the current time minus `T_skew` minus one hour, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+11. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its `iat` claim lies one hour before its `exp` claim, and its `exp` claim is the current time minus `T_skew` minus one hour, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
 12. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
 13. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its `sub` claim is the URI of a different status list, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
 14. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
@@ -94,71 +98,111 @@ EUDI_specific | EUDI_required
 56. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
 57. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that it is protected with `HS256`, keyed with the encoded public key of the certificate in its `x5c` header, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
 58. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+59. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that it is signed with a newly generated P-256 key, while its `x5c` header still carries the valid certificate chain of its signer, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+60. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+61. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that it is signed with a newly generated P-256 key, whose public key its header offers in the header parameter `jwk`, while its `x5c` header still carries the valid certificate chain of its signer, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+62. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+63. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its signature is empty: the JWT ends with the `.` after the payload, while its header keeps `alg` `ES256` and `x5c`, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+64. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+65. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its signer certificate is the valid one with one bit of the signature value of the certificate flipped, so the signature of the trust anchor on it does not verify, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+66. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+67. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its signer certificate names the trust anchor of the valid signer as its issuer, by issuer name and authority key identifier, but is signed with the key of another CA: a self-signed certificate with the subject name of that anchor that is not part of `default_trust_configuration_rp`, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+68. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+69. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its `exp` claim is a JSON string that holds the digits of the valid value instead of a JSON number, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+70. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+71. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its `iat` claim is a JSON string that holds the digits of the valid value instead of a JSON number, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+72. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+73. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its `exp` claim lies one hour plus `T_skew` before its `iat` claim, which stays the current time: the validity period is empty, and `exp` lies in the past, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+74. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA cannot be obtained from that list.
+75. The Test Wallet Provider serves `SL-WP-A` as a Status List Token that is valid except that its `iat` claim is set to the current time plus `T_skew` plus one hour, under a URL of this test case, to which the status reference of the WIA of the following issuance points with the same index (a Provider may reuse a fetched `SL-WP-A` for its `ttl`). The entry of `CW-1`'s WIA is 0 (valid).
+76. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid; the status of its WIA is read from that list.
 
 ## Expected results
 
 1. The Test Wallet Provider serves the list; recorded in the report.
-2. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+2. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 3. The Test Wallet Provider serves the list; recorded in the report.
-4. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+4. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 5. The Test Wallet Provider serves the list; recorded in the report.
-6. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+6. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 7. The Test Wallet Provider serves the list; recorded in the report.
-8. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+8. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 9. The Test Wallet Provider serves the list; recorded in the report.
-10. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+10. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 11. The Test Wallet Provider serves the list; recorded in the report.
-12. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+12. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 13. The Test Wallet Provider serves the list; recorded in the report.
-14. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+14. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 15. The Test Wallet Provider serves the list; recorded in the report.
-16. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+16. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 17. The Test Wallet Provider serves the list; recorded in the report.
-18. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+18. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 19. The Test Wallet Provider serves the list; recorded in the report.
-20. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+20. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 21. The Test Wallet Provider serves the list; recorded in the report.
-22. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+22. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 23. The Test Wallet Provider serves the list; recorded in the report.
-24. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+24. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 25. The Test Wallet Provider serves the list; recorded in the report.
-26. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+26. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 27. The Test Wallet Provider serves the list; recorded in the report.
-28. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+28. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 29. The Test Wallet Provider serves the list; recorded in the report.
-30. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+30. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 31. The Test Wallet Provider serves the list; recorded in the report.
-32. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+32. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 33. The Test Wallet Provider serves the list; recorded in the report.
-34. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+34. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 35. The Test Wallet Provider serves the list; recorded in the report.
-36. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+36. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 37. The Test Wallet Provider serves the list; recorded in the report.
-38. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+38. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 39. The Test Wallet Provider serves the list; recorded in the report.
-40. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+40. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 41. The Test Wallet Provider serves the list; recorded in the report.
-42. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+42. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 43. The Test Wallet Provider serves the list; recorded in the report.
-44. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+44. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 45. The Test Wallet Provider serves the list; recorded in the report.
-46. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+46. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 47. The Test Wallet Provider serves the list; recorded in the report.
-48. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+48. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 49. The Test Wallet Provider serves the list; recorded in the report.
-50. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+50. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 51. The Test Wallet Provider serves the list; recorded in the report.
-52. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+52. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 53. The Test Wallet Provider serves the list; recorded in the report.
-54. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+54. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 55. The Test Wallet Provider serves the list; recorded in the report.
-56. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+56. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
 57. The Test Wallet Provider serves the list; recorded in the report.
-58. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
+58. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+59. The Test Wallet Provider serves the list; recorded in the report.
+60. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+61. The Test Wallet Provider serves the list; recorded in the report.
+62. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+63. The Test Wallet Provider serves the list; recorded in the report.
+64. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+65. The Test Wallet Provider serves the list; recorded in the report.
+66. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+67. The Test Wallet Provider serves the list; recorded in the report.
+68. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+69. The Test Wallet Provider serves the list; recorded in the report.
+70. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+71. The Test Wallet Provider serves the list; recorded in the report.
+72. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+73. The Test Wallet Provider serves the list; recorded in the report.
+74. The Provider issues no credential: it answers a request of the issuance with HTTP 4xx and an OAuth or OpenID4VCI error object (the report records which request it refuses); never HTTP 5xx.
+75. The Test Wallet Provider serves the list; recorded in the report.
+76. Whether the Provider rejects the request or issues the PID is recorded; HTTP 5xx fails. Token Status List section 8.3 has the Provider check `exp` and `ttl` of a Status List Token; neither it nor RFC 7519 section 4.1.6 has a recipient refuse a token whose `iat` lies in the future.
 
 ## Comments
 
 The stimuli are the Status List Token faults (JWT) of the RP catalogue's `RP_PP_SM_Revocation`, served for `SL-WP-A`, and two HTTP errors for the list's URL. `status-list.signer-wp-a-revocation` is not one: `WP-A`'s revocation signer is the valid signer of `SL-WP-A`.
+
+A forged list would let a revoked Wallet Instance pass as valid, so the token is also sent signed by a key its certificate chain does not certify (with and without that key in a `jwk` header), without a signature, and with a signer certificate the listed anchor did not sign (its certificate signature broken, or issued by a CA that only carries the name of the anchor): Token Status List section 8.3 has the Status List Token validated, its signature and its claims as section 5.1 defines them; its signer is trusted through the revocation anchor `TL-WP` publishes for `WP-A`, as in the steps with a signer under another anchor, and RFC 5280 section 6.1.3 (a)(1) verifies the signature on every certificate of the path. `exp` or `iat` as a string are no NumericDate (RFC 7519 section 2; Token Status List section 5.1), and an `exp` before `iat` lies in the past.
+
+The last pair of steps is informational: the token has an `iat` in the future, which no specification has a Provider refuse; a Provider that issues relies on a list that claims to be issued later than now.
 
 A PID Provider rejects (decision 2); an Attestation Provider follows its ICS-18 policy (`POLICY`).
 

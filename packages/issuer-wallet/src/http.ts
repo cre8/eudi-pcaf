@@ -80,9 +80,34 @@ export function jsonOf(response: HttpResponseRecord): Record<string, unknown> | 
   }
 }
 
+/**
+ * The `error` auth-param of a `WWW-Authenticate` challenge (RFC 6750 section 3, RFC 9449 section 7.1). RFC 9110 section
+ * 11.2 has the value of an auth-param as a token or a quoted-string, and a recipient accepts both forms, so
+ * `error=invalid_token` is read as `error="invalid_token"` is. `error_description` and `error_uri` are other parameters.
+ */
+export function wwwAuthenticateErrorOf(response: HttpResponseRecord): string | undefined {
+  // Every auth-param in turn, so that a quoted value is consumed whole and text inside it is not read as a parameter.
+  const params = /([A-Za-z0-9!#$%&'*+.^_`|~-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,"]+))/g;
+  for (const match of (response.headers['www-authenticate'] ?? '').matchAll(params)) {
+    if (match[1].toLowerCase() === 'error') return match[2] !== undefined ? match[2].replace(/\\(.)/g, '$1') : match[3];
+  }
+  return undefined;
+}
+
+/** The `error` member of the JSON body of a response, if it is a string. */
+export function bodyErrorOf(response: HttpResponseRecord): string | undefined {
+  const fromBody = jsonOf(response)?.error;
+  return typeof fromBody === 'string' ? fromBody : undefined;
+}
+
 /** The `error` of an OAuth error response: from the JSON body, else from the `WWW-Authenticate` header (RFC 6750, RFC 9449). */
 export function oauthErrorOf(response: HttpResponseRecord): string | undefined {
-  const fromBody = jsonOf(response)?.error;
-  if (typeof fromBody === 'string') return fromBody;
-  return /error="([^"]+)"/.exec(response.headers['www-authenticate'] ?? '')?.[1];
+  return bodyErrorOf(response) ?? wwwAuthenticateErrorOf(response);
 }
+
+/**
+ * Whether a response asks for a DPoP server nonce (RFC 9449 sections 8 and 9): `use_dpop_nonce` as the `error` of the
+ * body (an Authorization Server) or of the `WWW-Authenticate` challenge (a resource server, whose body may be that of
+ * the framework and name the HTTP status instead).
+ */
+export const asksForDpopNonce = (response: HttpResponseRecord): boolean => bodyErrorOf(response) === 'use_dpop_nonce' || wwwAuthenticateErrorOf(response) === 'use_dpop_nonce';

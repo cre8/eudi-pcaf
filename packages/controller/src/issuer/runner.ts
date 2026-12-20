@@ -16,23 +16,28 @@ import {
   PROVIDER_CATEGORIES,
   type ProviderCategory,
   durationMs,
+  faultRequests,
   grantFaultInfo,
   PID_TEST_SUBJECTS,
   type IssuanceAction,
   type IssuerAdapter,
   type IssuerIcs,
+  ISSUER_FAULTS,
+  type IssuerFaultInfo,
   type IssuerStepDefinition,
   type IssuerTestCaseDefinition,
   isCredentialRequestFault,
   isExecutable,
   isGrantFault,
+  PAR_RESPONSE_CHECK,
+  REUSED_ARTIFACT_REQUESTS,
   type TokenReuseAction,
   type Verdict,
   variantOf,
 } from '@eudi-pcaf/core';
-import { type HttpExchange, IssuanceClient, type IssuanceEvidence, type IssueOptions, credentialIdentifierOf, oauthErrorOf, walletUnitOf } from '@eudi-pcaf/issuer-wallet';
+import { type HttpExchange, IssuanceClient, type IssuanceEvidence, type IssueOptions, MIN_SKEW_FOR_BOUNDARY, credentialIdentifierOf, bodyErrorOf, type HttpResponseRecord, walletUnitOf, wwwAuthenticateErrorOf } from '@eudi-pcaf/issuer-wallet';
 import { writeReportHtml } from '@eudi-pcaf/report-viewer';
-import { checkAuthorizationResponse, comparePidFormats, type IssuedOutputOptions, validateIssuedMdoc, validateIssuedSdJwtVc } from '@eudi-pcaf/validator';
+import { checkAuthorizationResponse, comparePidFormats, type IssuedOutputOptions, TYPE_METADATA_CHECKS, TYPE_METADATA_NOT_PUBLISHED, validateIssuedMdoc, validateIssuedSdJwtVc } from '@eudi-pcaf/validator';
 import { worst } from '../evaluate';
 import {
   type AttestationState,
@@ -40,15 +45,17 @@ import {
   isIssuerRequestFault,
   maintenancePeriodCheck,
   newAttestationState,
+  fetchUnusedNonce,
   prepareIssuance,
   rememberIssuance,
   sentAttestations,
 } from './attestations';
 import { isOfferCapture, issueWithFault, runMetadata, runOfferCapture } from './artifacts';
 import { harnessInfo } from '../info';
-import { evaluateIssuance, type IssuanceObservation } from './evaluate';
+import { evaluateIssuance, type IssuanceObservation, notAnErrorCode, type RejectionContext } from './evaluate';
 import { type IssuerHarness, startIssuerHarness } from './harness';
 import { categoryIcs, issuerApplicability, issuerIcsValue, resolveConfigurations, usesTxCode } from './ics';
+import { checkParResponse } from './responses';
 import { describeIssuerFinding, type IssuerKnownFinding, issuerKnownFindingOf } from './known-findings';
 import { writeIssuerJUnit, writeIssuerSummary } from './report';
 // Lifecycle steps (issue 22): issuer-event, observe-status, present.
@@ -199,10 +206,15 @@ export interface IssuerRunOptions {
    */
   createAdapter?: () => IssuerAdapter;
   /**
-   * The longest a step may wait for an artifact to expire (a lifetime plus one hour, catalogue section 3.5), seconds;
+   * The longest a step may wait for an artifact to expire (a lifetime, the declared `T_skew` and one minute, catalogue sections 3.5 and 8.6), seconds;
    * default 0. A step that would wait longer is NOT APPLICABLE in the run, and the test cases with such steps run last.
    */
   maxWaitSeconds?: number;
+  /**
+   * How a step waits out a lifetime (an expired code, `request_uri`, access token, refresh token or `c_nonce`); default
+   * a timer. The tests of the runner pass a clock they control.
+   */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 const matches = (id: string, pattern: string) =>
@@ -537,6 +549,16 @@ async function runIssuance(
     record.reason = missing;
     return;
   }
+  // The clock tolerance the Provider declares (ICS-14.T_skew), capped at the catalogue's 5 minutes (section 3.5): the
+  // time faults are placed relative to it. A value half of it inside the tolerance needs a tolerance to be inside of.
+  const declaredSkew = durationMs(issuerIcsValue(ctx.ics, 'ICS-14.T_skew'));
+  const skewSeconds = declaredSkew === undefined ? ISSUER_SKEW_SECONDS : Math.min(declaredSkew / 1000, ISSUER_SKEW_SECONDS);
+  const boundary = action.faults.filter(isIssuerRequestFault).find((fault) => (ISSUER_FAULTS[fault] as IssuerFaultInfo).skew === 'within');
+  if (boundary && skewSeconds < MIN_SKEW_FOR_BOUNDARY) {
+    record.verdict = 'NOT APPLICABLE';
+    record.reason = `the Provider declares a clock tolerance of ${skewSeconds} s (ICS-14.T_skew), which leaves no value inside it to send (at least ${MIN_SKEW_FOR_BOUNDARY} s are needed)`;
+    return;
+  }
   const unit = action.walletUnit ?? 'CW-1';
   const subject = action.subject ?? 'SUBJ-1';
   // Issue 26: POLICY (ICS-15) becomes the expectation the declaration gives; issue 27: also POLICY (ICS-18).
@@ -552,6 +574,13 @@ async function runIssuance(
     record.reason = 'the Provider declares offers without tx_code only (ICS-03.tx_code)';
     return;
   }
+  // Catalogue section 8.6 (`PP_WS_IA_AuthorizationCode_010`): a request by `scope` alone does not apply to a Provider that
+  // declares it does not serve one (ICS-03.scope No).
+  if (action.authorizationBy === 'scope' && /^no$/i.test(issuerIcsValue(ctx.ics, 'ICS-03.scope') ?? '')) {
+    record.verdict = 'NOT APPLICABLE';
+    record.reason = 'the Provider declares that it does not authorize a request by scope alone (ICS-03.scope No)';
+    return;
+  }
   const byReference = action.offerByReference ?? false;
   const offer = await ctx.adapter.createOffer({ subject, configurations, grant: action.grant, byReference, txCode, ...(action.portraitOptOut ? { portraitOptOut: true } : {}) });
   record.offer = { sessionId: offer.sessionId, offer: offer.offer, byReference, txCode: offer.txCode !== undefined, configurations };
@@ -560,7 +589,12 @@ async function runIssuance(
   // reference or another proof type gets a client with its own binding and hooks (issue 19).
   const batch = (action.batchSize ?? 1) > 1 ? action.batchSize! : undefined;
   const plain = !batch && !action.faults.some(isIssuerRequestFault) && !action.proofType && !action.keyAttestationNonce && !state.attestations.status.has(unit);
-  const prepared = plain ? undefined : await prepareIssuance(action, ctx.harness.twp, state.attestations);
+  // `ka.nonce-other-session`: a `c_nonce` fetched outside the issuance of the step, which no request has presented, so
+  // that the nonce differs from the valid one in its session only and not also in having been used.
+  const needsOtherNonce = action.faults.some((fault) => isIssuerRequestFault(fault) && (ISSUER_FAULTS[fault] as IssuerFaultInfo).replay === 'other-session-c_nonce');
+  const nonceEndpoint = needsOtherNonce ? [...state.evidence.values()].map((e) => e.metadata?.result.credentialIssuer.nonce_endpoint).find((endpoint) => typeof endpoint === 'string') : undefined;
+  const otherNonce = nonceEndpoint ? await fetchUnusedNonce(nonceEndpoint) : undefined;
+  const prepared = plain ? undefined : await prepareIssuance(action, ctx.harness.twp, state.attestations, { skewSeconds, ...(otherNonce?.cNonce ? { otherSessionCNonce: otherNonce.cNonce } : {}) });
   // Issue 26: a valid batch over the keys of one KA.
   const batched = batch ? batchBinding(ctx.harness.twp, unit, batch, prepared?.unit) : undefined;
   let client = plain ? state.clients.get(unit) : undefined;
@@ -594,6 +628,8 @@ async function runIssuance(
   } else {
     evidence = await client.issue({ offer: offer.offer, ...(offer.txCode !== undefined ? { txCode: offer.txCode } : {}), credentialConfigurationIds: configurations, ...(action.credentialIdentifier ? { credentialIdentifier: true } : {}), ...(action.proof ? { proof: action.proof } : {}), ...(await grantOptions(action, subject, txCode, ctx)) });
   }
+  // The nonce request for the other session was sent before the issuance of the step: it stands first in its evidence.
+  if (otherNonce) evidence.exchanges.unshift(...otherNonce.exchanges);
   // `REJ:invalid_nonce, then ISS`: the same request again, without the fault, with a fresh `c_nonce`.
   const firstAttempt = { exchanges: evidence.exchanges.length, credentials: evidence.credentials.length };
   if (action.retryWithFreshNonce && prepared && evidence.error && evidence.token && evidence.metadata) {
@@ -615,6 +651,13 @@ async function runIssuance(
     record.verdict = 'NOT APPLICABLE';
     record.reason = `${evidence.error}; run with a larger --max-wait to execute it`;
     await save('issuance.json', `${JSON.stringify({ offer: record.offer, grant: evidence.grant, exchanges: evidence.exchanges }, null, 2)}\n`);
+    return;
+  }
+  // A request by `scope` needs a `scope` in the metadata of the configuration (HAIP 1.0 section 4.1, which
+  // `PP_WS_MS_Metadata_014` checks); without one there is no request to send.
+  if (evidence.scopeNotAdvertised) {
+    record.verdict = 'NOT APPLICABLE';
+    record.reason = `${evidence.error} (the check metadata-scope of PP_WS_MS_Metadata_014 fails for it)`;
     return;
   }
   if (evidence.token) record.token = { tokenType: evidence.token.tokenType };
@@ -646,9 +689,30 @@ async function runIssuance(
     record.reason = `the configuration advertises ES512 for jwt proofs (${proofAlgorithms.join(', ')}); ${record.credentials.length ? `issued ${record.credentials.length} credential(s)` : 'no credential issued'}`;
     return;
   }
+  // A fault that names a proof type (`proof.type-unadvertised`: `di_vp`) applies only where the configuration does not list it.
+  const proofTypes = Object.keys(
+    (evidence.metadata?.result.credentialIssuer.credential_configurations_supported[configurations[0]] as { proof_types_supported?: Record<string, unknown> } | undefined)?.proof_types_supported ?? {},
+  );
+  const named = action.faults.filter(isIssuerRequestFault).map((fault) => (ISSUER_FAULTS[fault] as IssuerFaultInfo).proofType).find((type) => type !== undefined);
+  if (named && proofTypes.includes(named)) {
+    record.verdict = 'NOT APPLICABLE';
+    record.reason = `the configuration lists the proof type ${named} (${proofTypes.join(', ')}), so a proof of that type is not one it does not advertise; ${record.credentials.length ? `issued ${record.credentials.length} credential(s)` : 'no credential issued'}`;
+    return;
+  }
+  // `REJ` is judged at the request that carried the fault (a step applies at most one).
+  const at = action.faults.map((fault) => faultRequests(fault, action.grant)).find(Boolean);
+  const rejection: RejectionContext = at ? { at } : {};
+  // Catalogue section 8.7: a Type Metadata check that does not apply is not judged; the issuance and the other checks are.
+  const unpublished = typeMetadataNotApplicable(step.expect.checks ?? [], record.credentials);
+  const expectation = unpublished.length ? { ...step.expect, checks: (step.expect.checks ?? []).filter((check) => !unpublished.some((u) => u.check === check)) } : step.expect;
   const evaluation = action.retryWithFreshNonce
-    ? evaluateRetry(step, evidence, record.credentials, firstAttempt)
-    : evaluateIssuance(step.expect, { ...observationOf(evidence, record.credentials, record.stepChecks), ...conformanceOf(evidence) });
+    ? evaluateRetry(step, evidence, record.credentials, firstAttempt, rejection)
+    : evaluateIssuance(expectation, { ...observationOf(evidence, record.credentials, record.stepChecks), ...conformanceOf(evidence) }, rejection);
+  if (unpublished.length && evaluation.verdict === 'PASS') {
+    record.verdict = 'NOT APPLICABLE';
+    record.reason = `${unpublished.map((u) => `${u.check}: ${u.reason}`).join('; ')}; the issuance itself: ${evaluation.reason}`;
+    return;
+  }
   record.verdict = evaluation.verdict;
   record.reason = policy ? `${policy.reason}: ${evaluation.reason}` : evaluation.reason;
 }
@@ -666,6 +730,8 @@ function outputOptions(step: IssuerStepDefinition, action: IssuanceAction, subje
   const short = action.configurations.some((c) => c.startsWith('ICS-05.short.'));
   const declared = seconds(short ? 'ICS-05.short.validity_period' : 'ICS-05.validity_period');
   const precision = seconds('ICS-16.timestamp_precision');
+  const sdConfiguration = action.configurations.find((c) => /\.SD$/.test(c));
+  const declaredTypeMetadata = sdConfiguration ? issuerIcsValue(ctx.ics, 'ICS-02.type_metadata.SD') : undefined;
   return {
     checks: (step.expect.checks ?? []) as IssuedOutputOptions['checks'],
     subject: PID_TEST_SUBJECTS[subject as keyof typeof PID_TEST_SUBJECTS],
@@ -675,9 +741,27 @@ function outputOptions(step: IssuerStepDefinition, action: IssuanceAction, subje
     ...(precision !== undefined ? { precisionSeconds: precision } : {}),
     fetchTypeMetadata: async (url) => {
       const response = await ctx.harness.fetch(url);
-      return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) };
+      const contentType = response.headers.get('content-type');
+      return { status: response.status, body: new Uint8Array(await response.arrayBuffer()), ...(contentType !== null ? { contentType } : {}) };
     },
+    // Catalogue section 8.7: where the Provider publishes the Type Metadata of a type that is no https URL.
+    ...(typeof declaredTypeMetadata === 'string' && declaredTypeMetadata ? { typeMetadataUrl: declaredTypeMetadata } : {}),
   };
+}
+
+/**
+ * The Type Metadata checks of the step that do not apply to the credentials issued (catalogue section 8.7): the type's
+ * Type Metadata is not published, or it has nothing the check is about. A check applies as soon as it ran on one
+ * credential; the reason is the validator's.
+ */
+export function typeMetadataNotApplicable(named: readonly string[], credentials: { checks: CheckResult[] }[]): { check: string; reason: string }[] {
+  if (credentials.length === 0) return [];
+  return named.flatMap((check) => {
+    if (!(TYPE_METADATA_CHECKS as readonly string[]).includes(check)) return [];
+    const results = credentials.map((credential) => credential.checks.find((c) => c.check === check));
+    const skipped = results.every((r) => r?.status === 'skip' && r.detail?.startsWith(TYPE_METADATA_NOT_PUBLISHED));
+    return skipped ? [{ check, reason: (results[0]?.detail ?? '').slice(TYPE_METADATA_NOT_PUBLISHED.length) }] : [];
+  });
 }
 
 /** The lifecycle steps (status.ts): `issuer-event`, `observe-status` and `present`, with their evidence. */
@@ -716,10 +800,11 @@ async function runLifecycleStep(
  * A step with `retryWithFreshNonce`: its first code (`REJ:invalid_nonce`) is judged on the faulty attempt, the others
  * (`ISS`) on the retry; the step's verdict is the worse of both.
  */
-function evaluateRetry(step: IssuerStepDefinition, evidence: IssuanceEvidence, credentials: IssuedCredentialRecord[], first: { exchanges: number; credentials: number }) {
+function evaluateRetry(step: IssuerStepDefinition, evidence: IssuanceEvidence, credentials: IssuedCredentialRecord[], first: { exchanges: number; credentials: number }, rejection: RejectionContext = {}) {
   const [rejected, ...retried] = step.expect.codes;
-  const attempt = observationOf({ exchanges: evidence.exchanges.slice(0, first.exchanges), ...(evidence.error && evidence.exchanges.length === first.exchanges ? { error: evidence.error } : {}) }, credentials.slice(0, first.credentials));
-  const one = evaluateIssuance({ ...step.expect, codes: [rejected] }, attempt);
+  // The access token of the step was issued for its valid token request, before the faulty attempt.
+  const attempt = observationOf({ exchanges: evidence.exchanges.slice(0, first.exchanges), ...(evidence.token ? { token: evidence.token } : {}), ...(evidence.error && evidence.exchanges.length === first.exchanges ? { error: evidence.error } : {}) }, credentials.slice(0, first.credentials));
+  const one = evaluateIssuance({ ...step.expect, codes: [rejected] }, attempt, rejection);
   if (evidence.exchanges.length === first.exchanges) {
     return { verdict: worst([one.verdict, 'FAIL']), reason: `${one.reason}; no retry was sent${evidence.error ? ` (${evidence.error})` : ''}` };
   }
@@ -736,12 +821,21 @@ function evaluateRetry(step: IssuerStepDefinition, evidence: IssuanceEvidence, c
 async function grantOptions(action: IssuanceAction, subject: IssuanceAction['subject'] & string, txCode: boolean, ctx: Context): Promise<Partial<IssueOptions>> {
   const fault = action.faults.find(isGrantFault);
   const lifetime = durationMs(issuerIcsValue(ctx.ics, 'ICS-14.pre_authorized_code'));
+  const skew = durationMs(issuerIcsValue(ctx.ics, 'ICS-14.T_skew'));
+  const codeLifetime = durationMs(issuerIcsValue(ctx.ics, 'ICS-03.authorization_code_lifetime'));
   const options: Partial<IssueOptions> = {
     grant: action.grant,
     ...(action.stopAfterAuthorization ? { stopAfterAuthorization: true } : {}),
     ...(fault ? { grantFault: fault } : {}),
     ...(lifetime !== undefined ? { preAuthorizedCodeLifetimeSeconds: lifetime / 1000 } : {}),
     maxWaitSeconds: ctx.maxWaitSeconds ?? 0,
+    // Catalogue section 8.6: what a fault that waits out a lifetime adds to it, and the lifetime of an authorization code.
+    skewSeconds: skew === undefined ? ISSUER_SKEW_SECONDS : Math.min(skew / 1000, ISSUER_SKEW_SECONDS),
+    ...(codeLifetime !== undefined ? { authorizationCodeLifetimeSeconds: codeLifetime / 1000 } : {}),
+    ...(fault === 'authorization.client-id-other' ? { otherClientId: walletUnitOf(ctx.harness.twp, 'CW-2').clientId } : {}),
+    ...(action.authorizationBy ? { authorizationBy: action.authorizationBy } : {}),
+    ...(action.dpopJkt ? { dpopJkt: true } : {}),
+    ...(ctx.sleep ? { sleep: ctx.sleep } : {}),
   };
   const authenticate = ctx.adapter.authenticateSubject?.bind(ctx.adapter);
   if (action.grant === 'authorization_code' && authenticate) options.authenticate = (url) => authenticate(url, subject);
@@ -818,7 +912,8 @@ async function runTokenReuse(
   if (evidence.token) record.token = { tokenType: evidence.token.tokenType };
   if (evidence.error) record.error = evidence.error;
   await save('token-reuse.json', `${JSON.stringify({ artifact: action.artifact, ofStep: action.ofStep, walletUnit: unit, grant: evidence.grant, exchanges: evidence.exchanges }, null, 2)}\n`);
-  const evaluation = evaluateIssuance(step.expect, { ...observationOf(evidence, []), ...conformanceOf(evidence) });
+  // The reused artifact is carried by the one request the step repeats.
+  const evaluation = evaluateIssuance(step.expect, { ...observationOf(evidence, []), ...conformanceOf(evidence) }, { at: [REUSED_ARTIFACT_REQUESTS[action.artifact]] });
   record.verdict = evaluation.verdict;
   record.reason = evaluation.reason;
 }
@@ -827,7 +922,15 @@ async function runTokenReuse(
 function conformanceOf(evidence: IssuanceEvidence): Pick<IssuanceObservation, 'conformance'> {
   const authorization = evidence.grant?.authorization;
   if (!authorization) return {};
-  return { conformance: checkAuthorizationResponse(authorization.response, { state: authorization.state, issuer: authorization.authorizationServer }) };
+  // The redirect to the wallet, as the client recorded it (HTTP 302 with its `Location`).
+  const redirect = evidence.exchanges.filter((e) => e.step === 'authorization').at(-1)?.response?.headers.location;
+  const conformance: CheckResult[] = checkAuthorizationResponse(authorization.response, { state: authorization.state, issuer: authorization.authorizationServer }, redirect);
+  // The response to the pushed authorization request, where the flow pushed one (`IA_AuthorizationCode_011`).
+  if (authorization.pushed) {
+    const { ok, detail } = checkParResponse(evidence.exchanges.filter((e) => e.step === 'par').at(-1));
+    conformance.push({ check: PAR_RESPONSE_CHECK, status: ok ? 'pass' : 'fail', detail });
+  }
+  return { conformance };
 }
 
 /** `OBS-CRED`: every credential the step received through the reference validator, with the suite's trust configuration. */
@@ -903,6 +1006,21 @@ async function validateCredentials(evidence: IssuanceEvidence, ctx: Context, out
   return records;
 }
 
+/**
+ * The `error` of an error response: the error code of the JSON body, else the one of the `WWW-Authenticate` challenge.
+ * A resource server reports an authorization error in the challenge (RFC 6750 section 3, which OpenID4VCI 1.0 section
+ * 8.3.1.1 names; RFC 9449 section 7.1) and no specification says what its body holds, so a body whose `error` is no
+ * error code (the reason phrase a web framework writes, `notAnErrorCode`) does not hide the code of the challenge.
+ * Where neither is an error code, the value of the body is kept, so the verdict can say what was found.
+ */
+function errorCodeOf(response: HttpResponseRecord): string | undefined {
+  const fromBody = bodyErrorOf(response);
+  if (fromBody !== undefined && !notAnErrorCode(fromBody)) return fromBody;
+  const fromChallenge = wwwAuthenticateErrorOf(response);
+  if (fromChallenge !== undefined && !notAnErrorCode(fromChallenge)) return fromChallenge;
+  return fromBody ?? fromChallenge;
+}
+
 /** What the evaluators need of the evidence: every exchange with its status and OAuth error, and the checks. */
 export function observationOf(evidence: Pick<IssuanceEvidence, 'exchanges' | 'token' | 'error'>, credentials: { checks: CheckResult[] }[], stepChecks?: CheckResult[]): IssuanceObservation {
   return {
@@ -910,7 +1028,7 @@ export function observationOf(evidence: Pick<IssuanceEvidence, 'exchanges' | 'to
       // The authorization endpoint answers with a redirect to the wallet; an error travels in its query (RFC 6749 section 4.1.2.1).
       const redirect = exchange.step === 'authorization' && exchange.response?.headers.location;
       const redirectError = redirect ? (new URL(redirect).searchParams.get('error') ?? undefined) : undefined;
-      const error = redirectError ?? (exchange.response && exchange.response.status >= 400 ? oauthErrorOf(exchange.response) : undefined);
+      const error = redirectError ?? (exchange.response && exchange.response.status >= 400 ? errorCodeOf(exchange.response) : undefined);
       return {
         step: exchange.step,
         ...(exchange.response ? { status: exchange.response.status } : {}),

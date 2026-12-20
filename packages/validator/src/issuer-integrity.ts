@@ -179,8 +179,12 @@ const ECCG_ALGORITHMS: Record<string, string> = { ES256: 'P-256', ES384: 'P-384'
 const CURVE_OIDS: Record<string, string> = { '1.2.840.10045.3.1.7': 'P-256', '1.3.132.0.34': 'P-384', '1.3.132.0.35': 'P-521' };
 /** ISO/IEC 18013-5 Annex B: extended key usage of a document signer. */
 const MDOC_DS_EKU = '1.0.18013.5.1.2';
-/** Claims SD-JWT VC section 3.2.2 keeps out of selective disclosure, and the SD-JWT structure members. */
-const NOT_DISCLOSABLE = new Set(['iss', 'nbf', 'exp', 'iat', 'cnf', 'vct', 'vct#integrity', 'status', '_sd', '_sd_alg']);
+/**
+ * Claims that may stand in the clear in the issuer-signed payload: those SD-JWT VC section 2.2.2.3 keeps out of
+ * selective disclosure (`aka_vcts` among them since draft 18), `iat`, which the section lets the issuer disclose or
+ * not, and the SD-JWT structure members.
+ */
+const NOT_DISCLOSABLE = new Set(['iss', 'nbf', 'exp', 'iat', 'cnf', 'vct', 'vct#integrity', 'aka_vcts', 'status', '_sd', '_sd_alg']);
 
 const sameName = (a: { rfc4514: string }, b: { rfc4514: string }) => a.rfc4514 === b.rfc4514;
 const selfIssued = (cert: ReturnType<typeof parseCertificate>) =>

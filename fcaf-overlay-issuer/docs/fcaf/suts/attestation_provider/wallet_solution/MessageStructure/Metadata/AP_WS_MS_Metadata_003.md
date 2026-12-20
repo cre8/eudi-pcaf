@@ -7,6 +7,7 @@ Verify that the signed and the unsigned Credential Issuer metadata carry the sam
 ## References
 
 - [OpenID4VCI] section 12.2.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, clause 4.2.1 ISS-MDATA-4.2.1-01, ISS-MDATA-4.2.1-02, ISS-MDATA-4.2.1-03, clause 4.2.2 ISS-MDATA-ACC_CERT-4.2.2-01, ISS-MDATA-ACC_CERT-4.2.2-02
 
 ## Profile applicability
 
@@ -30,7 +31,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends two requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
+1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends ten requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
 
 ## Expected results
 

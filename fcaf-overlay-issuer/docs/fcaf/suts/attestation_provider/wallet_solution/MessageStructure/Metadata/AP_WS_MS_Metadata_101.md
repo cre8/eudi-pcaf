@@ -10,6 +10,7 @@
 
 - [ARF] Annex 2, ISSU_27d
 - [OpenID4VCI] Appendix D and section 12.2.4
+- [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR_KA-4, TR_KA-4.1
 
 ## Profile applicability
 

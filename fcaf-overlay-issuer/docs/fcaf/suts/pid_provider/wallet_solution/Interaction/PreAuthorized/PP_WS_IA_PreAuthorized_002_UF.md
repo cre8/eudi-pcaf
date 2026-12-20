@@ -7,6 +7,7 @@ Verify that the PID Provider rejects a token request with a wrong `tx_code` with
 ## References
 
 - [OpenID4VCI] sections 6.1, 6.3 and 13.6.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

@@ -12,7 +12,7 @@ const validity001 = (format: FormatVariant, grant: GrantVariant) =>
     id: 'PP_WS_SM_Validity_001',
     variants: [format, grant],
     objective: `Verify that the PID in ${FORMAT_NAMES[format]} format carries a validity period (${format === 'SD' ? '`iat`, `exp`, optionally `nbf`' : 'the MSO `validityInfo`'}) and is valid at the time of issuance within \`T_skew\`.`,
-    references: ['[SD-JWT VC] section 3.2.2', '[ISO/IEC 18013-5] section 9.1.2.4'],
+    references: ['[SD-JWT VC draft-28] section 2.2.2.3', '[ISO/IEC 18013-5] section 9.1.2.4'],
     profile: pidProfile(format, grant),
     relevancy: relevancy.genericRequired,
     technology: technologyOf(format),
@@ -24,7 +24,7 @@ const validity001 = (format: FormatVariant, grant: GrantVariant) =>
         expect: conf(
           ['validity-period'],
           format === 'SD'
-            ? '`iat` and `exp` are present as NumericDate, `nbf` if present too, `exp` lies after `nbf` (or `iat`), and the credential is valid at the time of issuance within `T_skew`'
+            ? '`iat` and `exp` are present as NumericDate, `nbf` if present too, `exp` lies after `nbf` (or `iat`), and the credential is valid at the time of issuance within `T_skew`; `iat` is read from the issuer-signed payload or, where the Provider makes it selectively disclosable, from its Disclosure'
             : '`validityInfo` carries `signed`, `validFrom` and `validUntil`, `validUntil` lies after `validFrom`, and the mdoc is valid at the time of issuance within `T_skew`',
           format,
         ),
@@ -101,4 +101,44 @@ const validity004 = (format: FormatVariant, grant: GrantVariant) =>
     comments: OUTPUT_COMMENTS,
   });
 
-export const definitions = [...expand(['SD', 'MD'], validity001), ...expand(['SD', 'MD'], validity002), ...expand(['SD', 'MD'], validity003), ...expand(['SD', 'MD'], validity004)];
+// Issuer catalogue section 8.7: the validity period of the credential against that of the certificate that signed it.
+const validity005 = (format: FormatVariant, grant: GrantVariant) =>
+  defineIssuerTestCase({
+    id: 'PP_WS_SM_Validity_005',
+    variants: [format, grant],
+    objective:
+      format === 'SD'
+        ? 'Record whether the validity period of the PID in SD-JWT VC format (`iat` to `exp`) lies within the validity period of the certificate that signed it.'
+        : 'Verify that the MSO of the PID in mdoc format was signed within the validity period of the document signer certificate, and record whether `validUntil` lies within it.',
+    references: ['[ISO/IEC 18013-5] section 9.3.1', '[RFC 5280] section 6.1', '[HAIP] section 6.1.1'],
+    profile: pidProfile(format, grant),
+    relevancy: relevancy.genericOptional,
+    technology: technologyOf(format),
+    preconditions: preconditions.base,
+    steps: [
+      {
+        text: scn(format, grant),
+        run: issuance(format, grant),
+        expect: conf(
+          ['validity-signer'],
+          format === 'SD'
+            ? 'the check records whether `iat` (or `nbf`) and `exp` lie within `notBefore` and `notAfter` of the signing certificate; neither comparison fails'
+            : '`signed` lies within `notBefore` and `notAfter` of the document signer certificate; whether `validUntil` lies within them is recorded',
+          format,
+        ),
+      },
+    ],
+    comments: [
+      'SD-JWT VC: no specification the suite cites relates `iat` or `exp` to the signing certificate, so the test case fails for neither (issuer catalogue section 8.7). It records the two because a Relying Party validates the `x5c` chain at the time of the presentation (RFC 5280 section 6.1; HAIP 1.0 section 6.1.1 has the certificate in `x5c`): a credential whose `exp` lies after the certificate\'s `notAfter` is no longer accepted from that day on. An `iat` rounded down to the declared timestamp precision (ISSU_36) may lie before the `notBefore` of a certificate issued the same day.',
+      'mdoc: ISO/IEC 18013-5 section 9.3.1 has the verifier check that `signed` lies within the validity period of the document signer certificate; `ISS` checks the same in `issuer-trust`. No clause relates `validUntil` to the certificate, so a `validUntil` after `notAfter` is recorded: a Relying Party that validates the chain at presentation time no longer accepts the mdoc from then on.',
+      ...OUTPUT_COMMENTS,
+    ],
+  });
+
+export const definitions = [
+  ...expand(['SD', 'MD'], validity001),
+  ...expand(['SD', 'MD'], validity002),
+  ...expand(['SD', 'MD'], validity003),
+  ...expand(['SD', 'MD'], validity004),
+  ...expand(['SD', 'MD'], validity005),
+];

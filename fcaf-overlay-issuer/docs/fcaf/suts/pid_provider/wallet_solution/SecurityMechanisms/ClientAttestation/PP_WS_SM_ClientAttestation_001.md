@@ -2,13 +2,16 @@
 
 ## Objective
 
-Verify that the PID Provider accepts a valid WIA and its PoP from the Wallet Provider `WP-A` at the token endpoint in the pre-authorized code flow and issues the PID in SD-JWT VC format.
+- `SD+PA`: Verify that the PID Provider accepts a valid WIA and its PoP from the Wallet Provider `WP-A` at the token endpoint in the pre-authorized code flow and issues the PID in SD-JWT VC format.
+- `SD+AC`: Verify that the PID Provider accepts a valid WIA and its PoP from the Wallet Provider `WP-A` at the pushed authorization request endpoint in the authorization code flow with PAR and PKCE and issues the PID in SD-JWT VC format.
 
 ## References
 
 - [ARF] Annex 2, WUA_25, ISSU_21, ISSU_30a
 - [OpenID4VCI] Appendix E
 - [Attestation-Based Client Auth] sections 4 and 5
+- [CIR 2024/2982 amended] Article 4(3)(b), Annex I clause 4.4.3 AUTH-REQ-PROC-4.4.3-01, AUTH-REQ-PROC-4.4.3-02, AUTH-REQ-PROC-4.4.3-03, clause 4.5.2 TOKEN-REQ-PROC-4.5.2-01, TOKEN-REQ-PROC-4.5.2-02, TOKEN-REQ-PROC-4.5.2-03
+- [CIR 2024/2979 amended] Article 6(2), Annex Ib point 2(b) TR-WIA-4, TR-WIA-4.1, TR-WIA-4.2, TR-WIA-4.3
 
 ## Profile applicability
 
@@ -35,7 +38,9 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid.
+1. Per variant:
+    - `SD+PA`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (pre-authorized code flow). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid.
+    - `SD+AC`: The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid.
 
 ## Expected results
 
@@ -45,4 +50,4 @@ EUDI_specific | EUDI_required
 
 The valid half of every `PP_WS_SM_ClientAttestation_*_UF` test case of the same variant.
 
-Variant `SD+PA` (`P-PID`, `P-SD`, `P-PA`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.
+Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+PA` (`P-PID`, `P-SD`, `P-PA`), `SD+AC` (`P-PID`, `P-SD`, `P-AC`).

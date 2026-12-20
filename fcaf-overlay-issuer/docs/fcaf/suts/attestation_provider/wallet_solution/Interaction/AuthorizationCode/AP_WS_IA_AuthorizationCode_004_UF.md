@@ -9,6 +9,7 @@
 ## References
 
 - [RFC 9126] sections 4 and 7.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 
@@ -38,7 +39,7 @@ EUDI_generic | EUDI_required
 
 1. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, authorization code grant with `issuer_state`. `CW-1` runs `SCN-I` without mutation: PAR with PKCE `S256`, the authorization request through the adapter, token request with `code_verifier`, nonce and credential request.
 2. `CW-1` sends the authorization request of step 1 again, with the same `client_id` and `request_uri`, through the adapter.
-3. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, authorization code grant with `issuer_state`. `CW-1` runs `SCN-I` as in `AP_WS_IA_MainInteraction_001`, except that its authorization request is sent one hour after the `expires_in` of the `request_uri` the pushed authorization request returned (fault `authorization.request-uri-expired`).
+3. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, authorization code grant with `issuer_state`. `CW-1` runs `SCN-I` as in `AP_WS_IA_MainInteraction_001`, except that its authorization request is sent once the `expires_in` of the `request_uri` the pushed authorization request returned, plus the `T_skew` the Provider declares, plus one minute has passed (fault `authorization.request-uri-expired`).
 
 ## Expected results
 
@@ -53,6 +54,6 @@ EUDI_generic | EUDI_required
 
 One-time use is a SHOULD in RFC 9126 section 7.3 (OIDF `fapi2-…-par-attempt-reuse-request_uri` reports success as a WARNING); the catalogue requires the rejection.
 
-Step 3 waits the `expires_in` of the PAR response plus one hour (issuer catalogue section 3.5; OIDF `fapi2-…-par-attempt-to-use-expired-request_uri`). It runs only when the run allows that wait (`--max-wait`), and then last; otherwise it is NOT APPLICABLE in the run and the verdict is that of steps 1 and 2. Against EUDIPLO (`expires_in` 60) it waits 61 minutes.
+Step 3 waits the `expires_in` of the PAR response, plus the `T_skew` the Provider declares (ICS-14, at most 5 minutes), plus one minute (issuer catalogue sections 3.5 and 8.6; OIDF `fapi2-…-par-attempt-to-use-expired-request_uri`); RFC 9126 section 4: "An expired `request_uri` MUST be rejected as invalid." It runs only when the run allows that wait (`--max-wait`), and then last; otherwise it is NOT APPLICABLE in the run and the verdict is that of steps 1 and 2. Against EUDIPLO (`expires_in` 60, `T_skew` 5 s) it waits 125 seconds; until the coverage audit of 2026-12-17 it waited one hour beyond `expires_in`, which no reference run allowed.
 
 Variants (issuer catalogue section 2.3), each executed when the Provider's ICS puts it in the profiles named: `SD+AC+Q` (`P-Q`, `P-SD`, `P-AC`), `SD+AC+PB` (`P-PB`, `P-SD`, `P-AC`), `SD+AC+E` (`P-E`, `P-SD`, `P-AC`).

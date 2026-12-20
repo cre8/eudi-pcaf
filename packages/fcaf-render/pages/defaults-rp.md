@@ -9,7 +9,7 @@ The following items apply when the System Under Test is a Relying Party: the Rel
 | Conformance Wallet | Acts as Wallet Unit. Receives the Relying Party's Authorization Request and sends Authorization Responses that are valid, or valid except for the deviation a test step defines. For presentations via the W3C Digital Credentials API it is available to the browser as a credential provider, or the tester injects its response at the browser API. |
 | Test Issuers | Issue the credentials of the test cases, including the variants a test step defines. A credential *issued by* an entity is signed by a certificate under that entity's issuance anchor in `default_trust_configuration_rp`; the signing certificate and any intermediate certificates, without the anchor, are carried in `x5c` (SD-JWT VC) or `x5chain` (mdoc). The status list such a credential references is signed under the revocation anchor of the same entity, unless a test step states otherwise. |
 | Test Status Provider | Serves status lists and identifier lists with controllable content, signature and lifetime, and logs every request it receives. |
-| Test Trust Infrastructure | Publishes the lists of `default_trust_configuration_rp` and new versions of them, and logs every retrieval. |
+| Test Trust Infrastructure | Publishes the lists of `default_trust_configuration_rp` and new versions of them, can answer for a list with an error or with content that is no list, and logs every request. |
 
 ### Verification result
 
@@ -54,8 +54,9 @@ A signer is trusted for a purpose only if its certificate chain ends in an ancho
 | `PP-C` | none | Not listed. Test cases add it to `TL-PID`. |
 | `PP-D` | `TL-PID` | Like `PP-B`. Test cases remove it from `TL-PID`. |
 | `PP-E` | `TL-PID` | Like `PP-B`, but the anchor certificate has expired. |
+| `PP-F` | `TL-PID` | Like `PP-B`, but the anchor certificate is not yet valid: its validity period starts one day after the test environment is set up. |
 | `PP-W` | `TL-PID` | PID/Revocation with the anchor `CA-PP-W`; granted. Its PID/Issuance service, under the same anchor, is withdrawn and therefore not listed, since [ETSI TS 119 602] Annex D gives PID Providers lists no service status. |
-| `PP-I` | `TL-PID` | PID/Issuance and PID/Revocation, both with the anchor `CA-PP-I`, which allows one intermediate CA; granted. Its signing certificates are issued by the intermediate CA `CA-PP-I-INT` and carry it in their certificate chain. |
+| `PP-I` | `TL-PID` | PID/Issuance and PID/Revocation, both with the anchor `CA-PP-I`, which allows two intermediate CA certificates below it; granted. Its signing certificates are issued by the intermediate CA `CA-PP-I-INT`, which allows none below it, and carry it in their certificate chain. |
 | `QP-A` | `TL-QEAA` | Granted qualified service for the issuance of QEAAs with the anchor `CA-QP-A`, under which it also signs its status lists. |
 | `QP-N` | `TL-QEAA` | Like `QP-A`, but the issuance service is not qualified. |
 | `QP-W` | `TL-QEAA` | Like `QP-A`, with the qualified service for the issuance of QEAAs withdrawn. |

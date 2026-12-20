@@ -18,7 +18,9 @@ import {
   preconditions,
   presentation,
   presentationStep,
+  protocols,
   rej,
+  rejOrAcc,
   relevancy,
   scenario,
   type StepDefinition,
@@ -29,7 +31,7 @@ import {
 const sdJwtVc = formats.sdJwtVc;
 const mdoc = formats.mdoc;
 const CONTROLS: [string, string] = [positiveControlOf(sdJwtVc), positiveControlOf(mdoc)];
-const PRESENTATION = '[CIR 2024/2982 amended] Annex II';
+const PRESENTATION = protocols.response();
 
 /** `HTTP_4XX`: the `response_uri` answers with HTTP 4xx (redirects only). */
 const http4xx = (): Expectation => ({
@@ -88,7 +90,7 @@ const excessiveChain = (format: FormatWording) =>
     objective: `Verify that the Relying Party rejects a credential in ${format.name} format whose ${format === sdJwtVc ? '`x5c` header' : '`x5chain`'} carries an excessive number of certificates, and stays available.`,
     references: [
       '[RFC5280] section 6.1',
-      ...(format === sdJwtVc ? ['[RFC7515] section 4.1.6', '[SD-JWT VC] section 2.5', '[HAIP] section 6.1'] : ['[ISO/IEC 18013-5] section 9.3.1']),
+      ...(format === sdJwtVc ? ['[RFC7515] section 4.1.6', '[SD-JWT VC draft-28] section 2.5', '[HAIP] section 6.1'] : ['[ISO/IEC 18013-5] section 9.3.1']),
       PRESENTATION,
     ],
     ...ofFormat(format),
@@ -190,6 +192,78 @@ export const definitions = [
   }),
   excessiveChain(sdJwtVc),
   excessiveChain(mdoc),
+  // Coverage audit of 2026-12-17 (catalogue section 8.6): `_005_UF` has duplicate members in the KB-JWT only.
+  defineTestCase({
+    id: testCaseId('WS', 'SH', 'Encoding', 8, '', true),
+    objective: 'Verify that the Relying Party rejects a credential in SD-JWT VC format whose Issuer-signed JWT carries a member name twice in its header or in its payload.',
+    references: ['[RFC7515] section 4', '[RFC7519] section 4', '[RFC8259] section 4', '[RFC9901] section 7.1', PRESENTATION],
+    ...ofFormat(sdJwtVc),
+    steps: (['credential.duplicate-alg', 'credential.duplicate-vct'] as const).map((fault) => step({ ...faultStep(fault), expect: rej() })),
+    comments: [
+      '[RFC7515] section 4 and [RFC7519] section 4 let a parser either reject duplicate member names or use the lexically last one. The last value of each duplicate is the wrong one (`alg` `none`, a `vct` that was not requested), so both conforming behaviours reject the presentation; a parser that keeps the first value accepts it. The Issuer-signed JWT is signed over the header and payload as presented.',
+      comments.flow,
+    ],
+  }),
+  // Coverage audit of 2026-12-18 (catalogue section 8.9): the `vp_token` and the plaintext of the JWE.
+  defineTestCase({
+    id: testCaseId('WS', 'SH', 'Encoding', 9, '', true),
+    objective: 'Verify that the Relying Party rejects an Authorization Response whose decrypted payload carries no `vp_token`, or a `vp_token` that is not a JSON object.',
+    references: ['[OpenID4VP] section 8.1, 8.6', PRESENTATION],
+    ...formatNeutral,
+    steps: (['response.vp-token-missing', 'response.vp-token-string', 'response.vp-token-array'] as const).map((fault) => step({ ...responseFault(fault), expect: rej() })),
+    comments: [
+      'The response is encrypted to the key of the request and, via redirects, carries its `state`; the presentation in the second and third step is the valid one. [OpenID4VP] section 8.6 has the Verifier validate the format of the VP Token as section 8.1 defines it, and reject it when that fails.',
+      comments.encryptionFormat,
+      comments.flow,
+    ],
+  }),
+  ...[sdJwtVc, mdoc].map((format) =>
+    defineTestCase({
+      id: testCaseId('WS', 'SH', 'Encoding', 10, format.letter, true),
+      objective: `Verify that the Relying Party rejects a \`vp_token\` whose entry for the credential query of a credential in ${format.name} format is not a non-empty array of presentations.`,
+      references: ['[OpenID4VP] section 8.1, 8.6', ...(format === mdoc ? ['[OpenID4VP] section B.2.5'] : ['[OpenID4VP] section B.3']), PRESENTATION],
+      ...ofFormat(format),
+      steps: (['vp-token.entry-string', 'vp-token.entry-empty', 'vp-token.entry-object'] as const).map((fault) =>
+        step({
+          text: scenario.presentation(faultInfo(fault).text),
+          run: presentation({ query: pidQueryOf(format.credentialFormat), credential: pid.of(format.credentialFormat), response: { faults: [fault] } }),
+          expect: rej(),
+        }),
+      ),
+      comments: [
+        'In the first and third step the presentation is the valid one, in another JSON shape than [OpenID4VP] section 8.1 gives it: "the value is an array of one or more Presentations", each of them a string for this credential format.',
+        comments.flow,
+      ],
+    }),
+  ),
+  defineTestCase({
+    id: testCaseId('WS', 'SH', 'Encoding', 11, '', true),
+    objective: 'Verify that the Relying Party rejects a presentation in mdoc format whose `vp_token` entry is not base64url.',
+    references: ['[OpenID4VP] section 2, 8.6, B.2.5', '[RFC4648] section 3.3, 5', PRESENTATION],
+    ...ofFormat(mdoc),
+    steps: [step({ ...faultStep('presentation.device-response-not-base64url'), expect: rej() })],
+    comments: [
+      '[RFC4648] section 3.3: "Implementations MUST reject the encoded data if it contains characters outside the base alphabet when interpreting base-encoded data". A decoder that skips such characters reads the valid DeviceResponse from this entry, so only a Relying Party that validates the encoding rejects it.',
+      comments.flow,
+    ],
+  }),
+  defineTestCase({
+    id: testCaseId('WS', 'SH', 'Encoding', 12, '', true),
+    objective:
+      'Verify that the Relying Party rejects an Authorization Response whose JWE decrypts to a plaintext that is not the UTF-8 encoding of a JSON object, and does not release altered attributes from one that starts with a byte order mark.',
+    references: ['[RFC7519] section 7.2', '[RFC8259] section 2, 8.1', '[OpenID4VP] section 8.3', PRESENTATION],
+    ...formatNeutral,
+    steps: [
+      ...(['response.plaintext-not-json', 'response.plaintext-array', 'response.plaintext-invalid-utf8'] as const).map((fault) => step({ ...responseFault(fault), expect: rej() })),
+      step({ ...responseFault('response.plaintext-bom'), expect: rejOrAcc({ credential: PID }) }),
+    ],
+    comments: [
+      'The JWE itself is valid in every step: it is encrypted to the key of the request, and its authentication tag covers the plaintext as sent. The member `foo` of the third step is the one `RP_WS_SM_SessionEncryption_012` shows to be ignored when its value is valid.',
+      'For the byte order mark both outcomes pass: [RFC8259] section 8.1 forbids adding one and lets a parser ignore it "rather than treating it as an error". A Relying Party that accepts releases exactly the attributes of the credential.',
+      comments.encryptionFormat,
+      comments.flow,
+    ],
+  }),
   defineTestCase({
     id: testCaseId('WS', 'SH', 'Encoding', 7),
     objective: 'Verify that the answers of the Relying Party to faulty Authorization Responses reveal no internal details to the wallet.',

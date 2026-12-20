@@ -19,5 +19,95 @@
 # 23 NOT APPLICABLE). Earlier fixed findings: RP_WS_SM_IssuerIntegrity_013_UF, _025_UF (EUDIPLO/eudiplo#1615),
 # _034a_UF, _034b_UF, _037a_UF, _037b_UF (EUDIPLO/eudiplo#1616), RP_WS_DM_IdentifyingData_001b (EUDIPLO/eudiplo#1617).
 #
-# No known finding against EUDIPLO's main. The list stays explicit, so the file still parses as a list.
-[]
+# Run of 2026-12-18 against ghcr.io/eudiplo/eudiplo:main (11.2.0-main.387d4bd), with the test cases of the coverage
+# audit of 2026-12-18: five findings, reported upstream the same day as EUDIPLO/eudiplo#1952 to #1956. Each shows in
+# both flows. The RP_AP entries are the attestation forms (Q, PB, E) of the RP_PP test case above them.
+
+- testCase: RP_PP_SM_Revocation_036a_UF
+  finding: >-
+    A Status List Token in JWT format whose ttl is a JSON string or a negative number is used (steps 3 and 4), while
+    one whose exp or iat is a string is refused: the ttl is not checked against Token Status List section 5.1 ("MUST
+    be a positive number encoded in JSON as a number"; section 8.3 step 4). Minor: the value only decides how long the
+    token is cached.
+  reference: EUDIPLO/eudiplo#1952
+  basis: confirmed
+- testCase: RP_AP_SM_Revocation_036aQ_UF
+  finding: >-
+    A Status List Token in JWT format whose ttl is a JSON string or a negative number is used (steps 3 and 4), while
+    one whose exp or iat is a string is refused: the ttl is not checked against Token Status List section 5.1 ("MUST
+    be a positive number encoded in JSON as a number"; section 8.3 step 4). Minor: the value only decides how long the
+    token is cached.
+  reference: EUDIPLO/eudiplo#1952
+  basis: confirmed
+- testCase: RP_AP_SM_Revocation_036aPB_UF
+  finding: >-
+    A Status List Token in JWT format whose ttl is a JSON string or a negative number is used (steps 3 and 4), while
+    one whose exp or iat is a string is refused: the ttl is not checked against Token Status List section 5.1 ("MUST
+    be a positive number encoded in JSON as a number"; section 8.3 step 4). Minor: the value only decides how long the
+    token is cached.
+  reference: EUDIPLO/eudiplo#1952
+  basis: confirmed
+- testCase: RP_AP_SM_Revocation_036aE_UF
+  finding: >-
+    A Status List Token in JWT format whose ttl is a JSON string or a negative number is used (steps 3 and 4), while
+    one whose exp or iat is a string is refused: the ttl is not checked against Token Status List section 5.1 ("MUST
+    be a positive number encoded in JSON as a number"; section 8.3 step 4). Minor: the value only decides how long the
+    token is cached.
+  reference: EUDIPLO/eudiplo#1952
+  basis: confirmed
+
+- testCase: RP_PP_SM_Revocation_023b_UF
+  finding: >-
+    A Status List Token in CWT format whose protected header holds the label 1 (alg) twice is used instead of rejected
+    as malformed (RFC 9052 section 3). The repeated-key check of EUDIPLO/eudiplo#1660 covers the presented mDOC only.
+  reference: EUDIPLO/eudiplo#1953
+  basis: confirmed
+- testCase: RP_AP_SM_Revocation_023bQ_UF
+  finding: >-
+    A Status List Token in CWT format whose protected header holds the label 1 (alg) twice is used instead of rejected
+    as malformed (RFC 9052 section 3). The repeated-key check of EUDIPLO/eudiplo#1660 covers the presented mDOC only.
+  reference: EUDIPLO/eudiplo#1953
+  basis: confirmed
+- testCase: RP_AP_SM_Revocation_023bPB_UF
+  finding: >-
+    A Status List Token in CWT format whose protected header holds the label 1 (alg) twice is used instead of rejected
+    as malformed (RFC 9052 section 3). The repeated-key check of EUDIPLO/eudiplo#1660 covers the presented mDOC only.
+  reference: EUDIPLO/eudiplo#1953
+  basis: confirmed
+- testCase: RP_AP_SM_Revocation_023bE_UF
+  finding: >-
+    A Status List Token in CWT format whose protected header holds the label 1 (alg) twice is used instead of rejected
+    as malformed (RFC 9052 section 3). The repeated-key check of EUDIPLO/eudiplo#1660 covers the presented mDOC only.
+  reference: EUDIPLO/eudiplo#1953
+  basis: confirmed
+
+- testCase: RP_WS_SH_Encoding_010a_UF
+  finding: >-
+    A vp_token entry that is the presentation string itself instead of an array of presentations is accepted (step 1;
+    OpenID4VP 1.0 sections 8.1 and 8.6). Strictness only: the presentation is verified in full, and the tolerance is
+    deliberate.
+  reference: EUDIPLO/eudiplo#1954
+  basis: confirmed
+- testCase: RP_WS_SH_Encoding_010b_UF
+  finding: >-
+    A vp_token entry that is the presentation string itself instead of an array of presentations is accepted (step 1;
+    OpenID4VP 1.0 sections 8.1 and 8.6). Strictness only: the presentation is verified in full, and the tolerance is
+    deliberate.
+  reference: EUDIPLO/eudiplo#1954
+  basis: confirmed
+
+- testCase: RP_WS_SH_Encoding_011_UF
+  finding: >-
+    An mdoc vp_token entry with characters outside the base64url alphabet is accepted (step 1): the decoder skips them
+    (RFC 4648 section 3.3 through OpenID4VP 1.0 section 2 and Appendix B.2.5). Strictness only: the DeviceResponse
+    that remains is verified in full.
+  reference: EUDIPLO/eudiplo#1955
+  basis: confirmed
+
+- testCase: RP_WS_DM_IdentifyingData_010a
+  finding: >-
+    A valid SD-JWT VC presentation is refused with "Missing required claim keys" when the name of a requested claim
+    contains a "." (step 1; OpenID4VP 1.0 sections 6.3, 7.1.1 and 8.6). A false rejection: nothing is accepted that
+    should not be.
+  reference: EUDIPLO/eudiplo#1956
+  basis: confirmed

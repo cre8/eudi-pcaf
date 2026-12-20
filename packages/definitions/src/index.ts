@@ -10,7 +10,7 @@ import { definitions as issuerIntegrity } from './wallet_solution/SecurityMechan
 import { definitions as deviceBinding } from './wallet_solution/SecurityMechanisms/DeviceBinding';
 import { definitions as wsRevocation } from './wallet_solution/SecurityMechanisms/Revocation';
 import { definitions as sessionBinding } from './wallet_solution/SecurityMechanisms/SessionBinding';
-import { definitions as sessionEncryption } from './wallet_solution/SecurityMechanisms/SessionEncryption';
+import { definitions as sessionEncryption, furtherDefinitions as furtherSessionEncryption } from './wallet_solution/SecurityMechanisms/SessionEncryption';
 import { definitions as trustMechanisms } from './wallet_solution/SecurityMechanisms/TrustMechanisms';
 import { definitions as validity } from './wallet_solution/SecurityMechanisms/Validity';
 import { definitions as encoding } from './wallet_solution/Shared/Encoding';
@@ -23,7 +23,14 @@ import { definitions as protocolFlow } from './wallet_solution/Interaction/Proto
 import { definitions as identifyingData } from './wallet_solution/DataModel/IdentifyingData';
 import { definitions as credentialMetadata } from './wallet_solution/DataModel/CredentialMetadata';
 import { definitions as ucPresentation } from './wallet_solution/UseCases/Presentation';
-import { attestationVariants } from './attestation_provider/variants';
+import { definitions as validityBoundary } from './wallet_solution/SecurityMechanisms/ValidityBoundary';
+import { definitions as revocationTime } from './pid_provider/SecurityMechanisms/RevocationTime';
+import { definitions as revocationReference } from './wallet_solution/SecurityMechanisms/RevocationReference';
+import { definitions as trustCategories } from './wallet_solution/SecurityMechanisms/TrustCategories';
+import { definitions as identifierList, supportiveDefinitions as identifierListEndpoint } from './pid_provider/SecurityMechanisms/IdentifierList';
+import { definitions as trustLists } from './infrastructure/SecurityMechanisms/TrustLists';
+import { definitions as revocationPath } from './pid_provider/SecurityMechanisms/RevocationPath';
+import { attestationVariants, credentialLevelVariants } from './attestation_provider/variants';
 
 /** The 121 baseline test definitions, in the order of the baseline lists. */
 export const baselineDefinitions: TestCaseDefinition[] = [
@@ -61,13 +68,31 @@ export const definitions: TestCaseDefinition[] = [
   ...identifyingData,
   ...credentialMetadata,
   ...ucPresentation,
+  // Coverage audit of 2026-12-17, time values (catalogue section 8.7); the test cases of RP_WS_SM_SessionBinding and
+  // RP_WS_SM_IssuerIntegrity on time values are listed with their areas.
+  ...validityBoundary,
+  ...revocationTime,
+  // Coverage audit of 2026-12-17, revocation and trust (catalogue section 8.8).
+  ...revocationReference,
+  ...trustCategories,
+  ...identifierList,
+  ...identifierListEndpoint,
+  ...trustLists,
+  // Coverage audit of 2026-12-18, what the Relying Party receives beyond the credential (catalogue section 8.9); the
+  // other test cases of that section are listed with their areas.
+  ...furtherSessionEncryption,
+  // Follow-up of the coverage audit (catalogue section 8.11): the certificate path of a Status List Token under an
+  // intermediate CA, and a suspended or application-specific status in class `RP_PP`. The other test cases of that
+  // section are listed with their areas.
+  ...revocationPath,
 ];
 
 /**
- * The `RP_AP` test definitions: the category variants `Q`, `PB` and `E` of the `RP_PP` ones (catalogue section 2.1),
- * after every other definition so the order of the earlier ones stays as it was.
+ * The `RP_AP` test definitions: the category variants `Q`, `PB` and `E` of the `RP_PP` ones (catalogue section 2.1) and
+ * of the credential-level `RP_WS` ones (section 8.8), after every other definition so the order of the earlier ones
+ * stays as it was.
  */
-export const attestationProviderDefinitions: TestCaseDefinition[] = attestationVariants(definitions);
+export const attestationProviderDefinitions: TestCaseDefinition[] = [...attestationVariants(definitions), ...credentialLevelVariants(definitions)];
 definitions.push(...attestationProviderDefinitions);
 
 /** The definitions the harness can execute. */

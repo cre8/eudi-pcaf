@@ -11,8 +11,8 @@ Verify that the Relying Party rejects an expired credential in mdoc format whose
 - [ISO/IEC 18013-5] section 9.3.1
 - [OpenID4VP] section 8.6
 - [HAIP] section 5.3.1
-- [CIR 2024/2982 amended] Annex II
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-01.2, EAA-6.2.10.1-05, EAA-6.2.10.1-13.1
 
 ## Profile applicability
 

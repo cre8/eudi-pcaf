@@ -10,7 +10,19 @@
 // definition (issue 19) names the fault only.
 import { createHmac, createPublicKey, generateKeyPairSync, randomUUID, sign as nodeSign, X509Certificate } from 'node:crypto';
 import { type IssuerFaultId, issuerFaultInfo } from '@eudi-pcaf/core';
-import { base64url, type EcKeyPair, flipBitInSegment, foreignSigner, generateEcKeyPair, type TestEntity } from '@eudi-pcaf/forge';
+import {
+  base64url,
+  type CertifiedKey,
+  createCertificateForKey,
+  createEndEntity,
+  createIntermediateCa,
+  type EcKeyPair,
+  flipBitInSegment,
+  foreignSigner,
+  generateEcKeyPair,
+  type TestEntity,
+  withBrokenSignature,
+} from '@eudi-pcaf/forge';
 import {
   CLIENT_ATTESTATION_HEADER,
   CLIENT_ATTESTATION_POP_HEADER,
@@ -31,6 +43,9 @@ import { KEY_ATTESTATION_HEADER, publicJwkOf } from './jwts';
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
+const MINUTE = 60;
+/** The smallest declared `T_skew` (seconds) that leaves room for a value half of it inside the tolerance. */
+export const MIN_SKEW_FOR_BOUNDARY = 4;
 
 export interface IssuerFaultContext {
   twp: TestWalletProvider;
@@ -38,7 +53,10 @@ export interface IssuerFaultContext {
   unit: WalletUnitId;
   /** Default the current time when the message is built. */
   now?: Date;
-  /** `T_skew` of the SUT, seconds; default 300 (catalogue section 3.5). */
+  /**
+   * `T_skew` the SUT declares (ICS-14), seconds; default 300, the cap of the catalogue (section 3.5). The time faults
+   * move a value past it by one hour; the boundary faults (`IssuerFaultInfo.skew`) by half of it, or by one minute.
+   */
   skewSeconds?: number;
   /** `T_proof` of the SUT, seconds; default 300. */
   proofWindowSeconds?: number;
@@ -100,6 +118,20 @@ function offCurve(jwk: JsonWebKey): JsonWebKey {
   const y = base64url.decode(jwk.y ?? '');
   y[y.length - 1] ^= 0x01;
   return { ...publicJwkOf(jwk), y: base64url.encode(y) };
+}
+
+/** A JWT without its signature part and the separator before it. */
+const twoParts = (jwt: string) => jwt.split('.').slice(0, 2).join('.');
+
+/** A JWT with a fourth part appended: no compact JWS (three parts) and no compact JWE (five). */
+const fourParts = (jwt: string) => `${jwt}.AAAA`;
+
+/** The compact JWS with its payload changed and its header and signature parts as they were. */
+function withChangedPayload(compact: string, change: (payload: Record<string, unknown>) => void): string {
+  const [h, p, signature] = compact.split('.');
+  const payload = base64url.decodeJson(p ?? '') as Record<string, unknown>;
+  change(payload);
+  return `${h}.${encode(payload)}.${signature ?? ''}`;
 }
 
 const headerName = (headers: Record<string, string>, name: string) => Object.keys(headers).find((key) => key.toLowerCase() === name.toLowerCase());
@@ -174,7 +206,204 @@ async function es256kUnder(v: Values, purpose: 'wia' | 'ka'): Promise<JwsSigner>
   return foreignJwsSigner(signer);
 }
 
+const b64 = (der: Uint8Array) => Buffer.from(der).toString('base64');
+
+/** The anchor `TL-WP` publishes for a Wallet Provider's WIAs (`wia`) or KAs (`ka`). */
+const anchorOf = (entity: TestEntity, purpose: 'wia' | 'ka'): CertifiedKey => (purpose === 'ka' && entity.keyAttestation ? entity.keyAttestation.anchor : entity.anchors.issuance);
+
+/**
+ * A signing certificate for the Wallet Provider under the anchor of its WIA or KA service, as its own signer's except
+ * for the validity period or the key usage given: the certificate is the only difference from the valid attestation.
+ */
+const signerUnderAnchor =
+  (purpose: 'wia' | 'ka', name: string, variation: (now: number) => { notBefore?: number; notAfter?: number; keyUsage?: Parameters<typeof createEndEntity>[3]['keyUsage'] }) =>
+  async (v: Values): Promise<JwsSigner> => {
+    const entity = v.provider;
+    const { notBefore, notAfter, keyUsage } = variation(v.now);
+    const signer = await createEndEntity(anchorOf(entity, purpose), entity.spec.id, `${entity.spec.id} ${name} signer`, {
+      notBefore: new Date((notBefore ?? v.now - 10 * DAY) * 1000),
+      notAfter: new Date((notAfter ?? v.now + 365 * DAY) * 1000),
+      dnsNames: [entity.spec.host],
+      uris: [entity.issuerUri],
+      ...(keyUsage ? { keyUsage } : {}),
+    });
+    return certifiedSigner(signer);
+  };
+
+/** The Wallet Provider's own signer with another `x5c` (or none): the key and the signature stay those of the valid attestation. */
+const ownSignerWithChain =
+  (purpose: 'wia' | 'ka', chain: (own: CertifiedKey, entity: TestEntity) => string[] | undefined) =>
+  async (v: Values): Promise<JwsSigner> => {
+    const own = signerFor(v.provider, purpose);
+    const { x5c: _x5c, ...signer } = certifiedSigner(own);
+    const x5c = chain(own, v.provider);
+    return { ...signer, ...(x5c ? { x5c } : {}) };
+  };
+
+/** `WP-I`, whose signers an intermediate CA under its anchor issued. */
+const wpI = (v: Values) => {
+  if (v.provider.spec.id !== 'WP-I' || !v.provider.intermediate) throw new Error(`the fault needs a Wallet Unit of WP-I (CW-I), not of ${v.provider.spec.id}`);
+  return v.provider;
+};
+
+/** A signer whose certificate an intermediate CA of `WP-I` issued that has itself expired; `x5c` carries both. */
+async function underExpiredIntermediate(v: Values): Promise<JwsSigner> {
+  const entity = wpI(v);
+  const expired = await createIntermediateCa(entity.anchors.issuance, entity.spec.id, `CA-${entity.spec.id}-INT expired`, {
+    notBefore: new Date((v.now - 730 * DAY) * 1000),
+    notAfter: new Date((v.now - DAY) * 1000),
+  });
+  const signer = await createEndEntity(expired, entity.spec.id, `${entity.spec.id} signer under an expired intermediate`, {
+    notBefore: new Date((v.now - 400 * DAY) * 1000),
+    notAfter: new Date((v.now + 365 * DAY) * 1000),
+    dnsNames: [entity.spec.host],
+    uris: [entity.issuerUri],
+  });
+  return certifiedSigner(signer);
+}
+
+/**
+ * A signer of `WP-I` under an intermediate CA certificate the fault varies: `intermediate` builds that certificate
+ * under the anchor `TL-WP` publishes for the service, and the signing certificate is issued under it (or, with `below`,
+ * under a further CA certificate that `below` issues under it). `x5c` carries every certificate below the anchor. The
+ * signing certificate itself is as the valid one of `WP-I`.
+ */
+const underIntermediate =
+  (
+    purpose: 'wia' | 'ka',
+    intermediate: (anchor: CertifiedKey, entity: TestEntity, validity: { notBefore: Date; notAfter: Date }, now: number) => Promise<CertifiedKey>,
+    below?: (upper: CertifiedKey, entity: TestEntity, validity: { notBefore: Date; notAfter: Date }) => Promise<CertifiedKey>,
+  ) =>
+  async (v: Values): Promise<JwsSigner> => {
+    const entity = wpI(v);
+    const validity = { notBefore: new Date((v.now - 30 * DAY) * 1000), notAfter: new Date((v.now + 365 * DAY) * 1000) };
+    const upper = await intermediate(anchorOf(entity, purpose), entity, validity, v.now);
+    const issuer = below ? await below(upper, entity, validity) : upper;
+    const signer = await createEndEntity(issuer, entity.spec.id, `${entity.spec.id} signer under a faulty intermediate`, {
+      notBefore: new Date((v.now - 10 * DAY) * 1000),
+      notAfter: new Date((v.now + 365 * DAY) * 1000),
+      dnsNames: [entity.spec.host],
+      uris: [entity.issuerUri],
+    });
+    return certifiedSigner(signer);
+  };
+
+/**
+ * A signing certificate that names the anchor `TL-WP` publishes as its issuer (issuer name and authority key
+ * identifier) and carries the signature of another, newly generated key: what a CA with the name of the anchor and a
+ * key of its own issues. The chain to the anchor builds; only the signature on the certificate tells that the anchor
+ * did not issue it (RFC 5280 section 6.1.3 (a)(1)).
+ */
+const underLookalikeAnchor = (purpose: 'wia' | 'ka') => async (v: Values): Promise<JwsSigner> => {
+  const entity = v.provider;
+  const signer = await createEndEntity(anchorOf(entity, purpose), entity.spec.id, `${entity.spec.id} signer under a look-alike CA`, {
+    notBefore: new Date((v.now - 10 * DAY) * 1000),
+    notAfter: new Date((v.now + 365 * DAY) * 1000),
+    dnsNames: [entity.spec.host],
+    uris: [entity.issuerUri],
+    signedBy: (await generateEcKeyPair()).privateKey,
+  });
+  return certifiedSigner(signer);
+};
+
+/** An RSA signer of 2048 bits with `RS256`, certified under the anchor of the Wallet Provider's WIA or KA service. */
+async function rs256Under(v: Values, purpose: 'wia' | 'ka'): Promise<JwsSigner> {
+  const entity = v.provider;
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const certificate = await createCertificateForKey(
+    anchorOf(entity, purpose),
+    entity.spec.id,
+    `${entity.spec.id} RS256 signer`,
+    new Uint8Array(publicKey.export({ type: 'spki', format: 'der' })),
+    { notBefore: new Date((v.now - 10 * DAY) * 1000), notAfter: new Date((v.now + 365 * DAY) * 1000) },
+    { dnsNames: [entity.spec.host], uris: [entity.issuerUri] },
+  );
+  return { alg: 'RS256', x5c: [b64(certificate.der)], sign: (input) => new Uint8Array(nodeSign('sha256', Buffer.from(input), privateKey)) };
+}
+
+/** The certificate path, `x5c`, algorithm, serialization and time faults a WIA and a KA share (issuer catalogue section 8.5). */
+function sharedAttestationFaults(purpose: 'wia' | 'ka', statusClaim: 'client_status' | 'key_storage_status', validitySeconds: number): Record<string, AttestationFault> {
+  return {
+    'signer-cert-expired': { signer: signerUnderAnchor(purpose, 'expired', (now) => ({ notBefore: now - 365 * DAY, notAfter: now - HOUR })) },
+    'signer-cert-not-yet-valid': { signer: signerUnderAnchor(purpose, 'future', (now) => ({ notBefore: now + DAY })) },
+    'signer-cert-bitflip': {
+      signer: ownSignerWithChain(purpose, (own) => [b64(withBrokenSignature(own.certificate).der), ...own.chain.slice(1).map((c) => b64(c.der))]),
+    },
+    'x5c-missing': { signer: ownSignerWithChain(purpose, () => undefined) },
+    'x5c-other-certificate': {
+      signer: async (v) => ({ ...keySigner(await generateEcKeyPair()), x5c: signerFor(v.provider, purpose).chain.map((c) => b64(c.der)) }),
+    },
+    'x5c-with-anchor': { signer: ownSignerWithChain(purpose, (own, entity) => [...own.chain, anchorOf(entity, purpose).certificate].map((c) => b64(c.der))) },
+    'signer-cert-key-agreement': { signer: signerUnderAnchor(purpose, 'key agreement', () => ({ keyUsage: ['keyAgreement'] })) },
+    'intermediate-missing': { signer: async (v) => ownSignerWithChain(purpose, (own) => [b64(own.certificate.der)])({ ...v, provider: wpI(v) }) },
+    'intermediate-expired': { signer: underExpiredIntermediate },
+    // Review of 2026-12-18 (issuer catalogue section 8.9): the rest of the certification path (RFC 5280 section 6.1).
+    'signer-lookalike-ca': { signer: underLookalikeAnchor(purpose) },
+    'intermediate-not-yet-valid': {
+      signer: underIntermediate(purpose, (anchor, entity, validity, now) =>
+        createIntermediateCa(anchor, entity.spec.id, `CA-${entity.spec.id}-INT not yet valid`, { notBefore: new Date((now + DAY) * 1000), notAfter: validity.notAfter }),
+      ),
+    },
+    // The valid chain of `CW-I` with the signature on the intermediate CA certificate broken: the signing certificate
+    // and its key stay those of the valid attestation.
+    'intermediate-bitflip': {
+      signer: async (v) => ownSignerWithChain(purpose, (own) => [b64(own.certificate.der), ...own.chain.slice(1).map((c) => b64(withBrokenSignature(c).der))])({ ...v, provider: wpI(v) }),
+    },
+    'intermediate-lookalike-ca': {
+      signer: underIntermediate(purpose, async (anchor, entity, validity) =>
+        createIntermediateCa(anchor, entity.spec.id, `CA-${entity.spec.id}-INT under a look-alike CA`, validity, { signedBy: (await generateEcKeyPair()).privateKey }),
+      ),
+    },
+    'intermediate-not-ca': {
+      signer: underIntermediate(purpose, (anchor, entity, validity) => createIntermediateCa(anchor, entity.spec.id, `${entity.spec.id} certificate without cA`, validity, { cA: false })),
+    },
+    'intermediate-no-cert-sign': {
+      signer: underIntermediate(purpose, (anchor, entity, validity) => createIntermediateCa(anchor, entity.spec.id, `CA-${entity.spec.id}-INT without keyCertSign`, validity, { keyUsage: ['crlSign'] })),
+    },
+    // An intermediate CA whose `pathLenConstraint` is 0 allows no CA certificate below it; one more is issued under it.
+    'path-length-exceeded': {
+      signer: underIntermediate(
+        purpose,
+        (anchor, entity, validity) => createIntermediateCa(anchor, entity.spec.id, `CA-${entity.spec.id}-INT path length 0`, validity, { pathLenConstraint: 0 }),
+        (upper, entity, validity) => createIntermediateCa(upper, entity.spec.id, `CA-${entity.spec.id}-SUB`, validity),
+      ),
+    },
+    'alg-none': { assemble: (p) => unsecured(p) },
+    rs256: { signer: (v) => rs256Under(v, purpose) },
+    'two-part': { after: twoParts },
+    'four-part': { after: fourParts },
+    'typ-missing': { change: (p) => void (p.header.typ = undefined) },
+    'exp-missing': { change: (p) => void delete p.payload.exp },
+    'exp-string': { change: (p) => void (p.payload.exp = String(p.payload.exp)) },
+    [`${statusClaim === 'client_status' ? 'client-status' : 'key-storage-status'}-missing`]: { change: (p) => void delete p.payload[statusClaim] },
+    'status-idx-out-of-range': {
+      // The first index beyond the octets of the one-bit list: where the number of entries is no multiple of eight, the
+      // padding bits of its last octet are still inside the compressed list.
+      change: (p, v) => void (statusList(p.payload, statusClaim).idx = Math.ceil(v.context.twp.statusLists[v.context.twp.units[v.context.unit].provider].statuses.length / 8) * 8),
+    },
+    'exp-within-skew': {
+      change: (p, v) => {
+        p.payload.exp = v.now - Math.floor(v.skew / 2);
+        p.payload.iat = (p.payload.exp as number) - validitySeconds;
+      },
+    },
+    'exp-beyond-skew': {
+      change: (p, v) => {
+        p.payload.exp = v.now - v.skew - MINUTE;
+        p.payload.iat = (p.payload.exp as number) - validitySeconds;
+      },
+    },
+  };
+}
+
+const prefixed = (prefix: 'wia' | 'ka', faults: Record<string, AttestationFault>) =>
+  Object.fromEntries(Object.entries(faults).map(([name, fault]) => [`${prefix}.${name}`, fault])) as Partial<Record<IssuerFaultId, AttestationFault>>;
+
 const WIA_FAULTS: Partial<Record<IssuerFaultId, AttestationFault>> = {
+  ...prefixed('wia', sharedAttestationFaults('wia', 'client_status', HOUR)),
+  'wia.payload-modified': { after: (jwt) => withChangedPayload(jwt, (payload) => void (payload.wallet_version = '1.0.1')) },
+  'wia.cnf-missing': { change: (p) => void delete p.payload.cnf },
+  'wia.sub-missing': { change: (p) => void delete p.payload.sub },
   'wia.signature-bitflip': { after: (jwt) => flipBitInSegment(jwt, 2) },
   'wia.signer-ca-x': { signer: issuanceSigner('CA-X') },
   'wia.signer-pp-a': { signer: issuanceSigner('PP-A') },
@@ -212,6 +441,25 @@ const levels = (claim: 'key_storage' | 'user_authentication', value: string | un
 });
 
 const KA_FAULTS: Partial<Record<IssuerFaultId, AttestationFault>> = {
+  ...prefixed('ka', sharedAttestationFaults('ka', 'key_storage_status', 30 * DAY)),
+  'ka.hs256': { assemble: (p) => hs256(p, leafJwkOf(p)) },
+  'ka.payload-modified': { after: (jwt) => withChangedPayload(jwt, (payload) => void (payload.certification = `${String(payload.certification)}/changed`)) },
+  'ka.iat-missing': { change: (p) => void delete p.payload.iat },
+  'ka.attested-keys-missing': { change: (p) => void delete p.payload.attested_keys },
+  'ka.iat-string': { change: (p) => void (p.payload.iat = String(p.payload.iat)) },
+  'ka.iat-future': {
+    change: (p, v) => {
+      p.payload.iat = v.now + v.skew + HOUR;
+      p.payload.exp = (p.payload.iat as number) + 30 * DAY;
+    },
+  },
+  'ka.nonce-random': { change: (p) => void (p.payload.nonce = base64url.encode(Buffer.from(randomUUID()))) },
+  'ka.nonce-replayed': {
+    change: (p, v) => {
+      if (!v.context.replay?.cNonce) throw new Error('ka.nonce-replayed needs replay.cNonce, the c_nonce of an earlier credential request');
+      p.payload.nonce = v.context.replay.cNonce;
+    },
+  },
   'ka.signature-bitflip': { after: (jwt) => flipBitInSegment(jwt, 2) },
   'ka.signer-ca-x': { signer: issuanceSigner('CA-X') },
   'ka.signer-pp-a': { signer: issuanceSigner('PP-A') },
@@ -273,6 +521,35 @@ const POP_CHANGES: Partial<Record<IssuerFaultId, PartsChange>> = {
     p.payload.jti = v.context.replay.popJti;
   },
   'wia-pop.typ-jwt': (p) => void (p.header.typ = 'JWT'),
+  'wia-pop.aud-missing': (p) => void delete p.payload.aud,
+  'wia-pop.jti-missing': (p) => void delete p.payload.jti,
+  'wia-pop.iat-missing': (p) => void delete p.payload.iat,
+  'wia-pop.iss-missing': (p) => void delete p.payload.iss,
+  'wia-pop.typ-missing': (p) => void (p.header.typ = undefined),
+  'wia-pop.iat-string': (p) => void (p.payload.iat = String(p.payload.iat)),
+  'wia-pop.iss-other': (p) => void (p.payload.iss = 'other-wallet-unit'),
+  'wia-pop.iat-future': (p, v) => void (p.payload.iat = v.now + v.skew + HOUR),
+};
+
+/** Faults that replace the signed PoP in the header of the request: another key, algorithm or serialization. */
+type PopReplacement = (pop: string, cnf: JsonWebKey, foreign: ReturnType<typeof foreignKey>) => Promise<string> | string;
+
+const POP_REPLACEMENTS: Partial<Record<IssuerFaultId, PopReplacement>> = {
+  'wia-pop.other-key': async (pop) => resign(partsOf(pop), keySigner(await generateEcKeyPair())),
+  'wia-pop.alg-none': (pop) => unsecured(partsOf(pop)),
+  'wia-pop.hs256': (pop, cnf) => hs256(partsOf(pop), cnf),
+  // The WIA of the step carries the secp256k1 key in `cnf` (`applyIssuerFault`), so only the algorithm differs.
+  'wia-pop.es256k': (pop, _cnf, foreign) => resign(partsOf(pop), foreign.signer),
+  'wia-pop.signature-bitflip': (pop) => flipBitInSegment(pop, 2),
+  'wia-pop.payload-modified': (pop) => withChangedPayload(pop, (payload) => void (payload.jti = randomUUID())),
+  'wia-pop.jwk-header': async (pop) => {
+    const parts = partsOf(pop);
+    const key = await generateEcKeyPair();
+    parts.header.jwk = publicJwkOf(key.publicJwk);
+    return resign(parts, keySigner(key));
+  },
+  'wia-pop.two-part': twoParts,
+  'wia-pop.four-part': fourParts,
 };
 
 /** The attested key whose public part a proof header carries. */
@@ -300,6 +577,10 @@ const PROOF_CHANGES: Partial<Record<IssuerFaultId, PartsChange>> = {
   'proof.jwk-private': (p, _v, keys) => void (p.header.jwk = { ...publicJwkOf(proofKeyOf(p, keys).publicJwk), d: proofKeyOf(p, keys).privateJwk.d }),
   'proof.jwk-and-x5c': (p, v) => void (p.header.x5c = v.entity('CA-X').signers.issuance.chain.map((c) => Buffer.from(c.der).toString('base64'))),
   'proof.off-curve': (p) => void (p.header.jwk = offCurve(p.header.jwk as JsonWebKey)),
+  'proof.iat-missing': (p) => void delete p.payload.iat,
+  'proof.iat-string': (p) => void (p.payload.iat = String(p.payload.iat)),
+  'proof.iat-within-skew': (p, v) => void (p.payload.iat = v.now + Math.floor(v.skew / 2)),
+  'proof.iat-beyond-skew': (p, v) => void (p.payload.iat = v.now + v.skew + MINUTE),
   'proof.jku-header': (p) => void (p.header.jku = new URL(`/jku/${randomUUID()}`, statusUriOf(p)).href),
   'proof.kid-url': (p) => void (p.header.kid = new URL(`/kid/${randomUUID()}`, statusUriOf(p)).href),
 };
@@ -338,7 +619,38 @@ const PROOF_REPLACEMENTS: Partial<Record<IssuerFaultId, ProofReplacement>> = {
     parts.header.jwk = publicJwkOf(key.publicJwk);
     return resign(parts, keySigner(key));
   },
+  'proof.two-part': async (proof) => twoParts(proof),
+  'proof.four-part': async (proof) => fourParts(proof),
+  'proof.payload-modified': async (proof) => withChangedPayload(proof, (payload) => void (payload.iat = (payload.iat as number) + 1)),
+  // The `jwk` header stays the attested key; only the signature is another key's.
+  'proof.jwk-not-signing-key': async (proof) => resign(partsOf(proof), keySigner(await generateEcKeyPair())),
 };
+
+/** Faults of the `proofs` member of the credential request (OpenID4VCI 1.0 section 8.2), applied to the body as built. */
+type ProofsChange = (proofs: { jwt: string[] }) => unknown;
+
+const NO_PROOFS = Symbol('no proofs member');
+
+const PROOFS_CHANGES: Partial<Record<IssuerFaultId, ProofsChange>> = {
+  'proof.proofs-missing': () => NO_PROOFS,
+  'proof.proofs-jwt-empty': () => ({ jwt: [] }),
+  'proof.proofs-not-object': ({ jwt }) => jwt[0],
+  'proof.proofs-jwt-not-array': ({ jwt }) => ({ jwt: jwt[0] }),
+  'proof.proofs-jwt-element-not-string': ({ jwt }) => ({ jwt: jwt.map((proof) => ({ jwt: proof })) }),
+  'proof.type-unknown': ({ jwt }) => ({ unknown_proof_type: jwt }),
+  'proof.type-unadvertised': ({ jwt }) => ({ di_vp: jwt }),
+  'proof.jwt-and-attestation': ({ jwt }) => ({ jwt, attestation: jwt.map((proof) => partsOf(proof).header[KEY_ATTESTATION_HEADER]) }),
+};
+
+function changeProofs(request: HttpRequestMessage, change: ProofsChange): HttpRequestMessage {
+  const body = JSON.parse(request.body ?? '{}') as Record<string, unknown>;
+  const proofs = body.proofs as { jwt?: string[] } | undefined;
+  if (!proofs?.jwt?.length) throw new Error('the credential request carries no proofs.jwt');
+  const changed = change({ jwt: proofs.jwt });
+  if (changed === NO_PROOFS) delete body.proofs;
+  else body.proofs = changed;
+  return { ...request, body: JSON.stringify(body) };
+}
 
 // --------------------------------------------------------------------------------------------------- apply
 
@@ -352,6 +664,10 @@ const otherUnit = (unit: WalletUnitId): WalletUnitId => (unit === 'CW-2' ? 'CW-1
 export async function applyIssuerFault(fault: IssuerFaultId | undefined, context: IssuerFaultContext): Promise<AppliedIssuerFault> {
   const info = fault && issuerFaultInfo(fault);
   if (info?.requiresKeyAttestationNonce && !context.keyAttestationNonce) throw new Error(`${fault} is a fault of the keyAttestationNonce variant`);
+  if (info?.unit && context.unit !== info.unit) throw new Error(`${fault} is a fault of the Wallet Unit ${info.unit}, not of ${context.unit}`);
+  if (info?.skew === 'within' && (context.skewSeconds ?? 300) < MIN_SKEW_FOR_BOUNDARY) {
+    throw new Error(`${fault} needs a declared T_skew of at least ${MIN_SKEW_FOR_BOUNDARY} s, not ${context.skewSeconds} s`);
+  }
   const { twp } = context;
   const unitInfo = twp.units[context.unit];
   const provider = twp.entityOf(unitInfo.provider);
@@ -371,10 +687,13 @@ export async function applyIssuerFault(fault: IssuerFaultId | undefined, context
   const kaSigner = certifiedSigner(signerFor(provider, 'ka'));
   const base = walletUnitOf(twp, context.unit);
   let keys: EcKeyPair[] = [];
+  // `wia-pop.es256k`: the secp256k1 key the WIA names in `cnf` and the PoP is signed with.
+  const foreign = fault === 'wia-pop.es256k' ? foreignKey('secp256k1') : undefined;
+  const foreignCnf = foreign ? (parts: JwtParts) => void (parts.payload.cnf = { jwk: foreign.publicJwk }) : undefined;
 
   const unit: WalletUnitBinding = {
     ...base,
-    wia: async () => applyAttestationFault(await base.wia(), info?.point === 'wia' ? WIA_FAULTS[fault!] : undefined, values(), wiaSigner),
+    wia: async () => applyAttestationFault(await base.wia(), info?.point === 'wia' ? WIA_FAULTS[fault!] : undefined, values(), wiaSigner, foreignCnf),
     keyAttestation: async (): Promise<KeyAttestationWithKeys> => {
       const ka = fault === 'ka.other-unit' ? await twp.keyAttestation(otherUnit(context.unit)) : await base.keyAttestation();
       keys = ka.keys;
@@ -400,12 +719,16 @@ export async function applyIssuerFault(fault: IssuerFaultId | undefined, context
   };
 
   const request: RequestHook = async (step, message) => {
-    if (step === 'token' && fault === 'wia.missing') return withoutHeaders(message, [CLIENT_ATTESTATION_HEADER, CLIENT_ATTESTATION_POP_HEADER]);
-    if (step === 'token' && fault === 'wia-pop.missing') return withoutHeaders(message, [CLIENT_ATTESTATION_POP_HEADER]);
-    if (step === 'token' && fault === 'wia-pop.other-key') {
-      return replaceHeader(message, CLIENT_ATTESTATION_POP_HEADER, async (pop) => resign(partsOf(pop), keySigner(await generateEcKeyPair())));
+    // The requests that authenticate the client: the token request, and in the authorization code flow first the pushed
+    // authorization request (RFC 9126 section 2.1). A fault of the WIA's or PoP's headers applies to each of them.
+    const authenticates = step === 'token' || step === 'par';
+    if (authenticates && fault === 'wia.missing') return withoutHeaders(message, [CLIENT_ATTESTATION_HEADER, CLIENT_ATTESTATION_POP_HEADER]);
+    if (authenticates && fault === 'wia-pop.missing') return withoutHeaders(message, [CLIENT_ATTESTATION_POP_HEADER]);
+    if (authenticates && fault && POP_REPLACEMENTS[fault]) {
+      return replaceHeader(message, CLIENT_ATTESTATION_POP_HEADER, async (pop) => POP_REPLACEMENTS[fault]!(pop, base.instanceKey.publicJwk, foreign as ReturnType<typeof foreignKey>));
     }
     if (step === 'credential' && fault && PROOF_REPLACEMENTS[fault]) return replaceProofs(message, (proof) => PROOF_REPLACEMENTS[fault]!(proof, values(), kaSigner));
+    if (step === 'credential' && fault && PROOFS_CHANGES[fault]) return changeProofs(message, PROOFS_CHANGES[fault]!);
     return message;
   };
 

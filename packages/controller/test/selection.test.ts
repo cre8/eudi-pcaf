@@ -42,6 +42,31 @@ describe('selection', () => {
     ]);
   });
 
+  // The positive test case of a feature gates its negative ones and is itself gated by the positive control of the
+  // format (RP_WS_SM_Revocation_010 and _009_UF): the controls of every level are added, and each test case comes
+  // after its controls, whatever the order of the definitions.
+  it('adds the control of a control and orders the test cases by control level', () => {
+    const feature = 'RP_WS_SM_Revocation_010';
+    const chained = [make('RP_WS_SM_Revocation_009_UF', feature), make(feature, CONTROL_A), ...all];
+    expect(selectTestCases(chained, ['RP_WS_SM_Revocation_009_UF']).map((d) => d.id)).toEqual([CONTROL_A, feature, 'RP_WS_SM_Revocation_009_UF']);
+    expect(selectTestCases(chained).map((d) => d.id)).toEqual([CONTROL_A, feature, 'RP_WS_SM_Validity_001a_UF', 'RP_WS_SM_Validity_002a', 'RP_WS_SM_Revocation_009_UF']);
+  });
+
+  it('every definition comes after all of its controls, through every level', () => {
+    const order = selectTestCases(definitions).map((d) => d.id);
+    for (const definition of definitions) {
+      for (const control of Array.isArray(definition.control) ? definition.control : definition.control ? [definition.control] : []) {
+        expect(order.indexOf(control), `${control} before ${definition.id}`).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf(control), `${control} before ${definition.id}`).toBeLessThan(order.indexOf(definition.id));
+      }
+    }
+  });
+
+  it('refuses a control that is an unhappy-flow test case, and a test case as its own control', () => {
+    expect(() => make('RP_WS_SM_Validity_003a', 'RP_WS_SM_Validity_001a_UF')).toThrow(/control/);
+    expect(() => make('RP_WS_SM_Validity_003a', 'RP_WS_SM_Validity_003a')).toThrow(/its own control/);
+  });
+
   it('refuses a selection that matches nothing', () => {
     expect(() => selectTestCases(all, ['nothing'])).toThrow(/no executable test case matches/);
   });

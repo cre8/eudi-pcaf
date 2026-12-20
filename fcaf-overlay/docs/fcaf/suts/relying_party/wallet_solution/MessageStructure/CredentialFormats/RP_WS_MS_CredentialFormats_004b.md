@@ -9,7 +9,7 @@ Verify that the Relying Party requests a PID in mdoc format with cryptographic h
 - [OpenID4VP] section 6.1
 - [ARF] section 6.6.3.8
 - [ARF] Annex 2, OIA_17
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

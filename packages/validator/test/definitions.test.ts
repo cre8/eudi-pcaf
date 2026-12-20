@@ -1,6 +1,6 @@
-import { type Flow, faultInfo, faultsOf, flowsOf, type TestCaseDefinition } from '@eudi-pcaf/core';
+import { type Flow, faultInfo, faultsOf, flowsOf, PUBLISHABLE_LISTS, type PublishableList, type TestCaseDefinition } from '@eudi-pcaf/core';
 import { executableDefinitions } from '@eudi-pcaf/definitions';
-import { defaultEntitiesOf, trustedListEntitiesOf } from '@eudi-pcaf/forge';
+import { defaultEntitiesOfList } from '@eudi-pcaf/forge';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Fixture, type Transaction } from './fixture';
 
@@ -25,7 +25,7 @@ async function selfValidate(definition: TestCaseDefinition, flow: Flow) {
   const outcomes: { step: number; expected: string; failures: string[]; target?: string; stale?: boolean; exact?: boolean; late?: boolean }[] = [];
   const transactions = new Map<number, Transaction>();
   const presentations = new Map<number, string>();
-  const entities = { 'TL-PID': defaultEntitiesOf(fixture.pki, 'TL-PID'), 'TL-QEAA': trustedListEntitiesOf(fixture.pki) };
+  const entities = Object.fromEntries(PUBLISHABLE_LISTS.map((list) => [list, defaultEntitiesOfList(fixture.pki, list)])) as Record<PublishableList, string[]>;
   try {
     for (const [i, step] of definition.steps.entries()) {
       const action = step.run;
@@ -45,18 +45,22 @@ async function selfValidate(definition: TestCaseDefinition, flow: Flow) {
         });
       } else if (action.kind === 'trust-list') {
         // A version with a fault is refused (it fails exactly its target check); the version in use stays.
-        const changed = [...entities[action.list].filter((e) => !action.remove?.includes(e)), ...(action.add ?? [])];
+        const kept = entities[action.list].filter((e) => !action.remove?.includes(e));
+        const changed = [...kept, ...(action.add ?? []).filter((e) => !kept.includes(e))];
         const refused = await fixture.publishVersion(action, changed);
         const [fault] = action.faults ?? [];
         const target = fault && faultInfo(fault).target;
-        outcomes.push({ step: i + 1, expected: 'LIST', failures: refused.map((r) => r.failed ?? 'refused'), target: target ?? undefined, exact: true });
-        if (!target) entities[action.list] = changed;
+        // A list whose endpoint fails (`LIST_REQUESTED`) cannot be retrieved or read: the store refuses exactly that
+        // list, and the version in use stays.
+        if (action.endpoint) outcomes.push({ step: i + 1, expected: 'LIST', failures: refused.map(() => 'not usable'), target: 'not usable', exact: true });
+        else outcomes.push({ step: i + 1, expected: 'LIST', failures: refused.map((r) => r.failed ?? 'refused'), target: target ?? undefined, exact: true });
+        if (!target && !action.endpoint) entities[action.list] = changed;
       } else if (action.kind === 'flow' || action.kind === 'error-response') {
         // A flow step continues an earlier transaction or sends an error response: no artifact of its own for the
         // reference validator. The run against the reference Relying Party covers it (reference-run.test.ts).
         continue;
       } else {
-        const earlier = action.response.keyOfStep ?? action.response.presentationOfStep;
+        const earlier = action.response.keyOfStep ?? action.response.presentationOfStep ?? action.response.stateOfStep;
         const other = earlier ? transactions.get(earlier) : undefined;
         const replayed = action.response.presentationOfStep ? presentations.get(action.response.presentationOfStep) : undefined;
         const result = await fixture.validate(action, { other, flow, replayed });
@@ -83,8 +87,8 @@ async function selfValidate(definition: TestCaseDefinition, flow: Flow) {
 }
 
 describe('executable definitions against the reference validator', () => {
-  it('all 470 test definitions are executable: the 121 of the baseline (Phases 1 to 4), 97 of Phase 5, 16 of IA_Engagement and IA_ProtocolFlow, 24 of the data model (issue 30), 21 of UC_Presentation, 27 of issue 32, 14 of issue 10 and the 150 of RP_AP', () => {
-    expect(executableDefinitions).toHaveLength(470);
+  it('all 955 test definitions are executable: the 121 of the baseline (Phases 1 to 4), 97 of Phase 5, 16 of IA_Engagement and IA_ProtocolFlow, 24 of the data model (issue 30), 21 of UC_Presentation, 27 of issue 32, 14 of issue 10, 196 of the coverage audit (RP_PP_SM_Revocation_032, the 50 of the certificate and signature variations, the 50 of the time values, the 43 of revocation and trust and the 52 of what the Relying Party receives beyond the credential), the 18 of the requests the Relying Party sends (catalogue section 8.10), the 20 of the follow-up (section 8.11), the 2 of its review (section 8.12) and the 399 of RP_AP', () => {
+    expect(executableDefinitions).toHaveLength(955);
   });
 
   const runs = executableDefinitions.flatMap((d) => flowsOf(d).map((flow) => [d.id, flow, d] as const));

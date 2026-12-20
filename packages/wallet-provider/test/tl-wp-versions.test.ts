@@ -1,7 +1,8 @@
 // Issue 26: the versions of `TL-WP` a `trust-list` step publishes (PP_Inf_SM_TrustMechanisms), built with the RP
 // harness's trust-list faults, and the Wallet Units of `WP-C` and `WP-W` they are about.
-import { base64url, buildTrustListVersion, createTestPki, type TestPki } from '@eudi-pcaf/forge';
+import { base64url, buildTrustListVersion, createTestPki, LIST_PROFILES, type TestPki } from '@eudi-pcaf/forge';
 import { StatusProvider } from '@eudi-pcaf/status-provider';
+import { checkLote } from '@eudi-pcaf/validator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { anchorsInList, serviceFor, TestWalletProvider, tlWpEntities } from '../src/index';
 
@@ -48,6 +49,37 @@ describe('TL-WP versions', () => {
 
   it('rolls back below the previous sequence number', async () => {
     expect((await version({ kind: 'trust-list', list: 'TL-WP', faults: ['trust-list.rollback'] }, 5)).sequenceNumber).toBe(4);
+  });
+
+  // `PP_Inf_SM_TrustMechanisms_009_UF` (issuer catalogue section 8.9): the forged versions of `TL-WP` that add `WP-C`.
+  // The reference validator loads a list as a Provider must: with the scheme operator certificate it is configured with.
+  const load = (body: string) =>
+    checkLote(body, { id: 'TL-WP', url: 'https://trust.example/TL-WP', loteType: LIST_PROFILES['TL-WP'].loteType, schemeOperatorCertificatePem: pki.schemeOperators['TL-WP'].certificate.pem }, { mode: 'all' });
+
+  it('the valid version that adds WP-C loads and gives its anchors (the positive control of the forged versions)', async () => {
+    const built = await version({ kind: 'trust-list', list: 'TL-WP', add: ['WP-C'] });
+    const loaded = await load(built.body);
+    expect(loaded.checks.filter((c) => c.status === 'fail')).toEqual([]);
+    expect(loaded.list?.entities.map((e) => e.name)).toContain('WP-C');
+  });
+
+  // The check each fault targets (`FAULTS` of @eudi-pcaf/core, which this package does not depend on).
+  it.each([
+    ['trust-list.seal-bitflip', 'trust-list-signature'],
+    ['trust-list.sealed-by-ca-x', 'trust-list-signer'],
+    ['trust-list.sealed-by-lookalike', 'trust-list-signer'],
+    ['trust-list.alg-none', 'trust-list-signature'],
+    ['trust-list.hs256-public-key', 'trust-list-signature'],
+    ['trust-list.unsigned-json', 'trust-list-signer'],
+    ['trust-list.content-modified', 'trust-list-signature'],
+  ] as const)('%s: the version that adds WP-C fails exactly %s and gives no list', async (fault, target) => {
+    const built = await version({ kind: 'trust-list', list: 'TL-WP', add: ['WP-C'], faults: [fault] });
+    const loaded = await load(built.body);
+    expect(loaded.checks.filter((c) => c.status === 'fail').map((c) => c.check)).toEqual([target]);
+    expect(loaded.list).toBeUndefined();
+    // The forged version does name `WP-C`: used without the check, it would add the Wallet Provider.
+    const document = fault === 'trust-list.unsigned-json' ? JSON.parse(built.body) : payload(built.body);
+    expect(wiaAnchors(document, 'WP-C')).toHaveLength(1);
   });
 
   it('has Wallet Units of WP-C and WP-W with their own status lists', async () => {

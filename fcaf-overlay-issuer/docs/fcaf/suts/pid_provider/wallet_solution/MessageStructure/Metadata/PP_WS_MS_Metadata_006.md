@@ -7,6 +7,7 @@ Verify that a PID configuration exists in both formats: `dc+sd-jwt` with `vct` `
 ## References
 
 - [ARF] Annex 2, PID_02, PID_04, PID_14, ISSU_12
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 
@@ -30,7 +31,7 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends two requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
+1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends ten requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
 
 ## Expected results
 

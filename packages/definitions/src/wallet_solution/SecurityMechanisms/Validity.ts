@@ -3,6 +3,7 @@ import {
   acc,
   all,
   comments,
+  coreFunctions,
   defineTestCase,
   type FormatWording,
   type FaultId,
@@ -11,6 +12,7 @@ import {
   nofetch,
   positiveControlOf,
   preconditions,
+  protocols,
   rej,
   relevancy,
   presentationStep,
@@ -18,8 +20,8 @@ import {
   testCaseId,
 } from '@eudi-pcaf/core';
 
-const SD_JWT_VC_REFERENCES = ['[RFC9901] section 7.1', '[SD-JWT VC] section 2.4', '[OpenID4VP] section 8.6', '[CIR 2024/2982 amended] Annex II'];
-const MDOC_REFERENCES = ['[ISO/IEC 18013-5] section 9.3.1', '[OpenID4VP] section 8.6', '[HAIP] section 5.3.1', '[CIR 2024/2982 amended] Annex II'];
+const SD_JWT_VC_REFERENCES = ['[RFC9901] section 7.1', '[SD-JWT VC draft-28] section 2.4', '[OpenID4VP] section 8.6', protocols.response('dc+sd-jwt')];
+const MDOC_REFERENCES = ['[ISO/IEC 18013-5] section 9.3.1', '[OpenID4VP] section 8.6', '[HAIP] section 5.3.1', protocols.response('mso_mdoc')];
 const referencesOf = (format: FormatWording) => (format === formats.sdJwtVc ? SD_JWT_VC_REFERENCES : MDOC_REFERENCES);
 
 const sdJwtVc = formats.sdJwtVc;
@@ -45,7 +47,7 @@ const expiredWithValidStatus = (format: FormatWording) =>
   defineTestCase({
     id: testCaseId('WS', 'SM', 'Validity', 5, format.letter, true),
     objective: `Verify that the Relying Party rejects an expired credential in ${format.name} format whose revocation status is VALID, without retrieving its status list.`,
-    references: ['[Token Status List] section 7.1, 8.3', '[ARF] Annex 2, VCR_13', ...referencesOf(format), '[CIR 2024/2979 amended] Annex II'],
+    references: ['[Token Status List] section 7.1, 8.3', '[ARF] Annex 2, VCR_13', ...referencesOf(format), coreFunctions.status(format.credentialFormat)],
     profile: [format.profile, ics.checksPidRevocation],
     ...base(format),
     preconditions: [
@@ -65,7 +67,8 @@ const badSignatureNoFetch = (format: FormatWording) =>
     references: [
       '[Token Status List] section 8.3',
       format === sdJwtVc ? '[RFC9901] section 7.1' : '[ISO/IEC 18013-5] section 9.3.1',
-      '[CIR 2024/2979 amended] Annex II',
+      protocols.response(format.credentialFormat),
+      coreFunctions.status(format.credentialFormat),
     ],
     profile: [format.profile, ics.checksPidRevocation],
     ...base(format),

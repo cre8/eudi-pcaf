@@ -104,6 +104,7 @@ configuration.
 | `accessCertificate` | Signs its requests with this key and certificate (`x509_hash` client ID): `chainPem` leaf first, the key as PKCS#8 PEM or as a JWK | always |
 | `registrationCertificate` | Sends this JWT in `verifier_info` | always |
 | `queries` | The DCQL query of each default query, by its ID. `startPresentation` names one of them | always |
+| `transactionData` | The transaction data objects the reference Relying Party sends with `default_query_pid_transaction_data`. Your Relying Party sends transaction data of a type it supports instead, one object that names the credential query `pid` in `credential_ids` and returns its hashes in the KB-JWT (OpenID4VP Appendix B.3.3.1) | with RP.P.19 Yes |
 | `ics` | The ICS the run uses. Configure from it the settings your Relying Party has: `T_skew` (RP.P.4), `T_kb` (RP.P.6), `T_tx` (RP.P.7), the status list timeout (RP.R.6), `T_refresh` (RP.T.1), the grace period (RP.T.2) | where your RP has a setting |
 
 The other entries of `trustLists` (`TL-WP`, `TL-AC`, `TL-RC`) are for the other suites and SUTs; a Relying Party does
@@ -113,7 +114,11 @@ Pinning matters: the trust list test cases publish versions sealed by another ke
 back or of the wrong type. A Relying Party that trusts whatever list it finds at the URL fails them.
 
 The template filters the queries to the categories the ICS declares, and leaves out the variants with
-`trusted_authorities` unless RP.P.3 is Yes. A query your Relying Party is not configured for is never started: the
+`trusted_authorities` unless RP.P.3 is Yes, the variant with `multiple` unless RP.P.17 is Yes, and the variant with
+`claim_sets` unless RP.P.18 is Yes, the variant whose claims path holds `null` unless RP.P.22 is Yes, and
+`default_query_pid_transaction_data` unless RP.P.19 is Yes. That last query
+has the DCQL query of `default_query_pid`; what makes it a query of its own is that your Relying Party also sends
+`transaction_data` with it. A query your Relying Party is not configured for is never started: the
 test cases that need it are NOT APPLICABLE by the ICS.
 
 ### startPresentation and the two flows
@@ -141,7 +146,7 @@ Start with redirects only (RP.P.2 No, as in the template ICS) and add the DC API
 | Field | Meaning |
 | --- | --- |
 | `outcome` | `success` when the Relying Party accepted the presentation, `failure` when it rejected it, `pending` when it has not decided by `timeoutMs` |
-| `releasedAttributes` | On `success`: the attributes your Relying Party hands to the relying service. They can be nested objects or keys joined with `.`. For an mdoc, the namespace comes first: `eu.europa.ec.eudi.pid.1.family_name`, or `{ "eu.europa.ec.eudi.pid.1": { "family_name": … } }` |
+| `releasedAttributes` | On `success`: the attributes your Relying Party hands to the relying service. They can be nested objects or keys joined with `.`. For an mdoc, the namespace comes first: `eu.europa.ec.eudi.pid.1.family_name`, or `{ "eu.europa.ec.eudi.pid.1": { "family_name": … } }`. An array element that a claims path selects by its index is named with the index (`nationalities.0`), or released as the array with only the requested elements under the path before the index (`nationalities: ["DE"]`); for a claims path that ends in `null` the array is released under the path before it (`nationalities`). With `claim_sets`, release the claims of the option the presentation satisfies. A byte string of an mdoc (`portrait`, `RP_WS_DM_IdentifyingData_018b`) is released as its base64url or base64 encoding, or as an array of its octets |
 | `flags` | Conditions the result signals; see below |
 | `raw` | Your Relying Party's own answer, kept in the report as evidence |
 

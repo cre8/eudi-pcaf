@@ -3,6 +3,7 @@
 import {
   acc,
   comments,
+  coreFunctions,
   defineTestCase,
   formats,
   ics,
@@ -23,7 +24,7 @@ export const definitions = [
     id: testCaseId('WS', 'SM', 'Revocation', 11),
     objective:
       'Verify that the Relying Party, which checks the revocation status of mdocs, supports both revocation mechanisms: it rejects an mdoc revoked through a Status List Token and one revoked through an identifier list, and accepts one that the identifier list does not name.',
-    references: ['[ARF] Annex 2, VCR_11, VCR_12', '[ISO/IEC 18013-5 ed2]', '[Token Status List] section 7.1, 8.3', '[CIR 2024/2979 amended] Annex II'],
+    references: ['[ARF] Annex 2, VCR_11, VCR_12', '[ISO/IEC 18013-5 ed2]', '[Token Status List] section 7.1, 8.3', coreFunctions.bothMechanisms],
     profile: [mdoc.profile, ics.checksPidRevocation],
     relevancy: relevancy.specificRequired,
     technology: [mdoc.technology, mdoc.statusListTechnology, 'Identifier list in CWT format.'],

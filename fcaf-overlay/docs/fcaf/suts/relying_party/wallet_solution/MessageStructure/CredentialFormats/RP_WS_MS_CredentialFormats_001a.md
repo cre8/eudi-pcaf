@@ -6,9 +6,9 @@ Verify that the DCQL query of the Relying Party's request for a credential in SD
 
 ## References
 
-- [OpenID4VP] section 6, 7, B.2.3, B.3.5
+- [OpenID4VP] section 6, 6.1, 6.1.1, 6.3, 7, B.2.3, B.3.5
 - [HAIP] section 5.3.1, 5.3.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 
@@ -33,9 +33,11 @@ EUDI_generic | EUDI_required
 
 ## Expected results
 
-1. The credential queries have unique `id`s, the format `dc+sd-jwt` with `meta.vct_values`, and valid claims path pointers.
+1. `dcql_query` is a JSON object with a non-empty `credentials` array. Every credential query has an `id` (a non-empty string of alphanumeric, underscore or hyphen characters) that no other has, a `meta` object and the format `dc+sd-jwt` with `meta.vct_values`, a non-empty array of non-empty strings. `multiple` and `require_cryptographic_holder_binding`, where present, are booleans; `trusted_authorities`, `claims` and each `values`, where present, are non-empty arrays; every `trusted_authorities` entry has a `type` and a non-empty `values` array of strings; every claims path pointer is a non-empty array of strings, nulls and non-negative integers, and no two claims of a credential query have the same path; every `values` element is a string, an integer or a boolean.
 
 ## Comments
+
+A Wallet may refuse a DCQL query that breaks a rule of [OpenID4VP] section 6, or evaluate it in another way than the Relying Party intends: section 6.1 for example requires that `claims`, where present, is "A non-empty array" and that "Verifiers MUST NOT point to the same claim more than once in a single query". The Conformance Wallet answers such a query all the same in the other test cases, so this check is the place where it shows.
 
 The Conformance Wallet does not answer the requests; the test case checks only what the Relying Party sends.
 

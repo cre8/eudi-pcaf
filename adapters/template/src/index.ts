@@ -27,6 +27,7 @@ import {
   type RelyingPartyResult,
   type StartedPresentation,
   type TestEnvironment,
+  TRANSACTION_DATA_QUERY,
 } from '@eudi-pcaf/core';
 
 /** Where the harness reaches your Relying Party. Use 127.0.0.1, not localhost (adapter-guide.md, "Networking"). */
@@ -188,12 +189,23 @@ export class MyRelyingPartyAdapter implements RelyingPartyAdapter {
 
 /**
  * The default queries the Relying Party is configured with: those of the categories the ICS declares. The variants with
- * `trusted_authorities` (TrustMechanisms_016) are needed only with RP.P.3 Yes.
+ * `trusted_authorities` (TrustMechanisms_016) are needed only with RP.P.3 Yes, the variant with `multiple`
+ * (UC_Presentation_014) only with RP.P.17 Yes, and the variant with `claim_sets` (DM_CredentialMetadata_005, _006) only
+ * with RP.P.18 Yes, and the variant whose claims path holds `null` (DM_IdentifyingData_015, _017) only with RP.P.22 Yes:
+ * a Relying Party that does not support such a query is not configured with it. The query whose
+ * request also carries `transaction_data` (ProtocolMessages_008, SessionBinding_020 to _022) is needed only with RP.P.19
+ * Yes: configure your Relying Party to send transaction data of a type it supports with it (`env.transactionData` is
+ * what the reference Relying Party sends).
  */
 function queriesFor(env: TestEnvironment, requested: (category: CredentialCategory) => boolean): Record<string, DcqlQuery> {
+  const declared = (item: string) => String(env.ics.items[item]) === 'Yes';
   return Object.fromEntries(
-    Object.entries(env.queries).filter(([, query]) => {
-      if (String(env.ics.items['RP.P.3']) !== 'Yes' && query.credentials.some((c) => c.trusted_authorities)) return false;
+    Object.entries(env.queries).filter(([id, query]) => {
+      if (!declared('RP.P.3') && query.credentials.some((c) => c.trusted_authorities)) return false;
+      if (!declared('RP.P.17') && query.credentials.some((c) => c.multiple)) return false;
+      if (!declared('RP.P.18') && query.credentials.some((c) => c.claim_sets)) return false;
+      if (!declared('RP.P.19') && id === TRANSACTION_DATA_QUERY) return false;
+      if (!declared('RP.P.22') && query.credentials.some((c) => c.claims?.some((claim) => claim.path.includes(null)))) return false;
       return query.credentials.every((credential) => requested(categoryOfCredentialQuery(credential.id)));
     }),
   );

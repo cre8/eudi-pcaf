@@ -17,4 +17,11 @@ export interface CapturedRequest {
   refetch?: { status?: number; contentType?: string | null; body?: string };
   /** Redirects: the `wallet_nonce` the Conformance Wallet posted to `request_uri` (ProtocolFlow_003); `requestUri` is the answer. */
   walletNonce?: string;
+  /**
+   * Redirects: the encryption the Conformance Wallet offered for the request object in the `wallet_metadata` it posted
+   * (OpenID4VP 1.0 section 5.10): the private key of the `jwks` it sent, a test key made for this one request, and the
+   * `request_object_encryption_alg_values_supported` and `request_object_encryption_enc_values_supported` it named. The
+   * reference validator decrypts the answer at `request_uri` with it.
+   */
+  requestObjectEncryption?: { privateJwk: Record<string, unknown>; algValues: string[]; encValues: string[] };
 }

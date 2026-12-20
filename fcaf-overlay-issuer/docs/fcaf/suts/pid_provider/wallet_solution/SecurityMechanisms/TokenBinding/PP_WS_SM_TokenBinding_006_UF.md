@@ -8,6 +8,7 @@ Verify that a PID Provider that requires a DPoP server nonce rejects a proof wit
 
 - [RFC 9449] section 8
 - [RFC 9449] section 9
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

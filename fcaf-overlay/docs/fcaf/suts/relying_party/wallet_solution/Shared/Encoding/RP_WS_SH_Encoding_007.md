@@ -8,7 +8,7 @@ Verify that the answers of the Relying Party to faulty Authorization Responses r
 
 - [OpenID4VP] section 8.3.1, 15.9
 - [HAIP] section 5.1
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

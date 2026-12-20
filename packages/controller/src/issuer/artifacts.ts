@@ -85,9 +85,12 @@ async function clientFor(ctx: ArtifactStepContext, unit: WalletUnit = 'CW-1') {
   return IssuanceClient.create(walletUnitOf(ctx.harness.twp, unit), { allowInsecureUrls: true });
 }
 
+/** The requests `SCN-M` sends to the nonce endpoint. */
+export const NONCE_SAMPLES = 10;
+
 /**
  * `SCN-M`: the Credential Issuer identifier from an offer the adapter creates (as a wallet learns it), the Credential
- * Issuer metadata as JSON and signed, the Authorization Server metadata, two nonce requests, and the probe for a
+ * Issuer metadata as JSON and signed, the Authorization Server metadata, ten nonce requests, and the probe for a
  * server retrieval endpoint; then every metadata check, and `CONF` over the checks the expectation names.
  */
 export async function runMetadata(expectation: IssuerExpectation, record: ArtifactStepRecord, save: (name: string, content: string) => Promise<void>, ctx: ArtifactStepContext) {
@@ -108,7 +111,8 @@ export async function runMetadata(expectation: IssuerExpectation, record: Artifa
   const nonces: FetchedArtifact[] = [];
   const nonceEndpoint = metadata.result.credentialIssuer.nonce_endpoint;
   if (nonceEndpoint) {
-    for (let i = 0; i < 2; i++) {
+    // Catalogue section 8.7: enough answers to see an order among new values (`assessNonces`).
+    for (let i = 0; i < NONCE_SAMPLES; i++) {
       const response = await send('nonce', nonceRequest(nonceEndpoint), evidence.exchanges).catch(() => undefined);
       const fetched = artifactOf(nonceEndpoint, response);
       if (fetched) nonces.push(fetched);
@@ -183,6 +187,7 @@ export async function runOfferCapture(
     ...(state.offersByValue.length ? { byValue: state.offersByValue.at(-1) as Record<string, unknown> } : {}),
     txCodeExpected: created.txCode !== undefined,
     allowLoopbackHttp: true,
+    link: created.offer,
   });
   if (!resolved.byReference) state.offersByValue.push(offer);
   record.checks = validation.checks;

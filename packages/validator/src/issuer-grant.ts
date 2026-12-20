@@ -25,6 +25,8 @@ export interface GrantFlowInput {
   authorizationRequest?: Parameters;
   /** Seconds between the PAR response and the authorization request. */
   secondsAfterPar?: number;
+  /** Seconds between the authorization response and the token request. */
+  secondsAfterAuthorization?: number;
   /** The code of the authorization response. */
   issuedCode?: string;
   /** Pre-authorized code flow: the code and `tx_code` of the offer being redeemed. */
@@ -47,6 +49,11 @@ export interface GrantFlowOptions {
   redeemedCodes?: string[];
   /** The lifetime of a pre-authorized code, seconds (ICS-14.pre_authorized_code). */
   preAuthorizedCodeLifetimeSeconds?: number;
+  /**
+   * The lifetime of an authorization code, seconds (ICS-03.authorization_code_lifetime); default 60, the most FAPI 2.0
+   * Security Profile section 5.3.2.1 allows (HAIP 1.0 section 4).
+   */
+  authorizationCodeLifetimeSeconds?: number;
   /**
    * Wrong `tx_code` values after which a code is locked. OpenID4VCI 1.0 sets no number (catalogue section 8.2); the
    * catalogue's stimulus is ten, so the default is ten: the right value after ten wrong ones must be refused.
@@ -81,7 +88,10 @@ export async function validateGrantFlow(input: GrantFlowInput, options: GrantFlo
       if (!input.authorizationRequest?.request_uri) fail('the authorization request carries no request_uri');
       const extra = Object.keys(input.authorizationRequest ?? {}).filter((name) => !['client_id', 'request_uri'].includes(name) && input.authorizationRequest?.[name] !== undefined);
       if (extra.length) fail(`the authorization request carries parameters outside the pushed request: ${extra.join(', ')}`);
-      return 'pushed; the authorization request carries client_id and request_uri only';
+      // HAIP 1.0 section 4 applies the FAPI 2.0 Security Profile, whose section 5.3.2.2 says the Authorization Server
+      // "shall require the value of response_type described in [RFC6749] to be code".
+      if (input.par?.response_type !== 'code') fail(`the pushed authorization request asks for response_type ${String(input.par?.response_type)}, not code`);
+      return 'pushed with response_type code; the authorization request carries client_id and request_uri only';
     });
     // RFC 7636 section 4.3; HAIP section 4: PKCE with S256.
     await recorder.run('pkce', [], () => {
@@ -127,9 +137,14 @@ export async function validateGrantFlow(input: GrantFlowInput, options: GrantFlo
     await recorder.run('request-uri', ['par'], () => {
       const uri = input.authorizationRequest?.request_uri;
       if (uri !== input.requestUri) fail(`request_uri ${String(uri)} is not the one the PAR response returned`);
+      // RFC 9126 section 2.2: "The request_uri value MUST be bound to the client that posted the authorization request";
+      // RFC 6749 section 4.1.1: `client_id` is REQUIRED in an authorization request.
+      const client = input.authorizationRequest?.client_id;
+      if (client === undefined) fail('the authorization request carries no client_id');
+      if (client !== input.par?.client_id) fail(`the authorization request names the client ${String(client)}, the request_uri was returned to ${String(input.par?.client_id)}`);
       if (uri && options.usedRequestUris?.includes(uri)) fail('the request_uri was already used by an authorization request');
       if (input.expiresIn !== undefined && (input.secondsAfterPar ?? 0) > input.expiresIn) fail(`used ${input.secondsAfterPar} s after the PAR response, expires_in ${input.expiresIn}`);
-      return 'returned by the PAR, unused, not expired';
+      return 'returned by the PAR to this client, unused, not expired';
     });
     // RFC 6749 section 4.1.3: the code issued, not redeemed before.
     await recorder.run('authorization-code', [], () => {
@@ -137,7 +152,10 @@ export async function validateGrantFlow(input: GrantFlowInput, options: GrantFlo
       if (!token) return noToken();
       if (!token.code || token.code !== input.issuedCode) fail('the code is not the one of the authorization response');
       if (options.redeemedCodes?.includes(token.code as string)) fail('the code was already redeemed');
-      return 'issued, not redeemed before';
+      // RFC 6749 section 4.1.2: "The authorization code MUST expire shortly after it is issued".
+      const lifetime = options.authorizationCodeLifetimeSeconds ?? 60;
+      if ((input.secondsAfterAuthorization ?? 0) > lifetime) fail(`redeemed ${input.secondsAfterAuthorization} s after the authorization response, lifetime ${lifetime} s`);
+      return 'issued, not redeemed before, within its lifetime';
     });
     // RFC 6749 sections 4.1.3 and 10.5: the code is redeemed by the client it was issued to, for its redirect_uri.
     await recorder.run('code-binding', [], () => {
@@ -184,9 +202,14 @@ export async function validateGrantFlow(input: GrantFlowInput, options: GrantFlo
 
 /**
  * The `CONF` checks of an authorization response (RFC 6749 section 4.1.2, RFC 9207, HAIP section 4): a code, `state`
- * returned unaltered, `iss` the Authorization Server's issuer identifier.
+ * returned unaltered, `iss` the Authorization Server's issuer identifier. With `redirect`, the URL the Provider
+ * redirected to, also `authorization-response-no-token` (issuer catalogue section 8.7): the URL carries no token.
  */
-export function checkAuthorizationResponse(response: { code?: string; state?: string; iss?: string } | undefined, expected: { state: string; issuer: string }): CheckResult[] {
+export function checkAuthorizationResponse(
+  response: { code?: string; state?: string; iss?: string } | undefined,
+  expected: { state: string; issuer: string },
+  redirect?: string,
+): CheckResult[] {
   if (!response) return AUTHORIZATION_RESPONSE_CHECKS.map((check) => ({ check, status: 'fail', detail: 'no authorization response' }));
   return [
     response.code ? { check: 'authorization-response-code', status: 'pass' } : { check: 'authorization-response-code', status: 'fail', detail: 'no code' },
@@ -196,5 +219,30 @@ export function checkAuthorizationResponse(response: { code?: string; state?: st
     response.iss === expected.issuer
       ? { check: 'authorization-response-iss', status: 'pass', detail: response.iss }
       : { check: 'authorization-response-iss', status: 'fail', detail: `iss ${String(response.iss)}, the issuer is ${expected.issuer}` },
+    ...(redirect === undefined ? [] : [checkNoTokenInRedirect(redirect)]),
   ];
+}
+
+/** The parameters of a token response (RFC 6749 section 5.1, OpenID Connect Core section 3.2.2.5) that are tokens. */
+const TOKEN_PARAMETERS = ['access_token', 'refresh_token', 'id_token', 'token'];
+
+/**
+ * `authorization-response-no-token`: the redirect of the authorization response carries no token, in its query or its
+ * fragment. The Conformance Wallet asks with `response_type` `code`, and the response to it carries `code`, `state` and
+ * `iss` (RFC 6749 section 4.1.2); HAIP 1.0 section 4 has the Authorization Server follow the FAPI 2.0 Security Profile,
+ * whose section 5.3.2.2 says it "shall require the value of response_type described in [RFC6749] to be code". A token
+ * in the redirect is one the Provider issued without the token request, its client authentication and its DPoP proof.
+ */
+export function checkNoTokenInRedirect(redirect: string): CheckResult {
+  let url: URL;
+  try {
+    url = new URL(redirect);
+  } catch {
+    return { check: 'authorization-response-no-token', status: 'fail', detail: `the redirect ${redirect.slice(0, 80)} is not a URL` };
+  }
+  const names = [...url.searchParams.keys(), ...new URLSearchParams(url.hash.replace(/^#/, '')).keys()];
+  const tokens = TOKEN_PARAMETERS.filter((name) => names.includes(name));
+  return tokens.length
+    ? { check: 'authorization-response-no-token', status: 'fail', detail: `the redirect carries ${tokens.join(', ')}` }
+    : { check: 'authorization-response-no-token', status: 'pass', detail: `the redirect carries ${names.join(', ') || 'no parameter'} and no token` };
 }

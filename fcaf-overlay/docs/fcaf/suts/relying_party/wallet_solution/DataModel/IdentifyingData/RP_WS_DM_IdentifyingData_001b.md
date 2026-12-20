@@ -9,7 +9,7 @@ Verify that the Relying Party releases every mandatory attribute of a PID in mdo
 - [PID rulebook]
 - [ARF] Annex 2, ARB_06
 - [ISO/IEC 18013-5] section 8.3.2.1.2.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

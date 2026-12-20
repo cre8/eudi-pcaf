@@ -8,6 +8,7 @@ Verify that the PID Provider rejects a DPoP proof with a wrong `htm` or `htu`, a
 
 - [RFC 9449] section 4.2
 - [RFC 9449] section 4.3
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 
@@ -49,5 +50,7 @@ EUDI_generic | EUDI_required
 5. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
 
 ## Comments
+
+The expected result names no error code (issuer catalogue decision 1): the code the Provider answers with is recorded. A Provider may answer every DPoP failure with one code (for example `invalid_token`); the response then does not tell which check refused the request. What shows it is the stimulus: the request differs from the valid one of the positive control in this one property only.
 
 Variant `SD+PA` (`P-PID`, `P-SD`, `P-PA`) (issuer catalogue section 2.3); it applies when the Provider's ICS puts it in these profiles.

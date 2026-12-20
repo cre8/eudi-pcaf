@@ -8,7 +8,7 @@ Verify that the Relying Party requests only attributes in SD-JWT VC format that 
 
 - [ETSI TS 119 475]
 - [ARF] Annex 2, RPRC_19, RPRC_21
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(1), Annex II point (14) OIDFVP-HAIP-GEN-01
 
 ## Profile applicability
 

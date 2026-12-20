@@ -23,6 +23,7 @@ import {
   verifyEs256,
   x5chainOf,
 } from '@eudi-pcaf/forge';
+import { createHash } from 'node:crypto';
 import { parseCertificate } from '@owf/x509';
 import { describeKey } from './disclosures';
 import { checkClaims, type RequestedClaim } from './claims';
@@ -68,6 +69,8 @@ export interface MdocValidationOptions {
   trustedAuthorities?: { type: string; values: string[] }[];
   /** The claims of the credential query, for the check `claims`; left out, the check does not apply. */
   requestedClaims?: RequestedClaim[];
+  /** `claim_sets` of the credential query (OpenID4VP section 6.4.1): the options of `requestedClaims`, by claim `id`, one of which must be disclosed. */
+  claimSets?: string[][];
   fetchStatusList: (uri: string) => Promise<FetchedStatusList>;
   fetchIdentifierList: (uri: string) => Promise<FetchedStatusList>;
   mode?: ValidationMode;
@@ -81,7 +84,26 @@ export interface MdocValidationOptions {
    * `OpenID4VPHandover`, which such a request does not take (B.2.6.2); left out, that defect fails without its name.
    */
   clientId?: string;
+  /**
+   * The MSO `digestAlgorithm` values the Relying Party accepts; default `SHA-256`, `SHA-384` and `SHA-512` (ICS
+   * RP.P.15 Yes). HAIP 1.0 section 8 requires only SHA-256.
+   */
+  digestAlgorithms?: readonly string[];
+  /**
+   * The COSE algorithms the Relying Party accepts for IssuerAuth and the device signature; default -7 (`ES256`) and
+   * -9 (`ESP256`, ICS RP.P.16 Yes), which HAIP 1.0 section 7 names "as applicable".
+   */
+  signatureAlgorithms?: readonly number[];
 }
+
+/** The digest algorithms of an MSO (ISO/IEC 18013-5 section 9.1.2.5) the validator can compute. */
+export const MSO_DIGEST_ALGORITHMS: Record<string, string> = { 'SHA-256': 'sha256', 'SHA-384': 'sha384', 'SHA-512': 'sha512' };
+
+/**
+ * ECDSA on P-256 with SHA-256 as a COSE algorithm: `ES256` (-7), which RFC 9053 leaves without a curve, and the fully
+ * specified `ESP256` (-9, RFC 9864 section 2.1). With a P-256 key both name the same signature.
+ */
+export const P256_SIGNATURE_ALGORITHMS: readonly number[] = [COSE_ALG.ES256, COSE_ALG.ESP256];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -210,7 +232,11 @@ const UNDERSTOOD_LABELS = new Set<unknown>([COSE.alg, COSE.x5chain]);
  * `issuer-signature` of an mdoc: `crit` lists no label the validator does not understand, the algorithm fits the curve
  * of the document signer's key, ES256 by a P-256 document signer, the IssuerAuth signature verifies.
  */
-export async function verifyIssuerAuth(issuerAuth: ReturnType<typeof readCose>, x5chain: Uint8Array[]): Promise<void> {
+export async function verifyIssuerAuth(
+  issuerAuth: ReturnType<typeof readCose>,
+  x5chain: Uint8Array[],
+  options: { signatureAlgorithms?: readonly number[] } = {},
+): Promise<void> {
   const crit = issuerAuth.protectedHeader.get(COSE.crit);
   const unknown = crit === undefined ? [] : Array.isArray(crit) ? crit.filter((label) => !UNDERSTOOD_LABELS.has(label)) : [crit];
   if (unknown.length) fail(`IssuerAuth crit lists the label ${unknown.map(String).join(', ')}, which the validator does not understand`);
@@ -222,7 +248,10 @@ export async function verifyIssuerAuth(issuerAuth: ReturnType<typeof readCose>, 
   if (pairing && pairing.curve !== key) {
     fail(`IssuerAuth alg ${String(alg)} ${pairing.fixed ? 'is ECDSA on' : 'pairs with'} ${pairing.curve}, and the document signer holds a key on ${key}`);
   }
-  if (issuerAuth.protectedHeader.get(COSE.alg) !== COSE_ALG.ES256) fail(`IssuerAuth alg ${String(issuerAuth.protectedHeader.get(COSE.alg))} is not supported`);
+  // RFC 9052 section 3.1 and ISO/IEC 18013-5 section 9.1.2.4: `alg` is read from the protected header only.
+  if (alg === undefined && issuerAuth.unprotectedHeader.has(COSE.alg)) fail('IssuerAuth carries alg in the unprotected header only, not in the protected header');
+  if (!(options.signatureAlgorithms ?? [COSE_ALG.ES256]).includes(alg as number)) fail(`IssuerAuth alg ${String(alg)} is not supported`);
+  if (issuerAuth.signature.length === 0) fail('the IssuerAuth signature is empty');
   const jwk = parseCertificate(x5chain[0]).publicKey.jwk as JsonWebKey;
   if (!(await verifyEs256(jwk as JsonWebKey, sigStructure(issuerAuth.protectedBytes, issuerAuth.payload as Uint8Array), issuerAuth.signature))) {
     fail('the IssuerAuth signature does not verify');
@@ -241,8 +270,11 @@ export interface IssuerSignedElement {
  * the MSO. A presentation also rejects an element disclosed twice (`rejectDuplicates`); for an issued mdoc that is the
  * data model check `pid-unique`. Returns the elements as JSON by namespace, and as decoded.
  */
-export function checkValueDigests(issuerSigned: CborMap, mso: CborMap, options: { rejectDuplicates: boolean }) {
-  if (mso.get('digestAlgorithm') !== 'SHA-256') fail(`digestAlgorithm ${String(mso.get('digestAlgorithm'))} is not supported`);
+export function checkValueDigests(issuerSigned: CborMap, mso: CborMap, options: { rejectDuplicates: boolean; digestAlgorithms?: readonly string[] }) {
+  const digestAlgorithm = mso.get('digestAlgorithm');
+  const hash = (options.digestAlgorithms ?? ['SHA-256']).includes(digestAlgorithm as string) ? MSO_DIGEST_ALGORITHMS[digestAlgorithm as string] : undefined;
+  if (!hash) fail(`digestAlgorithm ${String(digestAlgorithm)} is not supported`);
+  const digestOf = (item: unknown) => createHash(hash as string).update(encodeCbor(item)).digest();
   const digests = mso.get('valueDigests') as CborMap;
   const claims: Record<string, Record<string, unknown>> = {};
   const elements: IssuerSignedElement[] = [];
@@ -258,7 +290,7 @@ export function checkValueDigests(issuerSigned: CborMap, mso: CborMap, options: 
       if (options.rejectDuplicates && Object.hasOwn(claims[namespace as string], identifier as string)) fail(`${String(identifier)} is disclosed twice`);
       const expected = (namespaceDigests as CborMap).get(digestId);
       if (!(expected instanceof Uint8Array)) fail(`the MSO has no digest with ID ${String(digestId)} for ${String(identifier)}`);
-      if (!Buffer.from(sha256(encodeCbor(item))).equals(Buffer.from(expected as Uint8Array))) fail(`the digest of ${String(identifier)} does not match the MSO`);
+      if (!digestOf(item).equals(Buffer.from(expected as Uint8Array))) fail(`the digest of ${String(identifier)} does not match the MSO`);
       claims[namespace as string][identifier as string] = jsonOf(signedItem.get('elementValue'));
       elements.push({ namespace: namespace as string, identifier: identifier as string, value: signedItem.get('elementValue') });
     }
@@ -377,7 +409,9 @@ export async function validateMdocPresentation(presentation: string, options: Md
       const match = await checkDocumentSignerTrust(options.trust, options.trustRule, x5chain, mso, now);
       issuer = { name: match.entity.name, statusAnchors: options.trustRule.statusAnchors(match.entity, match.service) };
       trustListStale = match.stale;
-      return `${match.entity.name} under ${match.anchor.subject.commonName} (${match.list.id}${match.stale ? ', stale within the grace period' : ''})`;
+      // Recorded, not failed (catalogue section 8.6): HAIP 1.0 section 6.1.1 forbids the anchor in the chain to its builder only.
+      const carried = match.anchorInChain ? '; the chain carries a copy of the trust anchor, which was left out of the path (recorded)' : '';
+      return `${match.entity.name} under ${match.anchor.subject.commonName} (${match.list.id}${match.stale ? ', stale within the grace period' : ''})${carried}`;
     });
 
     await recorder.run('trusted-authorities', ['format'], () => {
@@ -393,10 +427,12 @@ export async function validateMdocPresentation(presentation: string, options: Md
       fail('no certificate in x5chain has an authority key identifier that trusted_authorities names');
     });
 
-    await recorder.run('issuer-signature', ['format'], () => verifyIssuerAuth(issuerAuth as ReturnType<typeof readCose>, x5chain));
+    await recorder.run('issuer-signature', ['format'], () =>
+      verifyIssuerAuth(issuerAuth as ReturnType<typeof readCose>, x5chain, { signatureAlgorithms: options.signatureAlgorithms ?? P256_SIGNATURE_ALGORITHMS }),
+    );
 
     await recorder.run('disclosures', ['format'], () => {
-      const disclosed = checkValueDigests(issuerSigned, mso, { rejectDuplicates: true });
+      const disclosed = checkValueDigests(issuerSigned, mso, { rejectDuplicates: true, digestAlgorithms: options.digestAlgorithms ?? Object.keys(MSO_DIGEST_ALGORITHMS) });
       claims = disclosed.claims;
       for (const element of disclosed.elements) (rawClaims[element.namespace] ??= {})[element.identifier] = element.value;
       return `${disclosed.elements.length} elements`;
@@ -418,8 +454,11 @@ export async function validateMdocPresentation(presentation: string, options: Md
       if (!(deviceAuth instanceof Map)) fail('the document carries no deviceAuth');
       if (!(deviceAuth as CborMap).has('deviceSignature')) fail('deviceAuth carries no deviceSignature (a deviceMac needs a reader key, which OpenID4VP has not)');
       const signature = attempt(() => readCose((deviceAuth as CborMap).get('deviceSignature')), 'deviceSignature');
-      if (signature.protectedHeader.get(COSE.alg) !== COSE_ALG.ES256) fail(`deviceSignature alg ${String(signature.protectedHeader.get(COSE.alg))} is not supported`);
+      if (!(options.signatureAlgorithms ?? P256_SIGNATURE_ALGORITHMS).includes(signature.protectedHeader.get(COSE.alg) as number)) {
+        fail(`deviceSignature alg ${String(signature.protectedHeader.get(COSE.alg))} is not supported`);
+      }
       if (signature.payload !== null) fail('the deviceSignature payload is not detached');
+      if (signature.signature.length === 0) fail('the deviceSignature is empty');
       const deviceNameSpaces = deviceSigned.get('nameSpaces') as Tagged;
       const elements = decodeEmbedded<unknown>(deviceNameSpaces);
       if (!(elements instanceof Map) || elements.size > 0) fail('DeviceNameSpaces is not empty, and the MSO authorizes no device-signed element');
@@ -449,7 +488,7 @@ export async function validateMdocPresentation(presentation: string, options: Md
     await recorder.run('claims', ['format', 'disclosures'], () => {
       if (!options.requestedClaims) return new NotApplicable('no credential query given');
       const pid = mso.get('docType') === PID_DOCTYPE ? { encoding: 'mdoc' as const, namespace: PID_NAMESPACE, raw: rawClaims } : undefined;
-      return checkClaims(claims ?? {}, options.requestedClaims, pid);
+      return checkClaims(claims ?? {}, options.requestedClaims, pid, options.claimSets);
     });
 
     // Status procedures (Token Status List section 8.3, ISO/IEC 18013-5 section 12.3.6): in first-failure mode only for

@@ -9,7 +9,7 @@ Verify that the Relying Party releases the disclosed members of a structured PID
 - [PID rulebook]
 - [RFC9901] section 4.2.6, 7.1
 - [OpenID4VP] section 7
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

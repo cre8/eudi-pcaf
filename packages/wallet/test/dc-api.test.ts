@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { pid, presentation } from '@eudi-pcaf/core';
-import { base64url, createTestPki, forgePresentation, PID_QUERY, signCompactJws, type TestPki } from '@eudi-pcaf/forge';
+import { base64url, createCertificateForKey, createTestPki, forgePresentation, PID_QUERY, signCompactJws, type TestPki } from '@eudi-pcaf/forge';
 import { compactDecrypt, exportJWK, generateKeyPair, type JWK } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ConformanceWallet, type DcApiCall, type HeldCredential } from '../src/index';
@@ -69,6 +69,38 @@ const multiSigned = async (): Promise<DcApiCall> => {
   };
 };
 
+/**
+ * A request signed with ES384 or ES512 by a key on the curve of the algorithm (RFC 7518 section 3.4), certified under
+ * the anchor of `AC-A`: `tamper` flips one bit of the signature.
+ */
+const signedWith = async (alg: 'ES384' | 'ES512', multi = false, tamper = false): Promise<DcApiCall> => {
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: alg === 'ES384' ? 'secp384r1' : 'secp521r1' });
+  const certificate = await createCertificateForKey(
+    pki.entities['AC-A'].anchors.issuance,
+    'AC-A',
+    `Relying Party key for ${alg}`,
+    new Uint8Array(publicKey.export({ type: 'spki', format: 'der' })),
+    { notBefore: new Date(Date.now() - 24 * 3600 * 1000), notAfter: new Date(Date.now() + 365 * 24 * 3600 * 1000) },
+  );
+  const id = `x509_hash:${base64url.encode(createHash('sha256').update(certificate.der).digest())}`;
+  const protectedHeader = base64url.encode(
+    JSON.stringify({ alg, typ: 'oauth-authz-req+jwt', x5c: [Buffer.from(certificate.der).toString('base64')], ...(multi ? { client_id: id } : {}) }),
+  );
+  const payload = base64url.encode(JSON.stringify({ ...(multi ? {} : { client_id: id }), expected_origins: [ORIGIN], ...parameters() }));
+  const signature = sign(alg === 'ES384' ? 'sha384' : 'sha512', Buffer.from(`${protectedHeader}.${payload}`), { key: privateKey, dsaEncoding: 'ieee-p1363' });
+  if (tamper) signature[10] ^= 0x01;
+  const encoded = base64url.encode(new Uint8Array(signature));
+  return {
+    origin: ORIGIN,
+    pageUrl: `${ORIGIN}/page`,
+    requests: [
+      multi
+        ? { protocol: 'openid4vp-v1-multisigned', data: { request: { payload, signatures: [{ protected: protectedHeader, signature: encoded }] } } }
+        : { protocol: 'openid4vp-v1-signed', data: { request: `${protectedHeader}.${payload}.${encoded}` } },
+    ],
+  };
+};
+
 /** The KB-JWT payload of the presentation in a `dc_api.jwt` response. */
 async function kbJwtOf(data: Record<string, unknown>) {
   const { plaintext } = await compactDecrypt(data.response as string, encryption.privateKey);
@@ -91,6 +123,24 @@ describe('Conformance Wallet via the DC API', () => {
     expect(evidence.error).toBeUndefined();
     expect(evidence.request?.header.client_id).toBe(clientId);
     expect(await kbJwtOf(answer?.data ?? {})).toMatchObject({ aud: `origin:${ORIGIN}` });
+  });
+
+  it.each([
+    ['ES384', false],
+    ['ES512', false],
+    ['ES384', true],
+  ] as const)('answers a request signed with %s (multi-signed: %s) by a key on the curve of the algorithm', async (alg, multi) => {
+    const { evidence, answer } = await wallet.presentDcApi(await signedWith(alg, multi), held);
+    expect(evidence.error).toBeUndefined();
+    expect(evidence.findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(evidence.request?.header.alg).toBe(alg);
+    expect(await kbJwtOf(answer?.data ?? {})).toMatchObject({ aud: `origin:${ORIGIN}`, nonce: 'n-dc-api' });
+  });
+
+  it('refuses a request signed with ES384 whose signature is changed', async () => {
+    const { evidence, answer } = await wallet.presentDcApi(await signedWith('ES384', false, true), held);
+    expect(answer).toBeUndefined();
+    expect(evidence.findings.map((f) => f.code)).toContain('request-signature');
   });
 
   it('answers an unsigned request and records that the Relying Party is not authenticated', async () => {

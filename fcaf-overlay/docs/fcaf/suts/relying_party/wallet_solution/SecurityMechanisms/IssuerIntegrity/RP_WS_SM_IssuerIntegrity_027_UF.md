@@ -8,7 +8,7 @@ Record whether the Relying Party accepts a credential in mdoc format whose signi
 
 - [ISO/IEC 18013-5] Annex B (not verified)
 - [ETSI TS 119 412-6] clause 4
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

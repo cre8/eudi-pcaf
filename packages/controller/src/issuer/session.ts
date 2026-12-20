@@ -9,12 +9,17 @@
 // credential again, and `REJ:<a>|<b>` for a step that accepts either code (catalogue: "invalid_proof or ...").
 import {
   type CheckResult,
+  durationMs,
+  EXPIRY_MARGIN_SECONDS,
+  faultRequests,
   type IssuerAdapter,
   type IssuerExpectation,
   type IssuerIcs,
   type IssuerStepDefinition,
   type IssuerTestCaseDefinition,
   isSessionFault,
+  REUSED_ARTIFACT_REQUESTS,
+  type SessionFaultInfo,
   sessionFaultInfo,
   ICS_BATCH_SIZE,
   type Verdict,
@@ -36,9 +41,11 @@ import type { WalletUnitId } from '@eudi-pcaf/wallet-provider';
 import type { AttestationState } from './attestations';
 import type { LifecycleState } from './status';
 import { type Evaluation, worst } from '../evaluate';
-import { evaluateIssuance } from './evaluate';
+import { evaluateIssuance, type RejectionContext } from './evaluate';
 import type { IssuerHarness } from './harness';
 import { issuerIcsValue, resolveConfigurations, usesTxCode } from './ics';
+import { checkErrorResponse, checkTokenResponse, type ErrorResponseKind } from './responses';
+import { unobtainableStatusPolicy } from './trust';
 import { type IssuedCredentialRecord, ISSUER_SKEW_SECONDS, type IssuerStepRecord, observationOf } from './runner';
 
 /** The named `CONF` checks of the session steps. */
@@ -62,8 +69,16 @@ export const SESSION_CONF_CHECKS = [
   'notification-2xx',
   // PP_WS_IA_Batch_006: the whole batch after exactly one authorization request (one User authentication).
   'single-authentication',
-  // PP_WS_IA_Deferred_001: HTTP 202 with `transaction_id` and `interval`, then `issuance_pending`, then the credential.
+  // PP_WS_IA_Deferred_001: HTTP 202 with `transaction_id` and `interval`, then polls answered HTTP 202 (still pending), then the credential.
   'deferred-pending',
+  // PP_WS_SH_Encryption_001: the credential response is a compact JWE (`application/jwt`) with the `alg`, `enc` and `kid`
+  // the request's `credential_response_encryption` asked for, not compressed, and decrypts with the key of the request
+  // (OpenID4VCI 1.0 sections 8.2, 8.3 and 10).
+  'response-encrypted',
+  // PP_WS_SM_TokenBinding_013 (catalogue section 8.7): the token response as RFC 6749 section 5.1 defines it, not cacheable.
+  'token-response',
+  // PP_WS_SH_Encoding_006_UF (catalogue section 8.7): the answer to the request that carried the fault, as an error response.
+  'error-response',
 ] as const;
 
 export type SessionConfCheck = (typeof SESSION_CONF_CHECKS)[number];
@@ -78,15 +93,21 @@ export interface SessionContext {
   adapter: IssuerAdapter;
   ics: IssuerIcs;
   harness: IssuerHarness;
+  /** How a step waits out a lifetime; default a timer (`IssuerRunOptions.sleep`). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 interface StepState {
+  /** What the step waited for before the request it is about, for the report. */
+  notes?: string[];
   /** The adapter's session of the offer (`setStatus`). */
   sessionId?: string;
   client: SessionClient;
   session: SessionState;
   evidence: SessionEvidence;
   credentials: IssuedCredentialRecord[];
+  /** The requests of the step that carried its fault (`faultRequests`); absent for a step without a fault. */
+  faultAt?: string[];
 }
 
 /** Per test case (keyed by the runner's state object): the state of each step that ran here. */
@@ -141,13 +162,15 @@ function unmetDependency(step: IssuerStepDefinition, records: IssuerStepRecord[]
   return undefined;
 }
 
-const SESSION_ARTIFACTS = new Set(['refresh-token', 'dpop-proof', 'transaction-id']);
+const SESSION_ARTIFACTS = new Set(['refresh-token', 'dpop-proof', 'transaction-id', 'access-token', 'refresh-token-rotated']);
 
 /**
  * The areas of issue 25 whose definitions this module runs. Chosen by test case ID rather than by step shape, so the
  * `CONF`, `UNCHANGED` or `wallet-event` steps of other areas stay with the runner and their own evaluators.
  */
-const SESSION_AREAS = /^(?:PP|AP)_WS_(?:SM_TokenBinding|IA_Batch|IA_Reissuance|IA_Deferred|IA_Notification|SH_Encoding|SH_Encryption)_\d{3}/;
+// `PP_WS_SM_ProofOfPossession_015_UF` (catalogue section 8.6) waits out the lifetime of a `c_nonce` between the nonce
+// request and the token request, which only the session client can do.
+const SESSION_AREAS = /^(?:PP|AP)_WS_(?:(?:SM_TokenBinding|IA_Batch|IA_Reissuance|IA_Deferred|IA_Notification|SH_Encoding|SH_Encryption)_\d{3}|SM_ProofOfPossession_015)/;
 
 /** A definition of issue 25. */
 export const isSessionDefinition = (definition: IssuerTestCaseDefinition) => SESSION_AREAS.test(definition.id);
@@ -183,7 +206,52 @@ export function sessionApplicability(definition: IssuerTestCaseDefinition, ics: 
   return needsNonce && /^no$/i.test(issuerIcsValue(ics, 'ICS-13.dpop_nonce') ?? '') ? ['ICS-13.dpop_nonce No: the Provider uses no DPoP server nonce'] : [];
 }
 
+/**
+ * Why a fault that moves the `iat` of a DPoP proof out of the window does not apply (`SessionFaultInfo.timedByIat`): the
+ * Provider declares a DPoP server nonce, and RFC 9449 section 4.3, item 11, lets it take the creation time of a proof
+ * from the nonce instead of `iat`.
+ */
+function timedByNonce(info: SessionFaultInfo, ics: IssuerIcs): string | undefined {
+  return info.timedByIat && /^yes$/i.test(issuerIcsValue(ics, 'ICS-13.dpop_nonce') ?? '')
+    ? 'ICS-13.dpop_nonce Yes: the Provider uses a DPoP server nonce and may take the creation time of a DPoP proof from it (RFC 9449 section 4.3, item 11: "either the iat claim or a server managed timestamp via the nonce claim"), so no requirement has it refuse a proof for its iat'
+    : undefined;
+}
+
 const batchSizeOf = (ics: IssuerIcs) => Number(issuerIcsValue(ics, 'ICS-08.batch_size') ?? 1);
+
+/** The clock tolerance the Provider declares (ICS-14.T_skew), capped at the catalogue's 5 minutes (section 3.5). */
+const declaredSkew = (ics: IssuerIcs) => Math.min(issuerIcsSeconds(ics, 'ICS-14.T_skew') || ISSUER_SKEW_SECONDS, ISSUER_SKEW_SECONDS);
+
+/**
+ * The `DPoP` header of the last valid request of a kind the earlier steps of the test case sent and the Provider
+ * accepted (`dpop.*-jti-replayed`). A request of a step whose fault that request carried is left out, also where the
+ * Provider wrongly accepted it: its proof has a defect of its own, and the replay must differ from a valid request in
+ * the reuse of the proof only.
+ */
+export function earlierDpopProof(states: Map<number, Pick<StepState, 'evidence' | 'faultAt'>>, request: string): string | undefined {
+  const sent = [...states.values()]
+    .filter((state) => !state.faultAt?.includes(request))
+    .flatMap((state) => state.evidence.exchanges)
+    .filter((exchange) => exchange.step === request && exchange.response && exchange.response.status < 300);
+  const headers = sent.at(-1)?.request.headers ?? {};
+  return Object.entries(headers).find(([name]) => name.toLowerCase() === 'dpop')?.[1];
+}
+
+/** The state of the last earlier step of another Wallet Unit that obtained an access token. */
+const otherSessionOf = (states: Map<number, StepState>, unit: string) => [...states.values()].reverse().find((state) => state.session?.accessToken && state.evidence.walletUnit !== unit);
+
+/**
+ * Why a step that waits out a lifetime does not apply in this run, or undefined when it can wait: the ICS declares no
+ * lifetime, or the wait (the lifetime, the declared `T_skew`, the margin) exceeds `ISSUER_MAX_WAIT_SECONDS`.
+ */
+function cannotWait(what: string, lifetimeSeconds: number | undefined, item: string, seconds: number): string | undefined {
+  if (lifetimeSeconds === undefined || !Number.isFinite(seconds)) return `the lifetime of ${what} is not known (${item}), so the step cannot wait it out`;
+  if (seconds > maxWaitSeconds()) return `the step would wait ${seconds} s (${what} lives ${lifetimeSeconds} s, plus the declared T_skew and the margin), more than this run allows (ISSUER_MAX_WAIT_SECONDS ${maxWaitSeconds()} s)`;
+  return undefined;
+}
+
+/** Waits until `seconds` have passed since `since`. */
+const waitUntil = (since: Date, seconds: number, sleep: (ms: number) => Promise<void> = wait) => sleep(Math.max(0, since.getTime() + seconds * 1000 - Date.now()));
 
 /** Runs one step of a session definition into `record`. */
 export async function runSessionStep(
@@ -203,7 +271,19 @@ export async function runSessionStep(
     record.reason = `not executed: ${dependency}`;
     return;
   }
+  // A step whose isolating control (the same request without the reused artifact) issued nothing shows nothing by being
+  // rejected: it does not apply to this Provider (`PP_WS_SM_TokenBinding_005_UF`).
+  if (run.kind === 'token-reuse' && run.controlStep !== undefined) {
+    const control = (caseRecords.get(caseState) ?? []).find((r) => r.step === run.controlStep);
+    if (!control || control.credentials.length === 0) {
+      record.verdict = 'NOT APPLICABLE';
+      record.reason = `step ${run.controlStep}, the same request without the reused ${run.artifact}, was not answered with a credential${control ? ` (${control.reason})` : ''}: a rejection of this step would not show that the Provider detects the reuse`;
+      return;
+    }
+  }
   const started = new Date();
+  // Where a `REJ` of the step must be evidenced: the request that carried the fault or the reused artifact.
+  let rejection: RejectionContext = {};
   let current: StepState | undefined;
   let notification: { status?: number } | undefined;
   let compareWith: StepState | undefined;
@@ -215,6 +295,8 @@ export async function runSessionStep(
     record.subject = subject;
     const fault = run.faults[0];
     if (fault) record.fault = fault;
+    const carriedBy = fault ? faultRequests(fault, run.grant) : undefined;
+    if (carriedBy) rejection = { at: carriedBy };
     const authenticate = ctx.adapter.authenticateSubject?.bind(ctx.adapter);
     if (run.grant === 'authorization_code' && !authenticate) {
       record.reason = 'the adapter cannot authenticate the subject (no authenticateSubject)';
@@ -226,8 +308,31 @@ export async function runSessionStep(
     let hooks: SessionHooks = {};
     let credential: Parameters<SessionClient['credential']>[2] = {};
     let noDpopRetry = false;
+    const skew = declaredSkew(ctx.ics);
     if (fault && isSessionFault(fault)) {
-      const applied = applySessionFault(fault, { batchSize: batchSizeOf(ctx.ics) });
+      const faultInfo = sessionFaultInfo(fault);
+      if (faultInfo.grant && faultInfo.grant !== run.grant) throw new Error(`${fault} applies in the ${faultInfo.grant} grant only`);
+      const timed = timedByNonce(faultInfo, ctx.ics);
+      if (timed) {
+        record.verdict = 'NOT APPLICABLE';
+        record.reason = timed;
+        return;
+      }
+      // A fault that needs something of an earlier step: the access token of another Wallet Unit, or a DPoP proof to replay.
+      const foreign = faultInfo.foreignAccessToken ? otherSessionOf(states, unit)?.session.accessToken : undefined;
+      if (faultInfo.foreignAccessToken && !foreign) throw new Error(`${fault} needs an earlier step of another Wallet Unit with an access token`);
+      const replayed = faultInfo.replaysDpopProof ? earlierDpopProof(states, faultInfo.request) : undefined;
+      if (faultInfo.replaysDpopProof && !replayed) {
+        record.verdict = 'NOT APPLICABLE';
+        record.reason = `no earlier step of the test case sent a ${faultInfo.request} request that was accepted, so there is no DPoP proof to send again`;
+        return;
+      }
+      const applied = applySessionFault(fault, {
+        batchSize: batchSizeOf(ctx.ics),
+        skewSeconds: skew,
+        ...(foreign ? { foreignAccessToken: foreign } : {}),
+        ...(replayed ? { replayedDpopProof: replayed } : {}),
+      });
       hooks = applied.hooks;
       credential = applied.credential;
       noDpopRetry = applied.noDpopRetry ?? false;
@@ -254,31 +359,80 @@ export async function runSessionStep(
     const client = await Client.create(binding, bound.keyAttestation, { allowInsecureUrls: true, hooks, noDpopRetry });
     const evidence = Client.newEvidence(unit);
     let session: SessionState | undefined;
+    // What the step waited for, for the report.
+    const notes: string[] = [];
     try {
       session = await client.start(offer.offer, evidence, configurations[0]);
-      if (run.grant === 'authorization_code') await client.authorizationCode(session, evidence, (url) => authenticate!(url, subject));
-      else await client.token(session, evidence, offer.txCode);
       const info = fault && isSessionFault(fault) ? sessionFaultInfo(fault) : undefined;
-      if (info?.waitsAfterExpiry !== undefined) {
+      // `encryption.request-not-encrypted`: only a Credential Issuer that requires encrypted requests is asked.
+      if (info?.requiresEncryptionRequired) {
+        const encryption = (session.metadata.credentialIssuer as Record<string, unknown>).credential_request_encryption as { encryption_required?: unknown } | undefined;
+        if (encryption?.encryption_required !== true) {
+          record.verdict = 'NOT APPLICABLE';
+          record.reason = `the Credential Issuer metadata does not require encrypted credential requests (credential_request_encryption.encryption_required is ${encryption ? String(encryption.encryption_required) : 'absent'})`;
+          record.exchanges = evidence.exchanges;
+          return;
+        }
+      }
+      // `proof.nonce-expired`: the `c_nonce` is fetched first and waited out before the token request, so that the access
+      // token of the step is fresh when the credential request with the expired nonce is sent.
+      if (info?.waitsOut === 'c_nonce') {
+        const lifetime = durationMs(issuerIcsValue(ctx.ics, 'ICS-14.c_nonce'));
+        const seconds = (lifetime ?? Number.NaN) / 1000 + skew + EXPIRY_MARGIN_SECONDS;
+        const cannot = cannotWait('a c_nonce', lifetime === undefined ? undefined : lifetime / 1000, 'ICS-14.c_nonce', seconds);
+        if (cannot) {
+          record.verdict = 'NOT APPLICABLE';
+          record.reason = cannot;
+          record.exchanges = evidence.exchanges;
+          return;
+        }
+        await client.nonce(session, evidence);
+        await (ctx.sleep ?? wait)(seconds * 1000);
+        notes.push(`waited ${seconds} s after the nonce response (c_nonce lifetime ${(lifetime as number) / 1000} s, T_skew ${skew} s, margin ${EXPIRY_MARGIN_SECONDS} s)`);
+      }
+      if (run.grant === 'authorization_code') await client.authorizationCode(session, evidence, (url) => authenticate!(url, subject), run.dpopJkt ? { dpopJkt: true } : {});
+      else await client.token(session, evidence, offer.txCode);
+      // An expired access token at the deferred credential endpoint: the credential request is sent first, the wait
+      // lies before the poll (below).
+      const expiresAtPoll = info?.waitsAfterExpiry !== undefined && info.request === 'deferred';
+      const tokenSeconds = () => {
+        const expiresIn = Number(session?.tokenResponse?.expires_in ?? issuerIcsSeconds(ctx.ics, 'ICS-14.access_token'));
+        return { expiresIn, seconds: expiresIn + skew + (info?.waitsAfterExpiry ?? 0) };
+      };
+      if (expiresAtPoll) {
+        const { expiresIn, seconds } = tokenSeconds();
+        const cannot = cannotWait('the access token', Number.isFinite(expiresIn) ? expiresIn : undefined, 'expires_in of the token response, ICS-14.access_token', seconds);
+        if (cannot) {
+          record.verdict = 'NOT APPLICABLE';
+          record.reason = cannot;
+          record.exchanges = evidence.exchanges;
+          return;
+        }
+      }
+      if (info?.waitsAfterExpiry !== undefined && !expiresAtPoll) {
         // `access-token.expired`: the Provider enforces the token lifetime, so the step waits it out (expires_in, plus the
         // declared T_skew, capped at the catalogue's 5 minutes, plus the fault's margin).
-        const expiresIn = Number(session.tokenResponse?.expires_in ?? issuerIcsSeconds(ctx.ics, 'ICS-14.access_token'));
-        const skew = Math.min(issuerIcsSeconds(ctx.ics, 'ICS-14.T_skew') || ISSUER_SKEW_SECONDS, ISSUER_SKEW_SECONDS);
-        const seconds = expiresIn + skew + info.waitsAfterExpiry;
+        const { expiresIn, seconds } = tokenSeconds();
         if (!Number.isFinite(seconds) || seconds > maxWaitSeconds()) {
           record.reason = `the step would wait ${seconds} s (expires_in ${expiresIn} s, T_skew ${skew} s, ${info.waitsAfterExpiry} s) before the credential request, more than this run allows (ISSUER_MAX_WAIT_SECONDS ${maxWaitSeconds()} s)`;
           record.verdict = 'INCONCLUSIVE';
           record.exchanges = evidence.exchanges;
           return;
         }
-        await wait(seconds * 1000);
-        record.reason = `waited ${seconds} s after the token response (expires_in ${expiresIn} s, T_skew ${skew} s, margin ${info.waitsAfterExpiry} s)`;
+        await (ctx.sleep ?? wait)(seconds * 1000);
+        notes.push(`waited ${seconds} s after the token response (expires_in ${expiresIn} s, T_skew ${skew} s, margin ${info.waitsAfterExpiry} s)`);
       }
       if (!run.stopAfterToken) {
         const completed = new Set<string>();
+        const complete = async (transactionId: string) => {
+          if (!completed.has(transactionId)) {
+            completed.add(transactionId);
+            await ctx.adapter.completeDeferred?.(transactionId, subject);
+          }
+        };
         let other: StepState | undefined;
         if (info?.needsOtherSession) {
-          other = [...states.values()].reverse().find((s) => s.session?.accessToken && s.evidence.walletUnit !== unit);
+          other = otherSessionOf(states, unit);
           if (!other) throw new Error(`${fault} needs an earlier step of another Wallet Unit with an access token`);
         }
         await client.credential(session, evidence, {
@@ -286,23 +440,33 @@ export async function runSessionStep(
           ...(credential.keys ? { keys: credential.keys } : {}),
           ...(credential.keyIndex ? { keyIndex: credential.keyIndex } : {}),
           encryption: run.encryption ?? false,
-          followDeferred: !other,
-          // The adapter completes the deferred issuance once a poll has answered `issuance_pending`.
-          onPending: async (transactionId) => {
-            if (!completed.has(transactionId)) {
-              completed.add(transactionId);
-              await ctx.adapter.completeDeferred?.(transactionId, subject);
-            }
-          },
+          ...(credential.encryptRequest !== undefined ? { encryptRequest: credential.encryptRequest } : {}),
+          followDeferred: !other && !expiresAtPoll,
+          // The adapter completes the deferred issuance once a poll has answered HTTP 202 (still pending).
+          onPending: complete,
         });
+        // The one deferred credential request of these two steps carries the fault. The adapter completes the issuance
+        // before it is sent, so "still pending" is no second reason to refuse it: a Provider that does not check what
+        // the fault breaks answers with the credential, and the step fails.
+        const COMPLETED = 'the adapter completed the deferred issuance before the deferred credential request, so a Provider that accepts the request answers it with the credential';
         if (other && session.transactionId) {
+          await complete(session.transactionId);
+          notes.push(COMPLETED);
           await other.client.pollDeferred(other.session, evidence, { interval: 0, maxPolls: 1, sleep: async () => {}, encryption: false, transactionId: session.transactionId });
+        }
+        if (expiresAtPoll && session.transactionId) {
+          await complete(session.transactionId);
+          const { expiresIn, seconds } = tokenSeconds();
+          await waitUntil(session.tokenAt ?? new Date(), seconds, ctx.sleep);
+          notes.push(`waited ${seconds} s after the token response (expires_in ${expiresIn} s, T_skew ${skew} s, margin ${info?.waitsAfterExpiry} s) before the deferred credential request`);
+          notes.push(COMPLETED);
+          await client.pollDeferred(session, evidence, { interval: 0, maxPolls: 1, sleep: async () => {}, encryption: false });
         }
       }
     } catch (error) {
       evidence.error = (error as Error).message;
     }
-    current = { sessionId: offer.sessionId, client, session: session!, evidence, credentials: [] };
+    current = { sessionId: offer.sessionId, client, session: session!, evidence, credentials: [], notes, ...(carriedBy ? { faultAt: carriedBy } : {}) };
   } else if (run.kind === 'token-reuse' || run.kind === 'notification') {
     const prior = states.get(run.ofStep);
     if (!prior?.session) {
@@ -315,8 +479,51 @@ export async function runSessionStep(
     record.walletUnit = otherUnit ?? prior.evidence.walletUnit;
     const fault = run.kind === 'notification' ? run.faults[0] : run.faults?.[0];
     if (fault) record.fault = fault;
-    let hooks: SessionHooks = fault ? applySessionFault(fault, { batchSize: batchSizeOf(ctx.ics) }).hooks : {};
-    const session: SessionState = { ...prior.session, cNonce: undefined, notificationIds: [...prior.session.notificationIds], dpopJtis: [...prior.session.dpopJtis] };
+    // A refresh token presented by its own Wallet Unit is valid: where such a step is rejected (a revoked Wallet
+    // Instance, `PP_WS_IA_Reissuance_005_UF`), no specification names the request, so any request of the step counts.
+    if (fault) rejection = { at: [sessionFaultInfo(fault).request] };
+    else if (run.kind === 'notification') rejection = { at: ['notification'] };
+    else if (run.artifact !== 'refresh-token' || otherUnit) rejection = { at: [REUSED_ARTIFACT_REQUESTS[run.artifact]] };
+    const info = fault ? sessionFaultInfo(fault) : undefined;
+    const timed = info ? timedByNonce(info, ctx.ics) : undefined;
+    if (timed) {
+      record.verdict = 'NOT APPLICABLE';
+      record.reason = timed;
+      return;
+    }
+    const skew = declaredSkew(ctx.ics);
+    const notes: string[] = [];
+    // A `transaction_id` to redeem again exists only where the issuance of the earlier step was deferred: without one the
+    // request would carry no `transaction_id` at all, and its rejection would say nothing about a redeemed one.
+    if (run.kind === 'token-reuse' && run.artifact === 'transaction-id' && !prior.session.transactionId) {
+      record.verdict = 'INCONCLUSIVE';
+      record.reason = `the credential request of step ${run.ofStep} was not answered with a deferred response (HTTP 202 with transaction_id), so there is no transaction_id to redeem again`;
+      return;
+    }
+    // `PP_WS_IA_Reissuance_007_UF`: the refresh token of `ofStep`, which the refresh of `controlStep` redeemed. Where
+    // that refresh returned no other refresh token, the Provider does not rotate and there is no replaced token to send.
+    if (run.kind === 'token-reuse' && run.artifact === 'refresh-token-rotated') {
+      const rotated = run.controlStep !== undefined ? states.get(run.controlStep)?.session.refreshToken : undefined;
+      if (!rotated || rotated === prior.session.refreshToken) {
+        record.verdict = 'NOT APPLICABLE';
+        record.reason = `the refresh of step ${String(run.controlStep)} returned no other refresh token: the Provider does not rotate refresh tokens, so no replaced refresh token exists`;
+        return;
+      }
+    }
+    const replayedProof = info?.replaysDpopProof ? earlierDpopProof(states, info.request) : undefined;
+    if (info?.replaysDpopProof && !replayedProof) {
+      record.verdict = 'NOT APPLICABLE';
+      record.reason = `no earlier step of the test case sent a ${info.request} request that was accepted, so there is no DPoP proof to send again`;
+      return;
+    }
+    // `notification.id-foreign`: the notification is sent by another Wallet Unit with its own session.
+    const foreign = info?.needsOtherSession ? otherSessionOf(states, prior.evidence.walletUnit) : undefined;
+    if (info?.needsOtherSession && !foreign) throw new Error(`${fault} needs an earlier step of another Wallet Unit with an access token`);
+    if (foreign) record.walletUnit = foreign.evidence.walletUnit;
+    const applied = fault ? applySessionFault(fault, { batchSize: batchSizeOf(ctx.ics), skewSeconds: skew, ...(replayedProof ? { replayedDpopProof: replayedProof } : {}) }) : undefined;
+    let hooks: SessionHooks = applied?.hooks ?? {};
+    const owner = foreign ?? prior;
+    const session: SessionState = { ...owner.session, cNonce: undefined, notificationIds: [...owner.session.notificationIds], dpopJtis: [...owner.session.dpopJtis] };
     const evidence = Client.newEvidence(record.walletUnit);
     if (prior.evidence.metadata) evidence.metadata = prior.evidence.metadata;
     if (run.kind === 'token-reuse' && run.artifact === 'dpop-proof') {
@@ -329,20 +536,43 @@ export async function runSessionStep(
       }
       hooks = { request: (s, r: HttpRequestMessage) => (s === 'credential' ? { ...r, headers: { ...withoutHeader(r.headers, 'dpop'), DPoP: proof } } : r) };
     }
+    // A step that waits out a lifetime before its request: the access token (`access-token.notification-expired`) or the
+    // refresh token (`refresh.token-expired`), counted from the token response of the earlier step.
+    if (info?.waitsAfterExpiry !== undefined || info?.waitsOut === 'refresh-token') {
+      const refresh = info.waitsOut === 'refresh-token';
+      const declared = durationMs(issuerIcsValue(ctx.ics, 'ICS-14.refresh_token'));
+      const lifetime = refresh ? (declared === undefined ? undefined : declared / 1000) : Number(prior.session.tokenResponse?.expires_in ?? issuerIcsSeconds(ctx.ics, 'ICS-14.access_token'));
+      const seconds = (lifetime ?? Number.NaN) + skew + (refresh ? EXPIRY_MARGIN_SECONDS : (info.waitsAfterExpiry as number));
+      const cannot = cannotWait(refresh ? 'a refresh token' : 'the access token', lifetime !== undefined && Number.isFinite(lifetime) ? lifetime : undefined, refresh ? 'ICS-14.refresh_token' : 'expires_in of the token response, ICS-14.access_token', seconds);
+      if (cannot) {
+        record.verdict = 'NOT APPLICABLE';
+        record.reason = cannot;
+        return;
+      }
+      await waitUntil(prior.session.tokenAt ?? new Date(), seconds, ctx.sleep);
+      notes.push(`sent ${seconds} s after the token response of step ${run.ofStep} (${refresh ? 'refresh token' : 'access token'} lifetime ${lifetime} s, T_skew ${skew} s, margin ${refresh ? EXPIRY_MARGIN_SECONDS : info.waitsAfterExpiry} s)`);
+    }
     const moved = bindingOf(ctx, caseState, record.walletUnit as WalletUnitId);
+    // The replayed DPoP proof is sent once: a retry after `use_dpop_nonce` would send the same proof again, and the
+    // server's nonce, not the `jti`, is then what refuses it (RFC 9449 section 8).
+    const replay = (run.kind === 'token-reuse' && run.artifact === 'dpop-proof') || applied?.noDpopRetry === true;
     const client = otherUnit
       ? await Client.create(moved.binding, moved.keyAttestation, { allowInsecureUrls: true, hooks })
-      : await prior.client.with({ hooks, unit: moved.binding, keyAttestation: moved.keyAttestation });
+      : await owner.client.with({ hooks, unit: moved.binding, keyAttestation: moved.keyAttestation, ...(replay ? { noDpopRetry: true } : {}) });
     try {
       if (run.kind === 'notification') {
-        const response = await client.notify(session, evidence, run.event);
+        // The `notification_id` is the one of the step the notification is about, whoever sends it.
+        const response = await client.notify(session, evidence, run.event, prior.session.notificationIds.at(-1));
         notification = { status: response.status };
-      } else if (run.artifact === 'refresh-token') {
+      } else if (run.artifact === 'refresh-token' || run.artifact === 'refresh-token-rotated') {
         await client.refresh(session, evidence);
-        // A faulty refresh request is judged by its own answer: a token issued for it is the failure.
-        if (!fault && !otherUnit) await client.credential(session, evidence, {});
+        // A faulty refresh request, and one with a refresh token that is no longer the current one, is judged by its
+        // own answer: a token issued for it is the failure.
+        if (!fault && !otherUnit && run.artifact === 'refresh-token') await client.credential(session, evidence, {});
         compareWith = prior;
-      } else if (run.artifact === 'dpop-proof') {
+      } else if (run.artifact === 'dpop-proof' || run.artifact === 'access-token') {
+        // A second credential request with the access token of the earlier step: a fresh `c_nonce` and key proof, and
+        // either the DPoP proof of the earlier request (the hook above) or a fresh one (the control).
         await client.credential(session, evidence, {});
       } else {
         await client.pollDeferred(session, evidence, { interval: 0, maxPolls: 1, sleep: async () => {}, encryption: false, ...(prior.session.transactionId ? { transactionId: prior.session.transactionId } : {}) });
@@ -350,7 +580,7 @@ export async function runSessionStep(
     } catch (error) {
       evidence.error = (error as Error).message;
     }
-    current = { client, session, evidence, credentials: [] };
+    current = { client, session, evidence, credentials: [], notes, ...(fault ? { faultAt: [sessionFaultInfo(fault).request] } : {}) };
   } else {
     record.reason = `the step action ${run.kind} is not implemented yet`;
     return;
@@ -375,22 +605,34 @@ export async function runSessionStep(
 
   const observation = observationOf(evidence, current.credentials);
   const evaluations: Evaluation[] = [];
+  // `POLICY` (ICS-18): an Attestation Provider whose WIA or KA status cannot be obtained rejects or issues as it declares
+  // (catalogue decision 2; `AP_WS_SH_Encoding_005_UF`).
+  const policy = step.expect.codes.includes('POLICY') && step.expect.policy === 'ICS-18' ? unobtainableStatusPolicy(step.expect, ctx.ics) : undefined;
+  if (policy) {
+    step = { ...step, expect: policy.expect };
+    current.notes = [policy.reason, ...(current.notes ?? [])];
+  }
   for (const code of step.expect.codes) {
-    if (code === 'CONF') evaluations.push(evaluateConf(step.expect, current, { notification, compareWith, ics: ctx.ics }));
+    if (code === 'CONF') evaluations.push(evaluateConf(step.expect, current, { notification, compareWith, ics: ctx.ics, ...(rejection.at ? { at: rejection.at } : {}), ...(record.fault ? { fault: record.fault } : {}) }));
     else if (code === 'NOFETCH') evaluations.push(evaluateNoFetch(ctx.harness, started));
     else if (code === 'UNCHANGED') evaluations.push(await evaluateUnchanged(run.kind === 'issuance' ? current : (states.get((run as { ofStep: number }).ofStep) ?? current), ctx));
     else if (code === 'INFO') evaluations.push(describeInfo(observation, current));
     else if (code.startsWith('REJ:') && code.includes('|')) {
-      const alternatives = code.slice(4).split('|').map((c) => evaluateIssuance({ codes: [`REJ:${c}`], text: '' }, observation));
+      const alternatives = code.slice(4).split('|').map((c) => evaluateIssuance({ codes: [`REJ:${c}`], text: '' }, observation, rejection));
       evaluations.push(alternatives.find((e) => e.verdict === 'PASS') ?? { verdict: alternatives[0].verdict, reason: `${alternatives.map((e) => e.reason).join(' / ')}` });
     } else {
       // The named checks of a step with `CONF` are the session's, not checks of the reference validator on the credential.
       const { checks, ...rest } = step.expect;
-      evaluations.push(evaluateIssuance({ ...rest, ...(step.expect.codes.includes('CONF') ? {} : checks ? { checks } : {}), codes: [code] }, observation));
+      evaluations.push(evaluateIssuance({ ...rest, ...(step.expect.codes.includes('CONF') ? {} : checks ? { checks } : {}), codes: [code] }, observation, rejection));
     }
   }
   record.verdict = worst(evaluations.map((e) => e.verdict)) as Verdict;
-  record.reason = evaluations.map((e) => e.reason).join('; ');
+  record.reason = [...evaluations.map((e) => e.reason), ...(current.notes ?? [])].join('; ');
+  if (run.kind === 'token-reuse' && run.artifact === 'dpop-proof' && observation.exchanges.at(-1)?.error === 'use_dpop_nonce') {
+    record.reason += '; the Provider refused the replayed proof for its nonce (use_dpop_nonce, RFC 9449 section 8: a proof whose nonce is not one recently supplied MUST be rejected), so the server nonce prevents the replay and the step does not show whether the Provider also tracks jti values';
+  } else if (run.kind === 'token-reuse' && run.artifact === 'dpop-proof' && current.credentials.length > 0) {
+    record.reason += '; the Provider accepted the replayed DPoP proof within its acceptance window: it does not track jti values, which RFC 9449 section 11.1 leaves to the server ("servers can store the jti value")';
+  }
   const movedUris = record.walletUnit ? bindingOf(ctx, caseState, record.walletUnit as WalletUnitId).movedUris : [];
   if (movedUris.length) {
     const fetched = movedUris.reduce((n, uri) => n + ctx.harness.status.requestsFor(uri, started).length, 0);
@@ -476,8 +718,9 @@ function withoutDigests(value: unknown): unknown {
 /** What a credential states about the subject: issuer-signed claims other than binding, status and validity, and the disclosed ones. */
 function subjectClaims(credential: string) {
   const { payload, disclosed } = decodeSdJwt(credential);
-  const signed = Object.fromEntries(Object.entries(payload).filter(([k]) => !PER_CREDENTIAL.has(k)));
-  return canonical(withoutDigests({ ...signed, ...disclosed }));
+  // The validity is per credential wherever it stands: a disclosed `iat` is no claim about the subject either.
+  const about = (claims: Record<string, unknown>) => Object.fromEntries(Object.entries(claims).filter(([k]) => !PER_CREDENTIAL.has(k)));
+  return canonical(withoutDigests({ ...about(payload), ...about(disclosed) }));
 }
 
 function canonical(value: unknown): string {
@@ -493,9 +736,10 @@ function canonical(value: unknown): string {
 
 const cnfOf = (credential: string) => ((decodeSdJwt(credential).payload.cnf as { jwk?: JsonWebKey } | undefined)?.jwk);
 const statusOf = (credential: string) => (decodeSdJwt(credential).payload.status as { status_list?: { idx?: number; uri?: string } } | undefined)?.status_list;
+// `iat` may be selectively disclosed (SD-JWT VC section 2.2.2.3): it is read from its disclosure then.
 const validityOf = (credential: string) => {
-  const { payload } = decodeSdJwt(credential);
-  return Object.fromEntries(VALIDITY.map((k) => [k, payload[k]])) as Record<(typeof VALIDITY)[number], number | undefined>;
+  const { payload, disclosed } = decodeSdJwt(credential);
+  return Object.fromEntries(VALIDITY.map((k) => [k, payload[k] ?? (k === 'iat' ? disclosed[k] : undefined)])) as Record<(typeof VALIDITY)[number], number | undefined>;
 };
 
 /** ICS-16.timestamp_precision in seconds (`PT1H` → 3600), 0 when not declared. */
@@ -504,7 +748,7 @@ const precisionSeconds = (ics: IssuerIcs) => issuerIcsSeconds(ics, 'ICS-16.times
 function evaluateConf(
   expectation: IssuerExpectation,
   state: StepState,
-  extra: { notification?: { status?: number }; compareWith?: StepState; ics: IssuerIcs },
+  extra: { notification?: { status?: number }; compareWith?: StepState; ics: IssuerIcs; at?: string[]; fault?: string },
 ): Evaluation {
   const checks = (expectation.checks ?? []) as SessionConfCheck[];
   if (checks.length === 0) return { verdict: 'INCONCLUSIVE', reason: 'CONF names no check' };
@@ -608,8 +852,42 @@ function evaluateConf(
           record(
             check,
             ok,
-            `credential request ${accepted ? 'HTTP 202' : 'not deferred'}, transaction_id ${state.evidence.transactionId ? 'present' : 'absent'}, interval ${String(deferred?.interval)}, ${deferred?.polls ?? 0} poll(s) of which ${deferred?.pending ?? 0} issuance_pending, ${credentials.length} credential(s)`,
+            `credential request ${accepted ? 'HTTP 202' : 'not deferred'}, transaction_id ${state.evidence.transactionId ? 'present' : 'absent'}, interval ${String(deferred?.interval)}, ${deferred?.polls ?? 0} poll(s) of which ${deferred?.pending ?? 0} pending (HTTP 202)${deferred?.legacyPending ? ` and ${deferred.legacyPending} the pre-1.0 HTTP 400 issuance_pending, which OpenID4VCI 1.0 section 9.2 replaced` : ''}, ${credentials.length} credential(s)`,
           );
+          break;
+        }
+        case 'response-encrypted': {
+          const response = state.evidence.responseEncryption;
+          if (!response) throw new Error(`the credential request was not answered with a response to read${state.evidence.error ? ` (${state.evidence.error})` : ''}`);
+          const { requested, header } = response;
+          const problems: string[] = [];
+          if (!response.encrypted) problems.push('the response body is not a compact JWE of five parts');
+          if (response.contentType.toLowerCase() !== 'application/jwt') problems.push(`its media type is ${response.contentType || 'absent'}, not application/jwt`);
+          if (header) {
+            if (header.alg !== requested.alg) problems.push(`the JWE alg ${String(header.alg)} is not the alg ${String(requested.alg)} of the requested jwk`);
+            if (header.enc !== requested.enc) problems.push(`the JWE enc ${String(header.enc)} is not the requested ${String(requested.enc)}`);
+            if (requested.kid !== undefined && header.kid !== requested.kid) problems.push(`the JWE kid ${String(header.kid)} is not the kid ${requested.kid} of the requested jwk`);
+            if (header.zip !== undefined) problems.push(`the JWE is compressed (zip ${String(header.zip)}), which the request did not ask for`);
+          }
+          if (response.encrypted && state.evidence.decryptedResponse === undefined) problems.push(`the JWE did not decrypt with the key of the request${state.evidence.error ? ` (${state.evidence.error})` : ''}`);
+          record(
+            check,
+            problems.length === 0,
+            problems.length ? problems.join('; ') : `a compact JWE (application/jwt) with alg ${String(header?.alg)}, enc ${String(header?.enc)}${requested.kid !== undefined ? `, kid ${requested.kid}` : ''}, as requested, not compressed; it decrypts with the key of the request`,
+          );
+          break;
+        }
+        case 'token-response': {
+          const { ok, detail } = checkTokenResponse(state.evidence.exchanges.filter((e) => e.step === 'token').at(-1));
+          record(check, ok, detail);
+          break;
+        }
+        case 'error-response': {
+          // The request that carried the fault of the step; its answer is the error response judged.
+          const carried = state.evidence.exchanges.filter((e) => extra.at?.includes(e.step)).at(-1);
+          const { ok, detail } = checkErrorResponse(carried, errorResponseKind(carried?.step, extra.fault));
+          if (ok === undefined) return { verdict: 'INCONCLUSIVE', reason: `${detail}${state.evidence.error ? ` (${state.evidence.error})` : ''}` };
+          record(check, ok, detail);
           break;
         }
         case 'notification-2xx': {
@@ -632,6 +910,15 @@ function evaluateConf(
   };
 }
 
+/** The checks of the reference validator a fault fails when it is about the access token or its DPoP proof, not the request's content. */
+const AUTHORIZATION_TARGETS = new Set(['access-token', 'dpop-proof', 'dpop-binding', 'access-token-validity']);
+
+/** Which error response the request of a step must get (`checkErrorResponse`): by its endpoint, and by what its fault broke. */
+function errorResponseKind(step: string | undefined, fault: string | undefined): ErrorResponseKind {
+  if (step === 'token' || step === 'refresh' || step === 'par') return 'authorization-server';
+  return fault && isSessionFault(fault as never) && AUTHORIZATION_TARGETS.has(sessionFaultInfo(fault as never).target) ? 'resource-authorization' : 'resource-request';
+}
+
 /** `NOFETCH`: the Test Status Provider logged no request for a URL that a fault of the step pointed to. */
 function evaluateNoFetch(harness: IssuerHarness, since: Date): Evaluation {
   const fetched = harness.status.log.filter((entry) => new Date(entry.at) >= since && NOFETCH_PATHS.includes(new URL(entry.url).pathname.split('/')[1] ?? ''));
@@ -650,15 +937,22 @@ async function evaluateUnchanged(state: StepState, ctx: SessionContext): Promise
     : { verdict: 'PASS', reason: 'the credential is still valid in the status list the Provider publishes' };
 }
 
-/** `INFO`: what the Provider did, recorded. */
+/** `INFO`: what the Provider did, recorded; HTTP 5xx fails. */
 function describeInfo(observation: ReturnType<typeof observationOf>, state: StepState): Evaluation {
   const end = observation.exchanges.at(-1);
+  // `INFO` passes whatever the Provider did, except a server error (issuer catalogue section 2.5, as `evaluateIssuance`).
+  const failed = observation.exchanges.find((e) => e.status !== undefined && e.status >= 500);
+  if (failed) return { verdict: 'FAIL', reason: `the Provider answered with a server error: ${failed.step} HTTP ${failed.status}` };
   if (state.credentials.length) {
     const keys = state.credentials.map((c) => {
       const jwk = cnfOf(c.credential);
       return jwk ? jwkThumbprint(jwk) : 'none';
     });
     return { verdict: 'PASS', reason: `recorded: the Provider issued ${keys.length} credential(s), bound to ${new Set(keys).size} distinct key(s)` };
+  }
+  // A step that ends at a request of the grant (a token or refresh request with a recorded stimulus) asks for no credential.
+  if (end && end.step !== 'credential' && end.status !== undefined && end.status < 300) {
+    return { verdict: 'PASS', reason: `recorded: the Provider accepted the ${end.step} request (HTTP ${end.status})` };
   }
   return { verdict: 'PASS', reason: `recorded: no credential; ${end ? `${end.step} HTTP ${end.status ?? 'none'}${end.error ? ` error ${end.error}` : ''}` : 'no request'}` };
 }

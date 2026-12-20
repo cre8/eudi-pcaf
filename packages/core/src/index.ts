@@ -4,6 +4,8 @@ export * from './definition';
 export * from './environment';
 export * from './faults';
 export * from './http';
+// How the test cases of both suites cite the Implementing Regulations
+export * from './regulation';
 // Relying Party
 export * from './rp/adapter';
 export * from './rp/definition';
@@ -28,3 +30,5 @@ export * from './issuer/integrity-checks';
 export * from './issuer/attestation';
 // Issue 20: grant checks and faults
 export * from './issuer/grant-faults';
+// Where a fault is carried, and so where its rejection is evidence (`REJ`)
+export * from './issuer/fault-requests';

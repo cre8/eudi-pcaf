@@ -8,7 +8,8 @@ Verify that the Relying Party does not retrieve the status list of a credential 
 
 - [Token Status List] section 8.3
 - [ISO/IEC 18013-5] section 9.3.1
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-01.2, EAA-6.2.10.1-05, EAA-6.2.10.1-13.1
 
 ## Profile applicability
 

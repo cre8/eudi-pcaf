@@ -7,7 +7,7 @@ Verify that the Relying Party accepts a valid combined presentation of a PID and
 ## References
 
 - [OpenID4VP] section 6, 8.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

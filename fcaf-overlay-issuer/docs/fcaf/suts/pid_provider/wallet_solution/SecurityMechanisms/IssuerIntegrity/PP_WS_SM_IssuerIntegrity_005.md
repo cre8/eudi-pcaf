@@ -8,6 +8,7 @@ Verify that every claim the PID Rulebook allows is individually selectively disc
 
 - [ARF] Annex 2, PID_21
 - [RFC9901] section 4.2.2
+- [CIR 2024/2979 amended] Article 8, Annex II clause 5.1 EAA-5.1-01, clause 5.4.1.1 EAA-5.4.1.1-01, clause 5.5 EAA-5.5-01, clause 6.1 EAA-6.1-01, EAA-6.1-07, clause 6.5 EAA-6.5-01
 
 ## Profile applicability
 

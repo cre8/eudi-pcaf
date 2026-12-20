@@ -7,7 +7,7 @@ Verify that the Relying Party rejects a presentation in SD-JWT VC format that sa
 ## References
 
 - [OpenID4VP] section 6.2, 6.4.2
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -27,7 +27,7 @@ EUDI_generic | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_UC_Presentation_001a` passed in the same environment.
+3. Test case `RP_WS_UC_Presentation_006a` passed in the same environment.
 
 ## Test Scenario
 

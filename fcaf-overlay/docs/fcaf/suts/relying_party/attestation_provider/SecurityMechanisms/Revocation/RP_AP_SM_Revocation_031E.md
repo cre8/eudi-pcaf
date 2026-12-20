@@ -9,7 +9,7 @@ Verify that the Relying Party accepts a credential in mdoc format whose MSO stat
 - [ISO/IEC 18013-5 ed2]
 - [Token Status List] section 5.2, 8.3
 - [RFC8392] section 7.2
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-06, EAA-6.2.10.1-06.1, EAA-6.2.10.1-06.1.1
 
 ## Profile applicability
 

@@ -13,7 +13,7 @@ import type { EcKeyPair } from '@eudi-pcaf/forge';
 import { type JwtParts, keySigner, signJwt, wiaPopParts } from '@eudi-pcaf/wallet-provider';
 import { CLIENT_ATTESTATION_HEADER, CLIENT_ATTESTATION_POP_HEADER } from '@eudi-pcaf/wallet-provider';
 import { type Authenticate, IssuanceClient, IssuanceError, type IssuanceEvidence, type JwtPoint, type KeyAttestationWithKeys, type MessageHooks, type WalletUnitBinding } from './client';
-import { type HttpExchange, type HttpRequestMessage, type HttpResponseRecord, type IssuanceStep, jsonOf, oauthErrorOf, send } from './http';
+import { type HttpExchange, type HttpRequestMessage, type HttpResponseRecord, type IssuanceStep, asksForDpopNonce, jsonOf, send } from './http';
 import { decryptJwe, encryptJwe, generateEncryptionKey } from './jwe';
 import { dpopProofParts, keyProofParts } from './jwts';
 import { AUTHORIZATION_CODE_GRANT, nonceRequest, PRE_AUTHORIZED_CODE_GRANT, tokenRequest } from './requests';
@@ -25,6 +25,11 @@ export type BodyHook = (step: IssuanceStep, body: Record<string, unknown>) => Re
 
 export interface SessionHooks extends MessageHooks {
   body?: BodyHook;
+  /**
+   * Changes the access token a request to a resource presents, before the request is built: the `Authorization` header
+   * and the `ath` of the DPoP proof both follow the value it returns, so the token is the one property that differs.
+   */
+  accessToken?: (step: IssuanceStep, accessToken: string) => string;
 }
 
 export interface SessionClientOptions {
@@ -54,6 +59,8 @@ export interface SessionState {
   transactionId?: string;
   /** `jti` values of every DPoP proof the session sent. */
   dpopJtis: string[];
+  /** When the token response that issued the access token (and the refresh token) arrived. */
+  tokenAt?: Date;
 }
 
 /** A credential the session received. */
@@ -75,10 +82,24 @@ export interface SessionEvidence extends Omit<IssuanceEvidence, 'credentials'> {
   plaintext: { step: IssuanceStep; body: string }[];
   /** The credential response decrypted, when it was encrypted. */
   decryptedResponse?: string;
+  /**
+   * For a credential request that asked for an encrypted response: what `credential_response_encryption` asked for (as
+   * sent, after the body hook), and how the successful response came back: its media type, whether its body is a compact
+   * JWE, and the protected header of that JWE (`PP_WS_SH_Encryption_001`, check `response-encrypted`).
+   */
+  responseEncryption?: {
+    requested: { alg?: string; enc?: string; kid?: string };
+    contentType: string;
+    encrypted: boolean;
+    header?: Record<string, unknown>;
+  };
   notificationId?: string;
   transactionId?: string;
-  /** The deferred response (HTTP 202), how often the session polled, and how many polls answered `issuance_pending`. */
-  deferred?: { interval?: number; polls: number; pending: number };
+  /**
+   * The deferred response (HTTP 202), how often the session polled, how many polls answered HTTP 202 (still pending), and
+   * how many answered the pre-1.0 HTTP 400 `issuance_pending` instead.
+   */
+  deferred?: { interval?: number; polls: number; pending: number; legacyPending?: number };
 }
 
 export interface CredentialRequestOptions {
@@ -90,11 +111,13 @@ export interface CredentialRequestOptions {
   keyIndex?: (i: number) => number;
   /** Encrypt the request to the Credential Issuer and ask for an encrypted response. */
   encryption?: boolean;
+  /** Whether the request itself is sent as a JWE; default as `encryption` (`encryption.request-in-clear` sends it in the clear). */
+  encryptRequest?: boolean;
   /** Follow a deferred response at the deferred credential endpoint; default true. */
   followDeferred?: boolean;
   /** Most polls of the deferred credential endpoint; default 10. */
   maxPolls?: number;
-  /** Called with the `transaction_id` when a poll answers `issuance_pending` (the adapter completes the issuance). */
+  /** Called with the `transaction_id` when a poll answers that the issuance is still pending (the adapter completes the issuance). */
   onPending?: (transactionId: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -175,12 +198,13 @@ export class SessionClient {
    * The authorization code flow (issue 20's `authorize`): PAR with PKCE, the authorization request through the adapter's
    * `authenticateSubject`, and the token request with the code, all with the session's DPoP key.
    */
-  async authorizationCode(state: SessionState, evidence: SessionEvidence, authenticate: Authenticate): Promise<void> {
+  async authorizationCode(state: SessionState, evidence: SessionEvidence, authenticate: Authenticate, options: { dpopJkt?: boolean } = {}): Promise<void> {
     const shared = evidence as unknown as IssuanceEvidence;
-    const authorization = await this.base.authorize(state.offer, state.metadata, state.credentialConfigurationId, shared, { authenticate });
+    const authorization = await this.base.authorize(state.offer, state.metadata, state.credentialConfigurationId, shared, { authenticate, ...(options.dpopJkt ? { dpopJkt: true } : {}) });
     const token = await this.base.requestAuthorizationCodeToken(state.metadata, authorization, shared);
     state.accessToken = token.accessToken;
     state.tokenType = token.tokenType;
+    state.tokenAt = new Date();
     if (typeof token.response.refresh_token === 'string') state.refreshToken = token.response.refresh_token;
     state.boundKey = this.dpopKey.publicJwk;
     state.tokenResponse = token.response;
@@ -218,6 +242,7 @@ export class SessionClient {
     }
     state.accessToken = body.access_token;
     state.tokenType = typeof body.token_type === 'string' ? body.token_type : 'Bearer';
+    state.tokenAt = new Date();
     // A refresh response without a refresh token leaves the earlier one in use (RFC 6749 section 6).
     if (typeof body.refresh_token === 'string') state.refreshToken = body.refresh_token;
     state.boundKey = this.dpopKey.publicJwk;
@@ -267,9 +292,15 @@ export class SessionClient {
     }
     body = await this.hookedBody('credential', body);
     const endpoint = issuer.credential_endpoint;
-    const build = async () => this.resourceRequest(state, 'credential', endpoint, body, options.encryption ?? false, evidence);
+    const build = async () => this.resourceRequest(state, 'credential', endpoint, body, options.encryptRequest ?? options.encryption ?? false, evidence);
     const response = await this.sendWithDpopRetry('credential', build, evidence);
-    let json = this.readResponse(response, responseKey?.privateJwk, evidence);
+    // What the request asked the response to be encrypted with, as sent (a fault may have changed it).
+    const asked = body.credential_response_encryption as { jwk?: { alg?: unknown; kid?: unknown }; enc?: unknown } | undefined;
+    const requested: NonNullable<SessionEvidence['responseEncryption']>['requested'] = {};
+    if (typeof asked?.jwk?.alg === 'string') requested.alg = asked.jwk.alg;
+    if (typeof asked?.enc === 'string') requested.enc = asked.enc;
+    if (typeof asked?.jwk?.kid === 'string') requested.kid = asked.jwk.kid;
+    let json = this.readResponse(response, responseKey?.privateJwk, evidence, requested);
     if (response.status === 202 && typeof json?.transaction_id === 'string') {
       state.transactionId = json.transaction_id;
       evidence.transactionId = json.transaction_id;
@@ -312,8 +343,14 @@ export class SessionClient {
       const response = await this.sendWithDpopRetry('deferred', () => this.resourceRequest(state, 'deferred', endpoint, body, false, evidence), evidence);
       const json = jsonOf(response);
       if (response.status === 200) return json;
-      if (response.status === 400 && json?.error === 'issuance_pending') {
-        deferred.pending += 1;
+      // OpenID4VCI 1.0 section 9.2: a transaction still pending is answered HTTP 202 with `transaction_id` and
+      // `interval`. The pre-1.0 drafts' HTTP 400 `issuance_pending` is followed too, so the session reaches the
+      // credential, but counted apart: the check `deferred-pending` accepts only the 202.
+      const pending = response.status === 202 && typeof json?.transaction_id === 'string';
+      const legacyPending = response.status === 400 && json?.error === 'issuance_pending';
+      if (pending || legacyPending) {
+        if (pending) deferred.pending += 1;
+        else deferred.legacyPending = (deferred.legacyPending ?? 0) + 1;
         if (transactionId) await options.onPending?.(transactionId);
         await options.sleep((typeof json.interval === 'number' ? json.interval : options.interval) * 1000);
         continue;
@@ -340,6 +377,7 @@ export class SessionClient {
   /** A request to a resource of the Credential Issuer: the access token with its scheme and a DPoP proof with `ath`. */
   private async resourceRequest(state: SessionState, step: IssuanceStep, url: string, body: Record<string, unknown>, encrypt: boolean, evidence: SessionEvidence): Promise<HttpRequestMessage> {
     if (!state.accessToken) throw new IssuanceError('the session has no access token');
+    const accessToken = this.options.hooks?.accessToken ? this.options.hooks.accessToken(step, state.accessToken) : state.accessToken;
     const json = JSON.stringify(body);
     let payload = json;
     let contentType = 'application/json';
@@ -359,18 +397,27 @@ export class SessionClient {
       headers: {
         'content-type': contentType,
         accept: 'application/json',
-        authorization: `${state.tokenType ?? 'DPoP'} ${state.accessToken}`,
-        DPoP: await this.dpop(state, step, 'POST', url, state.accessToken),
+        authorization: `${state.tokenType ?? 'DPoP'} ${accessToken}`,
+        DPoP: await this.dpop(state, step, 'POST', url, accessToken),
       },
       body: payload,
     };
   }
 
   /** The JSON of a response; an `application/jwt` response is decrypted with the response encryption key. */
-  private readResponse(response: HttpResponseRecord, key: JsonWebKey | undefined, evidence: SessionEvidence): Record<string, unknown> | undefined {
+  private readResponse(
+    response: HttpResponseRecord,
+    key: JsonWebKey | undefined,
+    evidence: SessionEvidence,
+    requested: NonNullable<SessionEvidence['responseEncryption']>['requested'] = {},
+  ): Record<string, unknown> | undefined {
     const contentType = (response.headers['content-type'] ?? '').split(';')[0].trim();
-    if (key && response.status < 300 && (contentType === 'application/jwt' || response.body.split('.').length === 5)) {
-      const { plaintext } = decryptJwe(response.body.trim(), key);
+    const encrypted = response.body.trim().split('.').length === 5 && jsonOf(response) === undefined;
+    // What a successful response to a request for an encrypted response looked like, also when it came back in the clear.
+    if (key && response.status < 300) evidence.responseEncryption = { requested, contentType, encrypted };
+    if (key && response.status < 300 && (contentType === 'application/jwt' || encrypted)) {
+      const { plaintext, header } = decryptJwe(response.body.trim(), key);
+      if (evidence.responseEncryption) evidence.responseEncryption.header = header;
       evidence.decryptedResponse = plaintext;
       return JSON.parse(plaintext) as Record<string, unknown>;
     }
@@ -412,7 +459,7 @@ export class SessionClient {
   }
 
   private async sign(point: JwtPoint, step: IssuanceStep, parts: JwtParts, key: EcKeyPair): Promise<string> {
-    const final = this.options.hooks?.jwt ? await this.options.hooks.jwt(point, parts, { step }) : parts;
+    const final = this.options.hooks?.jwt ? await this.options.hooks.jwt(point, parts, { step, key }) : parts;
     return signJwt(final, keySigner(key));
   }
 
@@ -434,7 +481,7 @@ export class SessionClient {
     const first = await this.hooked(step, await build());
     const response = await send(step, first, evidence.exchanges);
     this.rememberDpopNonce(first.url, response);
-    if (!this.options.noDpopRetry && (response.status === 400 || response.status === 401) && oauthErrorOf(response) === 'use_dpop_nonce' && response.headers['dpop-nonce']) {
+    if (!this.options.noDpopRetry && (response.status === 400 || response.status === 401) && asksForDpopNonce(response) && response.headers['dpop-nonce']) {
       const retry = await this.hooked(step, await build());
       const second = await send(step, retry, evidence.exchanges, 2);
       this.rememberDpopNonce(retry.url, second);

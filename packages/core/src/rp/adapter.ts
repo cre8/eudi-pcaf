@@ -9,7 +9,14 @@ import type { Flow } from './definition';
  * (TrustMechanisms_016). Test cases call each variant by its FCAF name, for example `default_query_pid`. The
  * `default_query_pid_…` variants of the data model test cases request other PID attributes: every mandatory one
  * (`_mandatory`), the age-over attribute for 18 without and with a `values` constraint `true` (`_age_over_18`,
- * `_age_over_18_true`), and three members of the structured address (`_address`, SD-JWT VC only).
+ * `_age_over_18_true`), and three members of the structured address (`_address`, SD-JWT VC only). Those of the coverage
+ * audit of 2026-12-18 (catalogue section 8.9) exercise the DCQL features a Relying Party evaluates on the response:
+ * `claim_sets` (`_claim_sets`), a `values` constraint on a string and on an integer (`_family_name_value`,
+ * `_age_in_years_value`), a claims path with an array index or `null` (`_nationality_first`, `_nationalities_all`, SD-JWT
+ * VC only), a claim named by a URI and one whose value is a data URL (`_uri_claim`, `_picture`, SD-JWT VC only), and
+ * `multiple` (`_multiple`). Those of catalogue section 8.10 request the optional attributes of the PID Rulebook
+ * (`_optional`), and name the request that carries `transaction_data` besides the DCQL query of `default_query_pid`
+ * (`_transaction_data`, SD-JWT VC only).
  */
 export type DefaultQueryId =
   | 'default_query_pid'
@@ -37,7 +44,22 @@ export type DefaultQueryId =
   | 'default_query_pid_or_eaa'
   | 'default_query_pid_or_eaa_mdoc'
   | 'default_query_pid_eaa_identifying'
-  | 'default_query_pid_eaa_identifying_mdoc';
+  | 'default_query_pid_eaa_identifying_mdoc'
+  | 'default_query_pid_claim_sets'
+  | 'default_query_pid_claim_sets_mdoc'
+  | 'default_query_pid_family_name_value'
+  | 'default_query_pid_family_name_value_mdoc'
+  | 'default_query_pid_age_in_years_value'
+  | 'default_query_pid_age_in_years_value_mdoc'
+  | 'default_query_pid_nationality_first'
+  | 'default_query_pid_nationalities_all'
+  | 'default_query_pid_uri_claim'
+  | 'default_query_pid_picture'
+  | 'default_query_pid_multiple'
+  | 'default_query_pid_multiple_mdoc'
+  | 'default_query_pid_optional'
+  | 'default_query_pid_optional_mdoc'
+  | 'default_query_pid_transaction_data';
 
 /** Every default query, in the order the adapters configure them. */
 export const DEFAULT_QUERY_IDS: DefaultQueryId[] = [
@@ -67,7 +89,25 @@ export const DEFAULT_QUERY_IDS: DefaultQueryId[] = [
   'default_query_pid_or_eaa_mdoc',
   'default_query_pid_eaa_identifying',
   'default_query_pid_eaa_identifying_mdoc',
+  'default_query_pid_claim_sets',
+  'default_query_pid_claim_sets_mdoc',
+  'default_query_pid_family_name_value',
+  'default_query_pid_family_name_value_mdoc',
+  'default_query_pid_age_in_years_value',
+  'default_query_pid_age_in_years_value_mdoc',
+  'default_query_pid_nationality_first',
+  'default_query_pid_nationalities_all',
+  'default_query_pid_uri_claim',
+  'default_query_pid_picture',
+  'default_query_pid_multiple',
+  'default_query_pid_multiple_mdoc',
+  'default_query_pid_optional',
+  'default_query_pid_optional_mdoc',
+  'default_query_pid_transaction_data',
 ];
+
+/** The default query whose request carries `transaction_data` (ICS RP.P.19): the DCQL query is that of `default_query_pid`. */
+export const TRANSACTION_DATA_QUERY: DefaultQueryId = 'default_query_pid_transaction_data';
 
 /**
  * The credential categories of the Relying Party SUT, each with its own root of trust in
@@ -123,6 +163,12 @@ export interface TestEnvironment {
   registrationCertificate: string;
   /** The DCQL queries of the default queries. */
   queries: Record<DefaultQueryId, DcqlQuery>;
+  /**
+   * The transaction data objects the reference Relying Party sends, base64url-encoded, in the `transaction_data` of a
+   * request for `default_query_pid_transaction_data` (OpenID4VP 1.0 section 5.1). A Relying Party under test sends
+   * transaction data of a type it supports instead (ICS RP.P.19); the Conformance Wallet takes any type.
+   */
+  transactionData?: Record<string, unknown>[];
   /** ICS values the adapter may pass to the Relying Party, for example `T_skew`. */
   ics: Ics;
 }
@@ -134,6 +180,8 @@ export interface DcqlQuery {
     meta?: Record<string, unknown>;
     /** `values`: the values the claim may have (OpenID4VP section 6.3). */
     claims?: { id?: string; path: (string | number | null)[]; values?: (string | number | boolean)[] }[];
+    /** OpenID4VP 1.0 section 6.4.1: the combinations of claims, by their `id`, of which the Wallet returns one; in the Verifier's order of preference. */
+    claim_sets?: string[][];
     require_cryptographic_holder_binding?: boolean;
     trusted_authorities?: { type: string; values: string[] }[];
     /** OpenID4VP 1.0 section 6.1: whether more than one presentation may answer the query; default false. */
@@ -147,7 +195,13 @@ export type Outcome = 'success' | 'failure' | 'pending';
 
 export interface RelyingPartyResult {
   outcome: Outcome;
-  /** The attributes the Relying Party released to the relying service, by claim path joined with `.`. */
+  /**
+   * The attributes the Relying Party released to the relying service, by claim path joined with `.`. An array index of
+   * a claims path is part of the key (`nationalities.0`); a `null`, which selects every element of an array, is not:
+   * the array is released under the path before it (`nationalities`).
+   * For a path with an index the array itself under the path before the index (`nationalities: ["DE"]`) is read
+   * element by element, so it may hold only the requested elements.
+   */
   releasedAttributes?: Record<string, unknown>;
   /** For example `status-unknown` or `trust-list-stale`. */
   flags?: string[];

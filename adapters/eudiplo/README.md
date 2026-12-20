@@ -2,8 +2,8 @@
 
 `RelyingPartyAdapter` for [EUDIPLO](https://github.com/EUDIPLO/eudiplo) as the reference product of the Relying Party
 suite (harness design section 4.8). Its ICS is [`ics.yaml`](ics.yaml), its known findings
-[`known-findings.yaml`](known-findings.yaml), and the issue texts prepared for them are in
-[`upstream-findings`](upstream-findings). The issuer suite has an adapter of its own,
+[`known-findings.yaml`](known-findings.yaml), and the upstream issues reported for them are listed in
+[`upstream-findings`](upstream-findings), with the issue texts that are not filed yet. The issuer suite has an adapter of its own,
 [`adapters/issuer-eudiplo`](../issuer-eudiplo/README.md), which uses the same Compose file.
 
 ## Running it

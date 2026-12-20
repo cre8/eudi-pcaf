@@ -9,7 +9,7 @@ Verify that the Relying Party does not use an expired Status List Token in CWT f
 - [Token Status List] section 5.2, 8.3
 - [RFC8392] section 7.2
 - [ARF] Annex 2, VCR_13, VCR_14
-- [CIR 2024/2979 amended] Annex II
+- [CIR 2024/2979 amended] Article 8, Annex II point (6) EAA-6.2.10.1-05, EAA-6.2.10.1-06.2.1, EAA-6.2.10.1-07, EAA-6.2.10.1-08
 
 ## Profile applicability
 
@@ -30,12 +30,12 @@ EUDI_generic | EUDI_required
 
 1. The Relying Party is set to `default_configuration_rp_1`.
 2. The test environment publishes `default_trust_configuration_rp`, and the Relying Party has loaded it.
-3. Test case `RP_WS_IA_MainInteraction_004b` passed in the same environment.
+3. Test case `RP_AP_SM_Revocation_001bE` passed in the same environment.
 4. Every credential presented in this test case references a status list URI from which the Relying Party has not retrieved a status list before.
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_eaa` in which the Conformance Wallet presents `default_credential_eaa` in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that its expiration time (4) is set to the current time minus `T_skew` minus one hour.
+1. Perform a presentation for `default_query_eaa` in which the Conformance Wallet presents `default_credential_eaa` in a valid Authorization Response, while the Test Status Provider serves, for the status list referenced by the credential, a Status List Token that holds the value 0x00 at the credential's index and is valid in every other respect, except that its issued at claim (6) lies one hour before its expiration time (4), and its expiration time is the current time minus `T_skew` minus one hour.
 
 ## Expected results
 

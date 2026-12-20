@@ -35,7 +35,9 @@ export type WalletUnit =
   // Issue 26 (PP_Inf_SM_TrustMechanisms): a Wallet Unit of `WP-C`, listed from a later version of `TL-WP`, and one of
   // the withdrawn `WP-W`.
   | 'CW-C'
-  | 'CW-W';
+  | 'CW-W'
+  // A Wallet Unit of `WP-I`, whose WIA and KA signers are issued by an intermediate CA under the anchor on `TL-WP`.
+  | 'CW-I';
 /** The test subjects of the issuer catalogue section 3.4. */
 export type TestSubject = 'SUBJ-1' | 'SUBJ-2';
 
@@ -88,10 +90,35 @@ export interface IssuanceAction {
    * Wallet sends a proof where the configuration lists proof types.
    */
   proof?: 'always' | 'never';
+  /**
+   * Authorization code flow: how the pushed authorization request names what is requested. Default
+   * `authorization_details`; `scope` sends the `scope` value the Credential Issuer metadata gives for the configuration
+   * and no `authorization_details`, as a wallet of HAIP 1.0 section 4.3 does (`PP_WS_IA_AuthorizationCode_010`).
+   */
+  authorizationBy?: 'authorization_details' | 'scope';
+  /**
+   * Authorization code flow: the pushed authorization request also carries `dpop_jkt`, the JWK SHA-256 Thumbprint of the
+   * key of its DPoP proof (RFC 9449 section 10.1: both mechanisms at the same time, naming the same key). The positive
+   * control of `dpop.par-jkt-mismatch` (`PP_WS_SM_TokenBinding_015_UF`).
+   */
+  dpopJkt?: boolean;
 }
 
 /** An artifact of an earlier step that a `token-reuse` step sends again. */
-export type ReusedArtifact = 'authorization-code' | 'pre-authorized-code' | 'par-request-uri' | 'refresh-token' | 'transaction-id' | 'dpop-proof' | 'proof';
+export type ReusedArtifact =
+  | 'authorization-code'
+  | 'pre-authorized-code'
+  | 'par-request-uri'
+  | 'refresh-token'
+  | 'transaction-id'
+  | 'dpop-proof'
+  | 'proof'
+  // A second, valid credential request with the access token of the earlier step (a fresh `c_nonce`, key proof and DPoP
+  // proof): the control that isolates the replay of a DPoP proof (`PP_WS_SM_TokenBinding_005_UF`).
+  | 'access-token'
+  // The refresh token of step `ofStep`, after the refresh of step `controlStep` redeemed it and received another one
+  // (`PP_WS_IA_Reissuance_007_UF`); NOT APPLICABLE where that refresh did not rotate the refresh token.
+  | 'refresh-token-rotated';
 
 /** Repeat a request of an earlier step with one of its artifacts. */
 export interface TokenReuseAction {
@@ -103,6 +130,12 @@ export interface TokenReuseAction {
   walletUnit?: WalletUnit;
   /** Issue 25: the named fault (at most one) of the repeated request, for example `dpop.missing`. */
   faults?: SessionFaultId[];
+  /**
+   * The step (1-based) that is this step's isolating control: the same request without the reused artifact. Where that
+   * step issued no credential, a rejection of this step would not show the check it is about, and the step is NOT
+   * APPLICABLE (`PP_WS_SM_TokenBinding_005_UF`: a Provider that serves one credential request per access token).
+   */
+  controlStep?: number;
 }
 
 /**
@@ -121,7 +154,11 @@ export interface NotificationAction {
 /** The Test Wallet Provider revokes a Wallet Instance or a WSCD, or changes one of its status lists `SL-WP-*`. */
 export interface WalletEventAction {
   kind: 'wallet-event';
-  event: 'revoke-instance' | 'revoke-wscd' | 'status-list';
+  /**
+   * `suspend-instance` and `suspend-wscd` set the entry to 0x02 (SUSPENDED, Token Status List section 7.1) in a version
+   * of the list with two bits per entry.
+   */
+  event: 'revoke-instance' | 'revoke-wscd' | 'status-list' | 'suspend-instance' | 'suspend-wscd';
   /** Default `CW-1`. */
   walletUnit?: WalletUnit;
   /** For `status-list`: the list, for example `SL-WP-WIA`, and the faults (at most one) of the version it serves. */
@@ -228,6 +265,14 @@ export interface IssuerExpectation extends ExpectationOf<IssuerExpectationCode> 
    * before OAuth processing, such as HTTP 413 for an oversized body (`PP_WS_SH_Encoding_002_UF`).
    */
   errorObjectOptional?: true;
+  /**
+   * For `POLICY` (ICS-18): with the declared policy `accept` the outcome of the step is recorded (`INFO`), not required
+   * to be an issuance. Set where the WIA or KA of the step lacks the status claim itself (TS3 section 2.4.2 has the
+   * Wallet Provider include it in every WIA and KA): the policy is about a status that cannot be obtained, and no
+   * requirement has an Attestation Provider issue for an attestation without the claim, so one that accepts an
+   * unreachable list and still refuses this attestation is not at fault.
+   */
+  acceptRecorded?: true;
 }
 
 export type IssuerStepDefinition = StepDefinitionOf<IssuerStepAction, IssuerExpectation>;
@@ -294,7 +339,9 @@ export function variantOf(definition: { variants?: IssuerVariant[] }): string {
   return variants.length ? variants.join('+') : 'default';
 }
 
-const ISSUER_CONTROL_MENTION = /`((?:PP|AP)_WS_IA_MainInteraction_\d{3}[a-z]?)`/g;
+// The positive control is `*_WS_IA_MainInteraction_*` or, for a negative that switches on a second feature (encryption,
+// batch issuance, the `attestation` proof type), the positive test case of that feature: "The positive control `<ID>`".
+const ISSUER_CONTROL_MENTION = /positive control `((?:PP|AP)_(?:WS|RP|Inf)_[A-Z]{2}_[A-Za-z]+_\d{3}[a-z]?)`/g;
 
 /**
  * Checks an issuer definition as `defineTestCase` checks an RP one: a valid ID, at least one step, at most one fault

@@ -36,12 +36,37 @@ export function applyAuthorizationFault(id: GrantFaultId | undefined, params: Au
   switch (id) {
     case 'authorization.pkce-missing':
       return { ...params, code_challenge: undefined, code_challenge_method: undefined };
+    case 'authorization.pkce-method-missing':
+      // The challenge is the one of the method `plain` (the verifier itself), as in `authorization.pkce-plain`: a Provider
+      // that takes the absent method as `plain` then finds the verifier of the token request right and issues a token,
+      // which is what the step must show. With the S256 challenge it would refuse the token request for the verifier.
+      return { ...params, code_challenge: context.codeVerifier, code_challenge_method: undefined };
     case 'authorization.pkce-plain':
       return { ...params, code_challenge: context.codeVerifier, code_challenge_method: 'plain' };
     case 'authorization.authorization-details-unknown':
       return { ...params, authorization_details: JSON.stringify([{ type: 'openid_credential', credential_configuration_id: UNKNOWN_CONFIGURATION }]) };
+    case 'authorization.response-type-token':
+      return { ...params, response_type: 'token' };
     case 'authorization.scope-unknown':
       return { ...params, scope: params.scope ? `${params.scope} ${UNKNOWN_SCOPE}` : UNKNOWN_SCOPE };
+    default:
+      return params;
+  }
+}
+
+/**
+ * Applies a fault of the authorization request itself (not of the pushed request before it): the `request_uri` and
+ * `client_id` the wallet sends to the authorization endpoint (RFC 9126 section 4).
+ */
+export function applyAuthorizationRequestFault(id: GrantFaultId | undefined, params: { client_id: string; request_uri: string }, context: { otherClientId?: string } = {}): AuthorizationParameters {
+  switch (id) {
+    case 'authorization.request-uri-forged':
+      return { ...params, request_uri: `urn:ietf:params:oauth:request_uri:${base64url.encode(randomBytes(32))}` };
+    case 'authorization.client-id-other':
+      if (!context.otherClientId) throw new Error(`${id} needs the client_id of another Wallet Unit`);
+      return { ...params, client_id: context.otherClientId };
+    case 'authorization.client-id-missing':
+      return { ...params, client_id: undefined };
     default:
       return params;
   }
@@ -62,6 +87,10 @@ export function applyTokenRequestFault(id: GrantFaultId | undefined, form: Token
       return { ...form, code_verifier: newCodeVerifier() };
     case 'token-request.code-verifier-missing':
       return { ...form, code_verifier: undefined };
+    case 'token-request.authorization-code-unknown':
+      return { ...form, code: base64url.encode(randomBytes(32)) };
+    case 'token-request.pre-authorized-code-unknown':
+      return { ...form, 'pre-authorized_code': base64url.encode(randomBytes(32)) };
     case 'token-request.redirect-uri-other':
       return { ...form, redirect_uri: OTHER_REDIRECT_URI };
     case 'token-request.tx-code-wrong':

@@ -7,7 +7,8 @@ Verify that `credential_reuse_policy` is present per configuration and names met
 ## References
 
 - [ARF] Annex 2, ISSU_39, ISSU_40, ISSU_45, ISSU_50, ISSU_54
-- [ETSI TS 119 472-3] section 4.2.4.2
+- [ETSI TS 119 472-3] clause 4.2.4.1 ISS-MDATA-EAA-REUSE-POL-4.2.4.1-01, clause 4.2.4.2 ISS-MDATA-EAA-REUSE-POL-4.2.4.2-03, ISS-MDATA-EAA-REUSE-POL-4.2.4.2-07, ISS-MDATA-EAA-REUSE-POL-4.2.4.2-11
+- [CIR 2024/2982 amended] Article 4(1), Annex I point 3 ISS-MDATA-EAA-REUSE-POL-4.2.4.2-09, clause 4.2.4.1 ISS-MDATA-EAA-REUSE-POL-4.2.4.1-01, clause 4.2.4.2 ISS-MDATA-EAA-REUSE-POL-4.2.4.2-03, ISS-MDATA-EAA-REUSE-POL-4.2.4.2-07, ISS-MDATA-EAA-REUSE-POL-4.2.4.2-11
 
 ## Profile applicability
 
@@ -31,7 +32,7 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends two requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
+1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends ten requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
 
 ## Expected results
 

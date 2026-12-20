@@ -7,6 +7,7 @@ Verify that the PID Provider accepts a pre-authorized code only once: a second t
 ## References
 
 - [OpenID4VCI] sections 4.1.1, 6.3 and 13.6.1
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.1 GEN-REQ-4.1-02, GEN-REQ-4.1-04
 
 ## Profile applicability
 

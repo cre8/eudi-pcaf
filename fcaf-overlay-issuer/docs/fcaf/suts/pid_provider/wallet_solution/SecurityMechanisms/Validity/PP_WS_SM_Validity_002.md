@@ -8,6 +8,7 @@
 ## References
 
 - [ARF] Annex 2, VCR_01, VCR_01b
+- [CIR 2024/2979 amended] Article 8, Annex II point (3) EAA-4.2.13-03, point (6) EAA-6.2.10.1-02.1, clause 5.2.7.1 EAA-5.2.7.1-01, EAA-5.2.7.1-03, clause 6.2.7.1 EAA-6.2.7.1-01, EAA-6.2.7.1-02
 
 ## Profile applicability
 

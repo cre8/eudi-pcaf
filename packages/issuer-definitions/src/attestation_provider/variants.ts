@@ -8,7 +8,9 @@ import {
   type AttestationCategory,
   ATTESTATION_CATEGORIES,
   CATEGORY_PROFILES,
+  ISSUER_FAULTS,
   type IssuerExpectation,
+  type IssuerFaultId,
   type IssuerStepDefinition,
   type IssuerTestCaseDefinition,
   defineIssuerTestCase,
@@ -28,6 +30,8 @@ export const PID_ONLY = new Set([
   'PP_WS_SM_KeyAttestation_002_UF',
   'PP_WS_SM_KeyAttestation_010_UF',
   'PP_WS_SM_KeyAttestation_011',
+  // The levels a PID requires, with the `attestation` proof type; an Attestation Provider has `AP_WS_SM_KeyAttestation_105_UF`.
+  'PP_WS_SM_KeyAttestation_024_UF',
   'PP_WS_SM_Revocation_006',
   'PP_WS_SM_Revocation_007',
 ]);
@@ -38,7 +42,15 @@ export const isPidOnly = (id: string) => PID_ONLY.has(id) || id.startsWith('PP_W
  * The test cases whose status list stimuli make the WIA or KA status unobtainable: a PID Provider rejects (decision
  * 2), an Attestation Provider follows the policy it declares in ICS-18 (`POLICY`).
  */
-const STATUS_POLICY = new Set(['PP_WS_SM_ClientAttestation_013_UF', 'PP_WS_SM_KeyAttestation_009_UF']);
+const STATUS_POLICY = new Set([
+  'PP_WS_SM_ClientAttestation_013_UF',
+  'PP_WS_SM_KeyAttestation_009_UF',
+  // A WIA or KA without a status reference, or with an index outside the list: no status can be obtained either.
+  'PP_WS_SM_ClientAttestation_027_UF',
+  'PP_WS_SM_KeyAttestation_020_UF',
+  // A status list that is a decompression bomb is one the Provider cannot use: the list is invalid (decision 2).
+  'PP_WS_SH_Encoding_005_UF',
+]);
 
 interface Wording {
   provider: string;
@@ -99,6 +111,23 @@ const STATUS_POLICY_EXPECTATION: IssuerExpectation = {
   text: 'The outcome follows the policy the Provider declares in ICS-18 for a WIA or KA whose status cannot be obtained: with `reject` it issues no credential and answers with HTTP 4xx and an OAuth or OpenID4VCI error object (never HTTP 5xx); with `accept` it issues the attestation and it passes every check of `ISS`.',
 };
 
+/**
+ * The same for a step whose WIA or KA lacks the status claim itself (`wia.client-status-missing`,
+ * `ka.key-storage-status-missing`, faults of `wia-format` and `ka-format`). TS3 section 2.4.2 has the Wallet Provider
+ * include the claim in every WIA and KA; ICS-18 is the policy for a status that cannot be obtained. No requirement has
+ * an Attestation Provider issue for an attestation without the claim, so with `accept` the outcome is recorded.
+ */
+const MISSING_STATUS_POLICY_EXPECTATION: IssuerExpectation = {
+  codes: ['POLICY'],
+  policy: 'ICS-18',
+  acceptRecorded: true,
+  text: 'The outcome follows the policy the Provider declares in ICS-18 for a WIA or KA whose status cannot be obtained: with `reject` it issues no credential and answers with HTTP 4xx and an OAuth or OpenID4VCI error object (never HTTP 5xx). With `accept`, whether it issues the attestation or rejects the request is recorded (HTTP 5xx fails): the WIA or KA lacks the status claim that TS3 section 2.4.2 makes mandatory, and no requirement has the Provider issue for such an attestation.',
+};
+
+/** A step whose fault removes the status claim of the WIA or KA: the attestation is malformed, not only its status unobtainable. */
+const lacksStatusClaim = (step: IssuerStepDefinition) =>
+  step.run?.kind === 'issuance' && step.run.faults.some((fault) => fault in ISSUER_FAULTS && /^(wia|ka)-format$/.test(String(ISSUER_FAULTS[fault as IssuerFaultId].target)));
+
 /** The `AP_*` ID of a `PP_*` ID. */
 export const apIdOf = (id: string) => id.replace(/^PP_/, 'AP_');
 
@@ -114,7 +143,9 @@ export function categoryVariant(definition: IssuerTestCaseDefinition, category: 
     text: reword(step.text, w),
     expect:
       STATUS_POLICY.has(definition.id) && step.run?.kind === 'issuance' && step.expect.codes.every((c) => c.startsWith('REJ'))
-        ? STATUS_POLICY_EXPECTATION
+        ? lacksStatusClaim(step)
+          ? MISSING_STATUS_POLICY_EXPECTATION
+          : STATUS_POLICY_EXPECTATION
         : rewordExpectation(step.expect, w),
   }));
   return defineIssuerTestCase({

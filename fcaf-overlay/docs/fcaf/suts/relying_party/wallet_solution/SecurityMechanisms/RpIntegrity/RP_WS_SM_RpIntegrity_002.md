@@ -9,7 +9,7 @@ Verify that the Client Identifier of the Relying Party is the `x509_hash` of its
 - [HAIP] section 5
 - [OpenID4VP] section 5.9.3
 - [ARF] Annex 2, RPA_02
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 3(1), 3(3), Annex II point (14) OIDFVP-HAIP-GEN-01, point (16) OIDFVP-HAIP-COMMON-REQ-RO-23, clause 6.4.2 OIDFVP-HAIP-REDIRECTS_RO-01, OIDFVP-HAIP-REDIRECTS_RO-02
 
 ## Profile applicability
 

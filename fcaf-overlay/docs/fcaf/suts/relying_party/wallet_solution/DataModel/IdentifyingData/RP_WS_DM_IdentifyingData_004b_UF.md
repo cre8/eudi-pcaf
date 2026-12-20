@@ -10,7 +10,7 @@ Record how the Relying Party handles PID attributes in mdoc format whose values 
 - [ISO 8601-1:2019]
 - [RFC8943]
 - [OpenID4VP] section 8.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

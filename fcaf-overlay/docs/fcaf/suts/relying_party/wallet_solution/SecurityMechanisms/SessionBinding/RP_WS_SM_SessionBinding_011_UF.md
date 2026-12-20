@@ -9,7 +9,7 @@ Verify that the Relying Party rejects a presentation in mdoc format via redirect
 - [OpenID4VP] section B.2.6.1
 - [OpenID4VP] section B.2.6
 - [ISO/IEC 18013-5] section 9.1.3
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 

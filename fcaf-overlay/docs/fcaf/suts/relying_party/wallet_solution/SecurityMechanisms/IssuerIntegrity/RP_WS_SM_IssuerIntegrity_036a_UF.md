@@ -8,11 +8,11 @@ Verify that the Relying Party rejects a credential in SD-JWT VC format signed wi
 
 - [RFC5280] section 6.1
 - [RFC7515] section 4.1.6
-- [SD-JWT VC] section 2.5
+- [SD-JWT VC draft-28] section 2.5
 - [HAIP] section 6.1.1
 - [ECCG ACM]
 - [ARF] Annex 2, OIA_03
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 
@@ -34,8 +34,8 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its signing certificate, issued under the same anchor, holds a key on curve P-192 (secp192r1), with which it is signed.
-2. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its signing certificate, issued under the same anchor, holds a 1024-bit RSA key, with which it is signed (RSASSA-PKCS1-v1_5 with SHA-256).
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its signing certificate, issued under the same anchor, holds a key on curve P-192 (secp192r1), with which it is signed, while the algorithm it declares stays that of the valid credential (`ES256`, COSE -7).
+2. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that its signing certificate, issued under the same anchor, holds a 1024-bit RSA key, with which it is signed, and it declares the algorithm of that key, RSASSA-PSS with SHA-256 (`PS256`, COSE -37).
 
 ## Expected results
 
@@ -43,5 +43,9 @@ EUDI_specific | EUDI_required
 2. The Relying Party rejects the presentation: its verification result reports a failure and releases no attribute value from the presentation, and the endpoint receiving the Authorization Response does not answer with HTTP status 5xx.
 
 ## Comments
+
+Step 1 changes only the key: the certificate holds a key on P-192 and the credential declares the algorithm of the valid credential (`ES256`), so a Relying Party that accepts it by its algorithm alone, without looking at the curve of the key, does not pass. In JOSE `ES256` means ECDSA on P-256 ([RFC7518] section 3.4), so the curve of the key and the meaning of the algorithm cannot be told apart further.
+
+Step 2 changes the key type and the algorithm together, because an RSA key cannot sign under an ECDSA algorithm: the credential declares RSASSA-PSS with SHA-256, the RSA signature scheme of [ECCG ACM]. For a Relying Party that accepts RSASSA-PSS the size of the modulus (1024 bits) is the only defect. A Relying Party that accepts no RSA algorithm rejects step 2 by its algorithm allow-list; that rejection is correct, and it does not show a check of the key size.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).

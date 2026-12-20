@@ -111,12 +111,13 @@ export interface PresentOptions {
 }
 
 /**
- * Claim names that cannot be disclosed (RFC 9901 section 4.2.1), and the registered claims SD-JWT VC section 2.2.2.2
+ * Claim names that cannot be disclosed (RFC 9901 section 4.2.1), and the registered claims SD-JWT VC section 2.2.2.3
  * does not let a disclosure carry; a disclosure with one is presented as it is, as the credential always shows them.
  */
-const RESERVED_NAMES = new Set(['_sd', '...', 'iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'status']);
+const RESERVED_NAMES = new Set(['_sd', '...', 'iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'aka_vcts', 'status']);
 
-const HASHES: Record<string, string> = { 'sha-256': 'sha256', 'sha-1': 'sha1', md5: 'md5' };
+const HASHES: Record<string, string> = { 'sha-256': 'sha256', 'sha-384': 'sha384', 'sha-512': 'sha512', 'sha-1': 'sha1', md5: 'md5' };
+
 
 /** The digests a value references: the `_sd` members of its objects and the `...` entries of its arrays, recursively. */
 function referencedDigests(value: unknown, root = true): { direct: string[]; nested: string[] } {
@@ -206,17 +207,26 @@ export function selectDisclosures(compact: string, disclose: string[], paths?: (
 
 /**
  * Presents an SD-JWT VC: discloses the requested claims (`selectDisclosures`) and appends a KB-JWT (RFC 9901 section
- * 4.3) with `iat`, `aud`, `nonce` and the `sd_hash` (SHA-256) of the presented SD-JWT, signed with ES256.
+ * 4.3) with `iat`, `aud`, `nonce` and the `sd_hash` of the presented SD-JWT, signed with ES256. The `sd_hash` uses the
+ * hash algorithm of the credential's `_sd_alg` (RFC 9901 section 4.3.1), also where a fault names SHA-1 or MD5, so the
+ * hash algorithm is the only defect of such a credential; SHA-256 for a name without an algorithm.
  */
 export async function presentSdJwtVc(compact: string, options: PresentOptions): Promise<string> {
   const [jwt] = compact.split('~');
   const sdJwt = `${[jwt, ...selectDisclosures(compact, options.disclose, options.paths)].join('~')}~`;
+  let sdAlg: unknown;
+  try {
+    sdAlg = base64url.decodeJson<Record<string, unknown>>(jwt.split('.')[1] ?? '')._sd_alg;
+  } catch {
+    // A payload the fault layer made unreadable: the KB-JWT stays as for a valid credential.
+  }
+  const sdHashAlgorithm = HASHES[String(sdAlg ?? 'sha-256')] ?? 'sha256';
   const header = { typ: 'kb+jwt', alg: 'ES256' };
   const payload = {
     iat: Math.floor((options.now ?? new Date()).getTime() / 1000),
     aud: options.audience,
     nonce: options.nonce,
-    sd_hash: base64url.encode(sha256(sdJwt)),
+    sd_hash: base64url.encode(createHash(sdHashAlgorithm).update(sdJwt).digest()),
   };
   const input = `${base64url.encode(JSON.stringify(header))}.${base64url.encode(JSON.stringify(payload))}`;
   return `${sdJwt}${input}.${base64url.encode(await signEs256(options.holderPrivateKey, input))}`;

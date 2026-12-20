@@ -9,7 +9,9 @@
 ## References
 
 - [ARF] Annex 2, EDP_09
-- [ETSI TS 119 472-3]
+- [ETSI TS 119 472-3] clause 4.2.5.2 ISS-MDATA-EBD-4.2.5.2-03
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.2.5.2 ISS-MDATA-EBD-4.2.5.2-03
+- [CIR 2024/2979 amended] Article 10(1), Annex III
 
 ## Profile applicability
 

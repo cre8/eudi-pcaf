@@ -11,13 +11,15 @@ import type {
   RunningServer,
   ServerOptions,
 } from '@eudi-pcaf/core';
-import { categoryOfCredentialQuery, sendJson, sendText, startServer } from '@eudi-pcaf/core';
-import { base64url, decodeCbor, jwkThumbprint, type Oid4vpHandover, PID_DOCTYPE, PID_VCT, readCose, signCompactJws } from '@eudi-pcaf/forge';
+import { categoryOfCredentialQuery, sendJson, sendText, startServer, TRANSACTION_DATA_QUERY } from '@eudi-pcaf/core';
+import { base64url, decodeCbor, encodeTransactionData, jwkThumbprint, type Oid4vpHandover, PID_DOCTYPE, PID_VCT, readCose, signCompactJws } from '@eudi-pcaf/forge';
 import type { CheckResult } from '@eudi-pcaf/core';
 import {
   type FetchedStatusList,
   type ListSource,
   type MdocValidation,
+  type RequestedClaim,
+  satisfiedClaims,
   type SdJwtVcValidation,
   type StatusListFreshness,
   TRUST_RULES,
@@ -27,8 +29,9 @@ import {
   validateCombinedBinding,
   validateSdJwtVcPresentation,
   validateVpToken,
+  valueAt,
 } from '@eudi-pcaf/validator';
-import { exportJWK, generateKeyPair, importJWK } from 'jose';
+import { CompactEncrypt, exportJWK, generateKeyPair, importJWK } from 'jose';
 
 export interface ReferenceRpOptions extends ServerOptions {
   /** Base URL under which the Conformance Wallet reaches the Relying Party. */
@@ -67,7 +70,24 @@ export interface ReferenceRpOptions extends ServerOptions {
   requireIssuerInCertificate?: boolean;
   /** The transaction lifetime `T_tx` (ICS RP.P.7), milliseconds; default 300 s. */
   transactionLifetimeMs?: number;
+  /** Accept credentials whose digests use SHA-384 or SHA-512 besides SHA-256 (ICS RP.P.15); default true. */
+  acceptSha384And512?: boolean;
+  /** Accept an mdoc IssuerAuth and device signature under COSE -9 (`ESP256`) besides -7 (ICS RP.P.16); default true. */
+  acceptEsp256?: boolean;
+  /**
+   * The transaction data objects sent in the `transaction_data` of a request for `default_query_pid_transaction_data`
+   * (ICS RP.P.19); their hashes are then required in the KB-JWT (OpenID4VP 1.0 Appendix B.3.3.1).
+   */
+  transactionData?: Record<string, unknown>[];
+  /**
+   * Encrypt the request object for a wallet that posts an encryption key in its `wallet_metadata` (ICS RP.P.20,
+   * OpenID4VP 1.0 section 5.10); default true.
+   */
+  encryptRequestObject?: boolean;
 }
+
+/** The algorithms the reference Relying Party encrypts a request object with: `ECDH-ES`, and the first of these the wallet names. */
+const REQUEST_OBJECT_ENC = ['A128GCM', 'A256GCM'];
 
 export type TransactionStatus = 'pending' | 'success' | 'failure';
 
@@ -174,6 +194,11 @@ export class ReferenceRelyingParty {
     return this.baseUrl;
   }
 
+  /** The COSE algorithms accepted for an mdoc: -7 (`ES256`) and, unless switched off (ICS RP.P.16), -9 (`ESP256`). */
+  private get mdocAlgorithms(): [number, ...number[]] {
+    return this.options.acceptEsp256 === false ? [-7] : [-7, -9];
+  }
+
   /** The Origin of the Relying Party's pages, which its DC API requests name in `expected_origins`. */
   get origin(): string {
     return new URL(this.baseUrl).origin;
@@ -245,9 +270,11 @@ export class ReferenceRelyingParty {
       const tx = this.transactions.get(match[1]);
       if (!tx || tx.flow !== 'redirect') return sendJson(res, 404, { error: 'not_found' });
       if (tx.status !== 'pending' || this.expired(tx)) return sendJson(res, 400, { error: 'invalid_request_uri', error_description: 'the transaction is finished' });
-      const walletNonce = method === 'POST' ? new URLSearchParams(body.toString()).get('wallet_nonce') : null;
+      const posted = method === 'POST' ? new URLSearchParams(body.toString()) : undefined;
+      const walletNonce = posted?.get('wallet_nonce');
       const jwt = walletNonce ? await this.signWithWalletNonce(tx, walletNonce) : tx.requestJwt;
-      return sendText(res, 200, jwt, 'application/oauth-authz-req+jwt');
+      const encrypted = this.options.encryptRequestObject === false ? undefined : await encryptForWallet(jwt, posted?.get('wallet_metadata'));
+      return sendText(res, 200, encrypted ?? jwt, 'application/oauth-authz-req+jwt');
     }
     if (method === 'POST' && (match = /^\/oid4vp\/([^/]+)\/response$/.exec(path))) {
       return this.handleResponse(match[1], body, res);
@@ -273,6 +300,7 @@ export class ReferenceRelyingParty {
     const encryptionJwk = { ...(await exportJWK(publicKey)), kid: `enc-${id}`, use: 'enc', alg: 'ECDH-ES' } as Jwk;
     const accessKey = this.accessKey;
     if (!accessKey) throw new Error('not started');
+    const transactionData = query === TRANSACTION_DATA_QUERY && this.options.transactionData?.length ? this.options.transactionData.map(encodeTransactionData) : undefined;
     const verifier = new Openid4vpVerifier({
       callbacks: {
         hash,
@@ -303,11 +331,13 @@ export class ReferenceRelyingParty {
           encrypted_response_enc_values_supported: ['A128GCM', 'A256GCM'],
           vp_formats_supported: {
             'dc+sd-jwt': { 'sd-jwt_alg_values': ['ES256'], 'kb-jwt_alg_values': ['ES256'] },
-            // OpenID4VP 1.0 Appendix B.2.2: COSE algorithm identifiers, ES256.
-            mso_mdoc: { issuerauth_alg_values: [-7], deviceauth_alg_values: [-7] },
+            // OpenID4VP 1.0 Appendix B.2.2: COSE algorithm identifiers, ES256 and, if accepted, ESP256.
+            mso_mdoc: { issuerauth_alg_values: this.mdocAlgorithms, deviceauth_alg_values: this.mdocAlgorithms },
           },
         },
         verifier_info: [{ format: 'registration_cert', data: this.options.registrationCertificate }],
+        // OpenID4VP 1.0 section 5.1: each transaction data object as a base64url-encoded string.
+        ...(transactionData ? { transaction_data: transactionData } : {}),
       },
       jar: {
         ...(dcApi ? {} : { requestUri: `${this.baseUrl}/oid4vp/${id}/request` }),
@@ -476,7 +506,12 @@ export class ReferenceRelyingParty {
         validStatuses: this.options.validStatuses,
         trustedAuthorities: credentialQuery.trusted_authorities,
         requestedClaims: credentialQuery.claims ?? [],
+        claimSets: credentialQuery.claim_sets,
       };
+      // The transaction data of the request that names this credential query: its hashes are required in the KB-JWT.
+      const transactionData = ((tx.requestPayload.transaction_data as string[] | undefined) ?? []).filter((entry) =>
+        (base64url.decodeJson<{ credential_ids?: string[] }>(entry).credential_ids ?? []).includes(credentialQuery.id),
+      );
       for (const entry of entries) {
         const validation =
           credentialQuery.format === 'mso_mdoc'
@@ -485,6 +520,8 @@ export class ReferenceRelyingParty {
                 expectedDocType: (credentialQuery.meta?.doctype_value as string | undefined) ?? PID_DOCTYPE,
                 handover: binding.handover,
                 clientId: this.clientId,
+                digestAlgorithms: this.options.acceptSha384And512 === false ? ['SHA-256'] : undefined,
+                signatureAlgorithms: this.mdocAlgorithms,
                 // OpenID4VP Appendix B.2.6: the thumbprint of the key the response was encrypted to.
                 jwkThumbprint: await jwkThumbprint(tx.encryptionJwk as JsonWebKey),
                 fetchStatusList: (uri) => this.fetchStatusList(uri, 'application/statuslist+cwt'),
@@ -495,17 +532,25 @@ export class ReferenceRelyingParty {
                 expectedVct: (credentialQuery.meta?.vct_values as string[] | undefined) ?? [PID_VCT],
                 audience: binding.audience,
                 kbMaxAgeSeconds: this.options.kbMaxAgeSeconds,
+                transactionData,
+                sdHashAlgorithms: this.options.acceptSha384And512 === false ? ['sha-256'] : undefined,
                 fetchStatusList: (uri) => this.fetchStatusList(uri, 'application/statuslist+jwt'),
               });
         validations.push(validation);
         tx.validations = validations;
         if (!validation.valid) return `${credentialQuery.id}: ${validation.failed}: ${validation.checks.at(-1)?.detail}`;
         disclosed.push({ id: credentialQuery.id, format: credentialQuery.format, claims: (validation.claims ?? {}) as Record<string, unknown> });
-        for (const claim of credentialQuery.claims ?? []) {
-          let value: unknown = validation.claims;
-          for (const segment of claim.path) value = (value as Record<string, unknown> | undefined)?.[String(segment)];
-          if (value === undefined) return `${credentialQuery.id}: requested claim ${claim.path.join('.')} not disclosed`;
-          attributes[claim.path.join('.')] = value;
+        // Released: the requested claims, or with `claim_sets` those of the first option the disclosed claims satisfy
+        // (OpenID4VP 1.0 section 6.4.1), each under its claims path; a `null` of the path, which selects every element
+        // of an array, is not part of the name.
+        let released: RequestedClaim[];
+        try {
+          released = satisfiedClaims((validation.claims ?? {}) as Record<string, unknown>, credentialQuery.claims ?? [], credentialQuery.claim_sets);
+        } catch (error) {
+          return `${credentialQuery.id}: ${(error as Error).message}`;
+        }
+        for (const claim of released) {
+          attributes[claim.path.filter((segment) => segment !== null).join('.')] = valueAt((validation.claims ?? {}) as Record<string, unknown>, claim.path);
         }
       }
     }
@@ -551,6 +596,33 @@ try {
 </body>
 </html>
 `;
+}
+
+/**
+ * The signed request object in a JWE for a wallet whose `wallet_metadata` carries an encryption key (OpenID4VP 1.0
+ * section 5.10; RFC 9101 section 4: signed, then encrypted; RFC 7519 section 5.2: `cty` `JWT`): `ECDH-ES` to the first
+ * P-256 key of `jwks`, with a content encryption algorithm the wallet names. Undefined when the metadata carries no such
+ * key, or names algorithms the Relying Party does not have: the request object is then returned signed only.
+ */
+async function encryptForWallet(jwt: string, walletMetadata: string | null | undefined): Promise<string | undefined> {
+  if (!walletMetadata) return undefined;
+  let metadata: { jwks?: { keys?: Record<string, unknown>[] }; request_object_encryption_alg_values_supported?: unknown; request_object_encryption_enc_values_supported?: unknown };
+  try {
+    metadata = JSON.parse(walletMetadata);
+  } catch {
+    return undefined;
+  }
+  const key = (Array.isArray(metadata.jwks?.keys) ? metadata.jwks.keys : []).find((k) => k.kty === 'EC' && k.crv === 'P-256' && (k.use === undefined || k.use === 'enc'));
+  if (!key) return undefined;
+  const algorithms = metadata.request_object_encryption_alg_values_supported;
+  if (Array.isArray(algorithms) && !algorithms.includes('ECDH-ES')) return undefined;
+  const offered = metadata.request_object_encryption_enc_values_supported;
+  const enc = Array.isArray(offered) ? REQUEST_OBJECT_ENC.find((value) => offered.includes(value)) : REQUEST_OBJECT_ENC[0];
+  if (!enc) return undefined;
+  const { kty, crv, x, y } = key;
+  return new CompactEncrypt(new TextEncoder().encode(jwt))
+    .setProtectedHeader({ alg: 'ECDH-ES', enc, cty: 'JWT', ...(typeof key.kid === 'string' ? { kid: key.kid } : {}) })
+    .encrypt(await importJWK({ kty, crv, x, y } as never, 'ECDH-ES'));
 }
 
 /** The `ttl` of a Status List Token in JWT or CWT format (claim 65534), seconds, or undefined. */

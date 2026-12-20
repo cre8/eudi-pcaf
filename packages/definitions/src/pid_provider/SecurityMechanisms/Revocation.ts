@@ -3,12 +3,14 @@ import {
   acc,
   all,
   comments,
+  coreFunctions,
   defineTestCase,
   type FaultId,
   type FormatWording,
   fetched,
   formats,
   ics,
+  keyFetchRecorded,
   nostat,
   PID,
   pid,
@@ -18,6 +20,7 @@ import {
   presentation,
   presentationStep,
   QUERY_PID,
+  recorded,
   rej,
   relevancy,
   type StepAction,
@@ -35,11 +38,12 @@ const TOKEN_REFERENCES = {
   jwt: ['[Token Status List] section 5.1, 8.3', '[RFC7519] section 7.2'],
   cwt: ['[Token Status List] section 5.2, 8.3', '[RFC8392] section 7.2'],
 };
-const COMMON_REFERENCES = ['[ARF] Annex 2, PPNot_05, VCR_13, VCR_14', '[ETSI TS 119 602]', '[CIR 2024/2979 amended] Annex II'];
+const COMMON_REFERENCES = ['[ARF] Annex 2, PPNot_05, VCR_13, VCR_14', '[ETSI TS 119 602]'];
 const referencesOf = (format: FormatWording, ...extra: string[]) => [
   ...(format === sdJwtVc ? TOKEN_REFERENCES.jwt : TOKEN_REFERENCES.cwt),
   ...extra,
   ...COMMON_REFERENCES,
+  coreFunctions.statusListToken(format.credentialFormat),
 ];
 
 /** `x5c` or `x5chain`. */
@@ -330,28 +334,135 @@ const statusListToken = (format: FormatWording) => {
   ];
 };
 
+/**
+ * `RP_PP_SM_Revocation_020_UF` to `_024_UF`: the certificate and signature variations of the coverage audit of
+ * 2026-12-17 (catalogue section 8.6). They were written after the baseline was fixed and are listed beyond it
+ * (RevocationPolicy.ts).
+ */
+export const auditStatusListToken = (format: FormatWording) => {
+  const name = tokenFormat(format);
+  const tokenControl = testCaseId('PP', 'SM', 'Revocation', 1, format.letter);
+  const base = {
+    profile: [format.profile, ics.checksPidRevocation],
+    technology: [format.technology, format.statusListTechnology],
+    // Gated by the positive test case of the Status List Token (`RP_PP_SM_Revocation_001`: accepted, and the list
+    // retrieved), as the test cases of RevocationTime.ts and RevocationPath.ts are.
+    preconditions: [...preconditions.base, preconditions.control(tokenControl), preconditions.freshStatusList],
+    control: tokenControl,
+  };
+  const id = (number: number, unhappyFlow = true) => testCaseId('PP', 'SM', 'Revocation', number, format.letter, unhappyFlow);
+  const faulty = (jwt: FaultId[], cwt: FaultId[]) =>
+    (format === sdJwtVc ? jwt : cwt).map((fault) => step({ ...presentationStep.statusListFault(fault), expect: nostat() }));
+  return [
+    defineTestCase({
+      id: id(20),
+      ...base,
+      relevancy: relevancy.genericRequired,
+      objective: `Verify that the Relying Party does not use a Status List Token in ${name} format whose signer certificate carries a signature that the key of the trust anchor does not verify.`,
+      references: referencesOf(format, '[RFC5280] section 6.1.3', '[HAIP] section 6.1'),
+      steps: faulty(
+        ['status-list.signer-certificate-bitflip', 'status-list.signer-lookalike-ca'],
+        ['status-list-cwt.signer-certificate-bitflip', 'status-list-cwt.signer-lookalike-ca'],
+      ),
+      comments: [
+        'In both steps the certificate names the trust anchor of the valid signer as its issuer, and the token is validly signed with the key of the certificate. In step 1 the certificate is the valid one with a corrupted signature; in step 2 another CA with the subject name of the anchor signed it, so only the signature on the certificate shows that the anchor did not issue it ([RFC5280] section 6.1.3 (a)(1)).',
+        ...NOSTAT_COMMENTS,
+      ],
+    }),
+    defineTestCase({
+      id: id(21),
+      ...base,
+      relevancy: relevancy.genericRequired,
+      objective: `Verify that the Relying Party does not use a Status List Token in ${name} format signed with a key other than the one its certificate chain certifies${format === sdJwtVc ? ', whatever key or key reference its header offers besides `x5c`' : ''}.`,
+      references: referencesOf(format, '[HAIP] section 6.1', ...(format === sdJwtVc ? ['[RFC7515] section 4.1.2, 4.1.3', '[RFC8725] section 3.10'] : [])),
+      steps:
+        format === sdJwtVc
+          ? [
+              ...faulty(['status-list.other-key', 'status-list.other-key-jwk'], []),
+              step({ ...presentationStep.statusListFault('status-list.other-key-jku'), expect: all(nostat(), keyFetchRecorded()) }),
+            ]
+          : faulty([], ['status-list-cwt.other-key']),
+      comments: [
+        `The signature is a valid \`ES256\` signature and ${x5(format)} carries the valid certificate chain of the signer: only the key differs. [HAIP] section 6.1: "The public key used to validate the signature on the Status List Token MUST be included in the \`x5c\` JOSE header of the Token."`,
+        ...(format === sdJwtVc
+          ? [
+              'The URL of the key reference in step 3 is one of the Test Status Provider (the status list URI followed by `/key`), which serves nothing there and logs every request. Whether the Relying Party requested it is recorded without a verdict: [RFC8725] section 3.10 warns against blindly following `jku`, and no specification forbids the request.',
+            ]
+          : []),
+        ...NOSTAT_COMMENTS,
+      ],
+    }),
+    defineTestCase({
+      id: id(22),
+      ...base,
+      relevancy: relevancy.genericRequired,
+      objective: `Verify that the Relying Party does not use a Status List Token in ${name} format whose signature is ${format === sdJwtVc ? 'empty while its header' : 'empty or `nil` while its protected header'} keeps the signature algorithm.`,
+      references: referencesOf(format, format === sdJwtVc ? '[RFC7515] section 5.2, 7.1' : '[RFC9052] section 4.2, 4.4'),
+      steps: faulty(['status-list.signature-empty'], ['status-list-cwt.signature-empty', 'status-list-cwt.signature-nil']),
+      comments: [
+        `\`RP_PP_SM_Revocation_003${format.letter}_UF\` covers ${format === sdJwtVc ? 'the empty signature of an unsecured token (`alg` `none`) and ' : ''}a bare status list; here the header is that of the valid token.`,
+        ...NOSTAT_COMMENTS,
+      ],
+    }),
+    defineTestCase({
+      id: id(23),
+      ...base,
+      relevancy: relevancy.genericRequired,
+      objective: `Verify that the Relying Party does not use a Status List Token in ${name} format ${format === sdJwtVc ? 'whose header or payload carries a member name twice' : 'whose protected header carries a label twice'}.`,
+      references: referencesOf(format, ...(format === sdJwtVc ? ['[RFC7515] section 4', '[RFC7519] section 4', '[RFC8259] section 4'] : ['[RFC9052] section 3'])),
+      steps: faulty(['status-list.duplicate-alg', 'status-list.duplicate-sub'], ['status-list-cwt.duplicate-label']),
+      comments: [
+        format === sdJwtVc
+          ? '[RFC7515] section 4 and [RFC7519] section 4 let a parser either reject duplicate member names or use the lexically last one. The last value of each duplicate is the wrong one (`alg` `none`, the `sub` of another status list), so both conforming behaviours refuse the token; a parser that keeps the first value uses it.'
+          : '[RFC9052] section 3: "Labels in each of the maps MUST be unique. When processing messages, if a label appears multiple times, the message MUST be rejected as malformed." Both entries hold the same value and the signature covers the bytes as served, so only the repeated label is wrong.',
+        ...NOSTAT_COMMENTS,
+      ],
+    }),
+    defineTestCase({
+      id: id(24),
+      ...base,
+      relevancy: relevancy.genericOptional,
+      objective: `Record whether the Relying Party uses a Status List Token in ${name} format whose ${x5(format)} header also carries the certificate of the trust anchor.`,
+      references: referencesOf(format, '[HAIP] section 6.1'),
+      steps: [step({ ...presentationStep.statusListFault(format === sdJwtVc ? 'status-list.anchor-in-chain' : 'status-list-cwt.anchor-in-chain'), expect: recorded() })],
+      comments: [
+        `Informational (catalogue section 8.6): [HAIP] section 6.1 says "The X.509 certificate of the trust anchor MUST NOT be included in the \`x5c\` JOSE header of the Status List Token", which binds the party that builds the token${format === sdJwtVc ? '' : ', and has no rule for the `x5chain` of a token in CWT format'}. No sentence found requires the Relying Party to refuse such a token; its chain still ends in the anchor the Relying Party trusts for the status lists of the issuer. \`RP_PP_SM_Revocation_012${format.letter}_UF\` covers a chain that ends in a root the Relying Party does not trust.`,
+        comments.flow,
+      ],
+    }),
+  ];
+};
+
+export const IDENTIFIER_LIST_REFERENCES = [
+  '[ISO/IEC 18013-5 ed2]',
+  '[RFC8392] section 7.2',
+  '[ARF] Annex 2, PPNot_05, VCR_11, VCR_12, VCR_14',
+  '[ETSI TS 119 602]',
+  coreFunctions.identifierList,
+];
+
+/**
+ * `RP_PP_SM_Revocation_032`, the positive test case of the identifier list in this class, is the positive control of
+ * `_030_UF`. It is defined beyond the baseline (RevocationPolicy.ts); the controller adds a control to every selection.
+ */
+export const IDENTIFIER_LIST_CONTROL = testCaseId('PP', 'SM', 'Revocation', 32);
+
 const identifierList = defineTestCase({
   id: testCaseId('PP', 'SM', 'Revocation', 30, '', true),
   relevancy: relevancy.specificRequired,
   objective:
     'Verify that the Relying Party does not use an identifier list in CWT format that is badly signed, expired or signed by an untrusted signer.',
-  references: [
-    '[ISO/IEC 18013-5 ed2]',
-    '[RFC8392] section 7.2',
-    '[ARF] Annex 2, PPNot_05, VCR_11, VCR_12, VCR_14',
-    '[ETSI TS 119 602]',
-    '[CIR 2024/2979 amended] Annex II',
-  ],
+  references: IDENTIFIER_LIST_REFERENCES,
   profile: [mdoc.profile, ics.checksPidRevocation],
   technology: [mdoc.technology, technology.identifierListCwt],
   preconditions: [
     ...preconditions.base,
-    preconditions.control(positiveControlOf(mdoc)),
+    preconditions.control(IDENTIFIER_LIST_CONTROL),
     preconditions.freshStatusList,
     preconditions.identifierList,
     preconditions.identifierListOmits,
   ],
-  control: positiveControlOf(mdoc),
+  control: IDENTIFIER_LIST_CONTROL,
   steps: (['identifier-list.signature-bitflip', 'identifier-list.exp-past', 'identifier-list.signer-ca-x'] as const).map((fault) =>
     step({ ...presentationStep.identifierListFault(fault), expect: nostat() }),
   ),

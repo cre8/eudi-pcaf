@@ -8,7 +8,7 @@ Verify that the Relying Party rejects a credential in mdoc format whose certific
 
 - [ISO/IEC 18013-5] section 9.1.2, 9.3.1
 - [ARF] Annex 2, OIA_12
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-04
 
 ## Profile applicability
 
@@ -30,7 +30,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is signed by a document signer certificate issued by `CA-X`, and the `x5chain` of its `IssuerAuth` carries that certificate followed by the self-signed certificate of `CA-X`.
+1. Perform a presentation for `default_query_pid` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_pid` that differs from it only in that it is signed by a document signer certificate issued by `CA-X` for `PP-A`, and the `x5chain` of its `IssuerAuth` carries that certificate followed by the self-signed certificate of `CA-X`.
 
 ## Expected results
 

@@ -130,6 +130,9 @@ importers:
       '@eudi-pcaf/core':
         specifier: workspace:*
         version: link:../core
+      '@owf/x509':
+        specifier: ^0.7.0
+        version: 0.7.0
       '@xmldom/xmldom':
         specifier: ^0.9.12
         version: 0.9.12

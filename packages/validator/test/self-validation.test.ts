@@ -5,6 +5,7 @@ import {
   DEFAULT_PID_CLAIMS,
   generateEcKeyPair,
   issuePidSdJwtVc,
+  issueSdJwtVc,
   type LoteListId,
   PID_VCT,
   presentSdJwtVc,
@@ -154,12 +155,51 @@ describe('PID SD-JWT VC and Status List Token builders', () => {
   });
 });
 
+// SD-JWT VC draft 28, section 2.2.2.2: "a Holder or Verifier treats an SD-JWT VC as being of a given type, if that type
+// is the vct value or one of the values of the aka_vcts array".
+describe('type matching with aka_vcts', () => {
+  const DOMESTIC = 'urn:eudi:pid:de:1';
+  const present = async (claims: Record<string, unknown>) => {
+    const issuer = pki.entities['PP-A'];
+    const uri = status.allocate('self-validation');
+    status.register(uri, await buildStatusListTokenJwt({ signer: issuer.signers.revocation, issuer: issuer.issuerUri, uri, statuses: Array.from({ length: 128 }, () => 0) }));
+    const credential = await issueSdJwtVc({
+      signer: issuer.signers.issuance,
+      issuer: issuer.issuerUri,
+      holderPublicJwk: holder.publicJwk,
+      status: { uri, idx: 7 },
+      vct: DOMESTIC,
+      claims: { ...DEFAULT_PID_CLAIMS, ...claims },
+      // `aka_vcts` stays in the issuer-signed JWT: section 2.2.2.3 forbids it in a Disclosure.
+      disclosureFrame: { _sd: Object.keys(DEFAULT_PID_CLAIMS) },
+    });
+    return presentSdJwtVc(credential.compact, { holderPrivateKey: holder.privateKey, disclose: ['family_name', 'given_name', 'birthdate'], audience: AUDIENCE, nonce: NONCE });
+  };
+
+  it('a credential of another vct that names the requested type in aka_vcts is of the requested type', async () => {
+    await trust.refresh();
+    const result = await validate(await present({ aka_vcts: [PID_VCT] }));
+    expect(result.failures).toEqual([]);
+    expect(result.valid).toBe(true);
+  });
+
+  it('without aka_vcts, or with an aka_vcts that does not name the requested type or is no array of strings, it fails format', async () => {
+    await trust.refresh();
+    for (const claims of [{}, { aka_vcts: ['urn:eudi:pid:fr:1'] }, { aka_vcts: PID_VCT }, { aka_vcts: [PID_VCT, 1] }]) {
+      const result = await validate(await present(claims));
+      expect(result.failed, JSON.stringify(claims)).toBe('format');
+      expect(result.checks.find((c) => c.check === 'format')?.detail).toMatch(/vct urn:eudi:pid:de:1 was not requested/);
+    }
+  });
+});
+
 // Beyond the fault catalogue (faults.test.ts): the reference validator discriminates issuers, status and key binding.
 describe('reference validator discriminates', () => {
   it.each([
     ['a revoked status', { statusValue: 1 }, {}, 'status'],
     ['an issuer that is on no list (PP-C)', { issuer: 'PP-C' }, {}, 'issuer-trust'],
     ['an issuer whose anchor has expired (PP-E)', { issuer: 'PP-E' }, {}, 'issuer-trust'],
+    ['an issuer whose anchor is not yet valid (PP-F)', { issuer: 'PP-F' }, {}, 'issuer-trust'],
     ['an issuer whose PID/Issuance service is withdrawn (PP-W)', { issuer: 'PP-W' }, {}, 'issuer-trust'],
     ['a KB-JWT for another nonce', {}, { nonce: 'other' }, 'key-binding'],
     ['a KB-JWT for another audience', {}, { audience: 'x509_hash:other' }, 'key-binding'],

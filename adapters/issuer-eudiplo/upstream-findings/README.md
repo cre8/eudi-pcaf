@@ -1,9 +1,11 @@
 # Prepared upstream issues for EUDIPLO as PID Provider
 
 Issue texts for the known findings in [`../known-findings.yaml`](../known-findings.yaml). Each file is one issue for
-`EUDIPLO/eudiplo`: the first heading is the title, the rest is the body. All of them were filed on 2026-11-21 and
-2026-11-22, and all were fixed on EUDIPLO's main by 2026-11-22: the table links the issues, and the texts are removed. A
-new finding gets its text here first and is filed once the maintainer agrees.
+`EUDIPLO/eudiplo`: the first heading is the title, the rest is the body. The findings of the spec review were filed on
+2026-11-21 and 2026-11-22, and all were fixed on EUDIPLO's main by 2026-11-22: the table links the issues, and the texts
+are removed. A new finding gets its text here first and is filed once the maintainer agrees; the text of an open issue
+stays, as it was filed, and names the issue in its first line. The findings of the run of 2026-12-18 were filed that day
+as EUDIPLO/eudiplo#1948 to #1951 and are open.
 
 All findings were reviewed against the primary specifications and EUDIPLO's source at `ae0792a` on 2026-11-20 (spec
 review of the EUDIPLO findings). Each text names the specification version it quotes and says whether the requirement
@@ -12,13 +14,14 @@ profile`: ARF, TS3, PID Rulebook), in which case EUDIPLO conforms to the base sp
 wrong were removed with their texts; findings without a specification MUST are no longer FAILs, and the texts kept for
 them are in [`suggestions/`](suggestions), labelled as hardening suggestions or questions.
 
-The findings were found against `ghcr.io/eudiplo/eudiplo@sha256:1a1f53b77b69cfeaf573f6950de6a70947b909181654a6de252f8207e1b138a7`
+The findings of the spec review were found against `ghcr.io/eudiplo/eudiplo@sha256:1a1f53b77b69cfeaf573f6950de6a70947b909181654a6de252f8207e1b138a7`
 (`9.1.0-main.ae0792a`, the reference image until 2026-11-23), and their source links point to revision
 `ae0792a98991c28607879c2291d26b26b9ee9817`. On 2026-11-23 the reference image moved to
 `ghcr.io/eudiplo/eudiplo@sha256:ab07b8101f19debaa1382a75202101cdd82d1698947c04efd4e8d9ccb862ee02`
-(`10.0.0-main.7586139`, [`../reference.env`](../reference.env)): the full issuer suite against it passes every test case
-below, and their entries are removed from the findings list. The `E` variant of `AP_WS_SM_ClientAttestation_016_UF`
-still failed (see the last column); it went with the test case, which is PID only since 2026-11-23.
+(`10.0.0-main.7586139`, [`../reference.env`](../reference.env)): the full issuer suite against it passed every test case
+of EUDIPLO/eudiplo#1618 to #1626 below, and their entries are removed from the findings list. The `E` variant of
+`AP_WS_SM_ClientAttestation_016_UF` still failed (see the last column); it went with the test case, which is PID only
+since 2026-11-23. The issues from EUDIPLO/eudiplo#1847 on are open and have their entries in the findings list.
 
 | Issue | Basis | Test cases | Fixed by (EUDIPLO main, 7586139) |
 | --- | --- | --- | --- |
@@ -32,6 +35,11 @@ still failed (see the last column); it went with the test case, which is PID onl
 | [EUDIPLO/eudiplo#1625](https://github.com/EUDIPLO/eudiplo/issues/1625) | profile (ARF WUA_10a; issue 27, not part of the review) | `AP_WS_MS_Metadata_008`, `_100`, `_101`, `AP_WS_SM_KeyAttestation_102`, `_103` | [#1637](https://github.com/EUDIPLO/eudiplo/pull/1637) |
 | [EUDIPLO/eudiplo#1626](https://github.com/EUDIPLO/eudiplo/issues/1626) | profile (ARF EDP_11; issue 27, not part of the review) | `AP_WS_SM_Revocation_102` | [#1642](https://github.com/EUDIPLO/eudiplo/pull/1642) |
 | [EUDIPLO/eudiplo#1650](https://github.com/EUDIPLO/eudiplo/issues/1650) | confirmed (OpenID4VCI 1.0 Appendix C.2), regression on `main` since `641b548` (#1636); worked around in the adapter (`mdocField` in `src/subjects.ts`), so no test case shows it | every `MD` variant on `main` before the workaround (`unknown_credential_configuration`) | open |
+| [EUDIPLO/eudiplo#1847](https://github.com/EUDIPLO/eudiplo/issues/1847) ([text](authorization-details-unknown-falls-back-to-offer.md)) | confirmed (RFC 9396 §5, OpenID4VCI 1.0 §5.1.1), regression on `main` since `5e3d99d` (#1783). The reference image issues the access token too and refuses only the credential request, which the suite counted as the rejection until the audit corrections of 2026-12-17 (issuer catalogue section 8.4); it fails the step since | `PP_WS_IA_AuthorizationCode_006_UF` step 1 (and its `AP_*` form) | open |
+| [EUDIPLO/eudiplo#1948](https://github.com/EUDIPLO/eudiplo/issues/1948) ([text](attestation-chain-ca-constraints-not-checked.md)) | confirmed (RFC 7515 §4.1.6, RFC 5280 §4.2.1.9, §6.1.4 (k), (l), (n); TS3 §2.2.1.2, §2.2.2.2). Observed against the reference image (`10.0.0-main.7586139`) on 2026-12-18: a wallet attestation or a key attestation whose signing certificate stands under an intermediate certificate with `cA` false, without `keyCertSign`, or below a `pathLenConstraint` of 0 is accepted and the credential issued. `assertCertificatePathConstraints` exists and is called for the verifier's credential paths only | `PP_WS_SM_ClientAttestation_020_UF` steps 6 to 8, `PP_WS_SM_KeyAttestation_017_UF` steps 6 to 8 (and their `AP_*` forms in `Q`, `PB`, `E`) | open |
+| [EUDIPLO/eudiplo#1949](https://github.com/EUDIPLO/eudiplo/issues/1949) ([text](wallet-attestation-without-client-status-accepted.md)) | profile (TS3 1.5 §2.3.2, §2.4.1, §2.4.3; ARF ISSU_21, WUA_25). Observed against the reference image (`10.0.0-main.7586139`) on 2026-12-18: in `strict` mode a wallet attestation without `client_status`, or a key attestation without `key_storage_status`, gets the PID. OpenID4VCI 1.0 Appendix D.1 and E leave the status optional | `PP_WS_SM_ClientAttestation_027_UF` step 1, `PP_WS_SM_KeyAttestation_020_UF` step 1 (and their `AP_*` forms in `Q`, `PB`, `E`, which declare ICS-18 `reject`) | open |
+| [EUDIPLO/eudiplo#1950](https://github.com/EUDIPLO/eudiplo/issues/1950) ([text](client-attestation-pop-without-iss-accepted.md)) | confirmed (Attestation-Based Client Auth draft 07 §5.2, §9 items 3 and 13; draft 08 removed the claim). Observed against the reference image (`10.0.0-main.7586139`) on 2026-12-18: a PoP without `iss` is accepted; the check is left to `@openid4vc/oauth2` 0.10.0, where the claim is optional | `PP_WS_SM_ClientAttestation_025_UF` step 4 (and its `AP_*` form) | open |
+| [EUDIPLO/eudiplo#1951](https://github.com/EUDIPLO/eudiplo/issues/1951) ([text](credential-request-malformed-json-framework-error-body.md)) | confirmed, minor (OpenID4VCI 1.0 §8.3.1.2). Observed against the reference image (`10.0.0-main.7586139`) on 2026-12-18: a credential request with truncated JSON is refused with HTTP 400 and the framework body `"error":"Bad Request"` instead of `invalid_credential_request` | `PP_WS_SH_Encoding_001_UF` step 1, `PP_WS_SH_Encoding_006_UF` step 3 (and their `AP_*` forms) | open |
 
 The `AP_*` variants of the `PP_*` test cases above (issue 27) share their text and basis.
 
@@ -40,7 +48,10 @@ Suggestions and questions (not conformance findings, no FAIL in the suite):
 | File | Test cases (informational or `POLICY`) |
 | --- | --- |
 | [suggestions/client-attestation-pop-jti-replay.md](suggestions/client-attestation-pop-jti-replay.md) | `PP_WS_SM_ClientAttestation_009_UF` step 4 (INFO) |
+| [suggestions/dpop-unsecured-proof-error-code.md](suggestions/dpop-unsecured-proof-error-code.md) (not sent; found against `10.0.0-main.7586139` on 2026-12-18) | `PP_WS_SM_TokenBinding_014_UF` step 2, `PP_WS_IA_Reissuance_010_UF` step 3 (`invalid_dpop_proof` or `invalid_request`) |
 | [suggestions/sd-jwt-salt-length.md](suggestions/sd-jwt-salt-length.md) | `PP_WS_SM_IssuerIntegrity_006` (SD; salt length recorded) |
+| [suggestions/wallet-attestation-rs256-accepted.md](suggestions/wallet-attestation-rs256-accepted.md) (not sent; found against `10.0.0-main.7586139` on 2026-12-18) | `PP_WS_SM_ClientAttestation_021_UF` step 2 (INFO) |
+| [suggestions/key-attestation-rs256-accepted.md](suggestions/key-attestation-rs256-accepted.md) (not sent; found against `10.0.0-main.7586139` on 2026-12-18) | `PP_WS_SM_KeyAttestation_018_UF` step 3 (INFO) |
 | [suggestions/trust-list-last-known-good.md](suggestions/trust-list-last-known-good.md) | `PP_Inf_SM_TrustMechanisms_004_UF` (`POLICY` ICS-15.invalid_version) |
 
 Removed after the review, because the test was wrong: the WIA/KA service anchor text (`PP_WS_SM_ClientAttestation_006_UF`,

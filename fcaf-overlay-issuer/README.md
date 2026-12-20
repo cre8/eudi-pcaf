@@ -4,7 +4,7 @@ Draft. This overlay adds a **PID Provider** System Under Test to the EU Function
 
 ## Base
 
-The overlay is laid over the content branch `submitted` of `eu-digital-identity-wallet/eudi-doc-functional-conformance-assessment` at commit `0ed4ab1` (2026-10-16) **with the Relying Party overlay**: copy `../fcaf-overlay/docs/fcaf/` and then `docs/fcaf/` over the `docs/fcaf/` of that branch. Its copies of the four modified FCAF pages contain the Relying Party additions too.
+The overlay is laid over the content branch `submitted` of `eu-digital-identity-wallet/eudi-doc-functional-conformance-assessment` at commit `570dcf9` (2026-12-17) **with the Relying Party overlay**: copy `../fcaf-overlay/docs/fcaf/` and then `docs/fcaf/` over the `docs/fcaf/` of that branch. Its copies of the four modified FCAF pages contain the Relying Party additions too.
 
 ## Contents
 
@@ -23,7 +23,7 @@ Modified copies of existing files (the Relying Party overlay's copy plus additio
 | Path | Change |
 | --- | --- |
 | `docs/fcaf/defaults.md` | Appends the section "PID Provider testing": test roles, trust configuration, Wallet Units `CW-1`, `CW-2`, `CW-B` and subjects `SUBJ-1`, `SUBJ-2`, `default_configuration_PP_1`, observation and expected result codes |
-| `docs/fcaf/references.md` | Adds the reference keys the issuer test cases cite that the FCAF and the Relying Party overlay do not define |
+| `docs/fcaf/references.md` | Adds the reference keys the issuer test cases cite that the FCAF and the Relying Party overlay do not define. The SD-JWT VC citations use `[SD-JWT VC draft-28]`, which the Relying Party overlay defines: the issuer test cases follow draft-ietf-oauth-sd-jwt-vc-28 of 30 November 2026, the latest draft, not the draft-13 the FCAF pins under `[SD-JWT VC]` ([../fcaf-overlay/README.md](../fcaf-overlay/README.md), "SD-JWT VC version"; issuer catalogue section 8.11) |
 | `docs/fcaf/.nav.yml` | Adds the PID Provider SUT and the Provider ICS to the navigation |
 | `docs/fcaf/suts/index.md` | Mentions the draft PID Provider SUT |
 
@@ -45,15 +45,19 @@ renders both overlays; `pnpm fcaf:render --check` and `pnpm test` fail when the 
 
 ## Lint
 
-`scripts/fcaf-lint.sh` lays both overlays over `submitted`, applies both lint patches and lints every `RP_*` and `PP_*` test case. Every check blocks, except one that the issuer definitions do not satisfy yet and that is reported as a warning (`ISSUER_LINT_WARN`, default `FC100`), an advisory check of the FCAF lint, not in its default blocking set:
+`scripts/fcaf-lint.sh` lays both overlays over `submitted`, applies both lint patches and lints every `RP_*`, `PP_*` and `AP_*` test case. Every check blocks, except one for the issuer test cases only, which is reported as a warning (`ISSUER_LINT_WARN`, default `FC100`); `LINT_WARN`, for both suites, is empty by default. `FC100` and `FC105` to `FC108` are advisory checks of the FCAF lint, not in its default blocking set:
 
-- `FC100`: most issuer test cases cite only [ARF] Annex 2, OpenID4VCI, HAIP and other specifications, and no `[CIR …]` or `[ETSI …]` item that anchors the test in the EUDI profile, as the Relying Party test cases do with `[CIR 2024/2982 amended]` and `[CIR 2024/2979 amended]`. Which Implementing Regulation anchors issuance needs deciding before the definitions can cite it.
+- `FC100`: 73 issuer test cases cite only [ARF] Annex 2, OpenID4VCI, SD-JWT VC and other specifications, and no `[CIR …]` or `[ETSI …]` item that anchors the test in the EUDI profile. The others cite the article and the point of the annex that states the interface or the object their area exercises, which is not every expected result of each test case (issuer catalogue section 0, `packages/issuer-definitions/src/regulation.ts`): `[CIR 2024/2982 amended]` Article 4 with Annex I for the issuance protocol, `[CIR 2024/2979 amended]` Article 6(2) with Annex Ib for the WIA and the KA, and Article 8 with Annex II for the issued credential and its status. The 73 have no such provision and get no item only to pass the check: the PID and attestation data model (`PP_WS_DM_PidSdJwt`, `_PidMdoc`, `_Portrait`, `AP_WS_DM_Rulebook_100`, `_101`, `_103` to `_107`; 25), unlinkability (`*_WS_SM_Unlinkability`; 10), the trust lists (`*_Inf_SM_TrustMechanisms_002_UF`, `_003`, `_007`, `_008`; 8), revocation chaining, the events that revoke and suspension (`PP_WS_SM_Revocation_005` to `_010`, `AP_WS_SM_Revocation_005`, `_008` to `_010` and `_100` to `_103`; 14), the anchor, `bits` and size of a status list (`*_RP_SM_Revocation_002` to `_004`; 6), the signing certificate, advertised algorithm and `iss` (`*_WS_SM_IssuerIntegrity_004`, `_007`, `_008`; 6) and the declared validity period (`*_WS_SM_Validity_004`, `_005`; 4), with `*` for `PP` and `AP`.
 
-Once the definitions cite such an anchor, remove the code from `ISSUER_LINT_WARN`.
+- `FC105` to `FC108`, which the FCAF lint has had since December 2026 (`site` at `b0d0e32`), have no finding and are enforced: `PP_WS_MS_Metadata_004` and `_009`, `AP_WS_MS_Metadata_004`, `_009` and `_102` cite `[ETSI TS 119 472-3]` with the requirement identifiers and with `[CIR 2024/2982 amended]` Article 4(1) and Annex I, the regulation whose annex applies it.
+
+State of the working tree of 2026-12-18: 460 test case pages (233 `PP_*`, 227 `AP_*`) from 1,318 definitions, no blocking finding, 73 warnings (`FC100`).
+
+Once every definition cites such an anchor, remove the code from `ISSUER_LINT_WARN`.
 
 ## Open points before an upstream pull request
 
 1. Agreement with the FCAF maintainers on adding a PID Provider SUT and its classes `PP_WS`, `PP_RP`, `PP_Inf` (issuer catalogue section 8.2).
-2. The EUDI anchors of the issuer test cases (`FC100` above).
+2. The EUDI anchors of the 73 issuer test cases without one (`FC100` above).
 3. A variant format of the FCAF: the methodology knows variant letters in the ID, the issuer suite expands variants from one ID.
 4. Attestation Providers (`AP_*`): a SUT of their own or a category variant of this one.

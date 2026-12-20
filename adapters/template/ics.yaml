@@ -26,6 +26,14 @@ RP.P.11: 1048576  # largest Authorization Response it accepts, bytes
 RP.P.12: Reject  # a PID whose administrative expiry date has passed: Reject or Accept
 RP.P.13: "Yes"  # rejects an SD-JWT VC whose signing certificate does not name its iss
 RP.P.14: "Yes"  # rejects an mdoc whose IssuerAuth declares ES384 over a P-256 document signer key
+RP.P.15: "No"   # accepts credentials whose digests use SHA-384 or SHA-512 (_sd_alg sha-384, sha-512; MSO digestAlgorithm SHA-384, SHA-512)
+RP.P.16: "No"   # accepts an mdoc IssuerAuth and device signature under COSE -9 (ESP256)
+RP.P.17: "No"   # sets multiple to true in a credential query (the adapter then configures default_query_pid_multiple)
+RP.P.18: "No"   # uses claim_sets in a credential query (the adapter then configures default_query_pid_claim_sets)
+RP.P.19: "No"   # sends transaction_data of a type that returns its hashes in the KB-JWT of an SD-JWT VC (the adapter then configures default_query_pid_transaction_data)
+RP.P.20: "No"   # encrypts the request object for a wallet that posts an encryption key in wallet_metadata to request_uri
+RP.P.21: "No"   # applies T_skew also to time values that are not JWT claims: MSO validityInfo, the expiration time of a CWT Status List Token and of an identifier list
+RP.P.22: "No"   # uses null in a claims path of a DCQL query (the adapter then configures default_query_pid_nationalities_all)
 
 # Revocation
 RP.R.1: "Yes"   # checks the revocation status of PIDs
@@ -42,4 +50,4 @@ RP.R.9: "Yes"   # checks the revocation status of QEAAs, PuB-EAAs and non-qualif
 RP.T.1: PT1H    # trust list refresh interval T_refresh
 RP.T.2: PT0S    # grace period after NextUpdate; during it the result carries the flag trust-list-stale
 RP.T.3: "No"    # Yes when RP.T.2 is longer than zero
-RP.T.4: Keep    # after a version whose seal fails: Keep the last valid version, or Discard and use none
+RP.T.4: Keep    # after a version it must not use (seal or signature fails), or that cannot be retrieved or read: Keep the last valid version, or Discard and use none

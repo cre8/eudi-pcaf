@@ -7,6 +7,7 @@ Verify that the registration certificate's `entitlement` matches the Provider's 
 ## References
 
 - [ARF] Annex 2, RPRC_15, RPRC_23, ISSU_24a, ISSU_24b, Reg_10e
+- [CIR 2024/2982 amended] Article 4(1), Annex I point 2 ISS-MDATA-REG_CERT-4.2.3-04, clause 4.2.3 ISS-MDATA-REG_CERT-4.2.3-01, ISS-MDATA-REG_CERT-4.2.3-05, ISS-MDATA-REG_CERT-4.2.3-06
 
 ## Profile applicability
 
@@ -30,7 +31,7 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends two requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
+1. The Conformance Wallet runs `SCN-M`: it takes the Credential Issuer identifier from an offer the adapter creates, fetches the Credential Issuer metadata from `/.well-known/openid-credential-issuer` inserted before the path of that identifier, once as JSON and once with `Accept: application/jwt`, the metadata of every Authorization Server it names, sends ten requests to the nonce endpoint, and fetches `/.well-known/openid-configuration` under the identifier as a probe.
 
 ## Expected results
 

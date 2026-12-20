@@ -8,6 +8,7 @@ Record how the PID Provider treats a key proof whose `iss` differs from the `cli
 
 - [OpenID4VCI] Appendix F.1
 - [OpenID4VCI] Appendix F.4
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-02, CRED-REQ-PROC-4.6.2.1-03, CRED-REQ-PROC-4.6.2.1-05
 
 ## Profile applicability
 
@@ -34,7 +35,7 @@ EUDI_generic | EUDI_optional
 
 ## Test Scenario
 
-1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the `iss` claim of its key proof is `other-wallet-unit` instead of the `client_id`.
+1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format (authorization code flow with PAR and PKCE). `CW-1` runs `SCN-I`: pushed authorization request with WIA, PoP and DPoP proof, authorization request (the adapter authenticates `SUBJ-1`), token request with WIA, PoP and DPoP proof, nonce request, credential request with an `openid4vci-proof+jwt` that carries the KA in its `key_attestation` header, all valid except that the `iss` claim of its key proof is `other-wallet-unit` instead of the `client_id`.
 
 ## Expected results
 

@@ -5,7 +5,7 @@
 import { type DcqlQuery, type FaultId, faultInfo, type PresentationAction } from '@eudi-pcaf/core';
 import { type CborMap, decodeCbor, decodeEmbedded, encodeCbor, type Tagged } from './cbor';
 import { base64url } from './crypto';
-import { encodeDeviceResponse, requestedElements } from './mdoc';
+import { encodeDeviceResponse, PID_NAMESPACE, requestedElements } from './mdoc';
 import type { HeldCredential, RequestedClaims } from './presentation';
 import { type ForgedCredential, forgePresentation, type StepForgeContext } from './step';
 
@@ -24,14 +24,44 @@ export function credentialQueryOf(query: DcqlQuery, held: Pick<HeldCredential, '
   return found;
 }
 
-/** What a credential query asks for: the top-level claims of an SD-JWT VC to disclose, the elements of an mdoc. */
-export function requestedClaimsOf(credentialQuery: CredentialQuery): RequestedClaims {
+/**
+ * The claims of a credential query a Wallet returns from a credential that holds `available` (OpenID4VP 1.0 section
+ * 6.4.1): every claim without `claim_sets`; with it, the claims of the first option, in the Verifier's order of
+ * preference, that the credential can satisfy. Without `available`, or when it satisfies no option, the first option.
+ */
+export function selectedClaimsOf(credentialQuery: CredentialQuery, available?: RequestedClaims): NonNullable<CredentialQuery['claims']> {
+  const claims = credentialQuery.claims ?? [];
+  if (!credentialQuery.claim_sets?.length) return claims;
+  const has = (claim: (typeof claims)[number]) =>
+    !available ||
+    (credentialQuery.format === 'mso_mdoc'
+      ? (available.elements[String(claim.path[0])] ?? []).includes(String(claim.path[1]))
+      : available.disclose.includes(String(claim.path[0])));
+  const options = credentialQuery.claim_sets.map((option) => option.map((id) => claims.find((claim) => claim.id === id)));
+  const defined = options.filter((option): option is typeof claims => option.every(Boolean));
+  return defined.find((option) => option.every(has)) ?? defined[0] ?? claims;
+}
+
+/**
+ * What a credential query asks for: the top-level claims of an SD-JWT VC to disclose, the elements of an mdoc. With
+ * `claim_sets`, the claims of the option `selectedClaimsOf` selects for a credential that holds `available`.
+ */
+export function requestedClaimsOf(credentialQuery: CredentialQuery, available?: RequestedClaims): RequestedClaims {
+  const claims = selectedClaimsOf(credentialQuery, available);
   return {
-    disclose: [...new Set((credentialQuery.claims ?? []).map((claim) => String(claim.path[0])))],
-    elements: requestedElements(credentialQuery.claims),
-    paths: (credentialQuery.claims ?? []).map((claim) => claim.path),
+    disclose: [...new Set(claims.map((claim) => String(claim.path[0])))],
+    elements: requestedElements(claims),
+    paths: claims.map((claim) => claim.path),
   };
 }
+
+/** What the credential query of the other format asks for, for the `vp-token.other-format-…` faults: the claims of `default_query_pid`. */
+const OTHER_FORMAT_CLAIMS: Record<HeldCredential['format'], RequestedClaims> = {
+  'dc+sd-jwt': { disclose: ['family_name', 'given_name', 'birthdate'], elements: {} },
+  mso_mdoc: { disclose: [], elements: { [PID_NAMESPACE]: ['family_name', 'given_name', 'birth_date'] } },
+};
+
+const isOtherFormatFault = (fault: FaultId | undefined) => fault === 'vp-token.other-format-mdoc' || fault === 'vp-token.other-format-sd-jwt';
 
 /** Every claim a held credential can disclose: the names of its disclosures, or every element of every namespace. */
 export function allClaimsOf(held: HeldCredential): RequestedClaims {
@@ -74,7 +104,8 @@ export function mergeDeviceResponses(entries: string[]): string {
 export type PresentCredential = (held: HeldCredential, requested: RequestedClaims, primary: boolean) => Promise<string>;
 
 export interface BuiltVpToken {
-  vpToken: Record<string, string[]>;
+  /** An entry is an array of presentations, unless a `vp-token.entry-…` fault gave it another shape. */
+  vpToken: Record<string, unknown>;
   /** The presentation of the step's own credential (the first held credential), for evidence and replay. */
   presentation: string;
 }
@@ -88,20 +119,42 @@ export async function buildVpToken(query: DcqlQuery, held: HeldCredential[], pre
   if (fault && faultInfo(fault).point !== 'vp-token') throw new Error(`fault ${fault} does not apply to the vp_token`);
   const [first] = held;
   if (!first) throw new Error('no credential to present');
-  const vpToken: Record<string, string[]> = {};
+  const vpToken: Record<string, unknown> = {};
   const ids: string[] = [];
   let presentation = '';
   for (const [index, credential] of held.entries()) {
-    const credentialQuery = credentialQueryOf(query, credential);
-    if (vpToken[credentialQuery.id]) throw new Error(`two credentials answer the credential query ${credentialQuery.id}`);
-    const entry = await present(credential, requestedClaimsOf(credentialQuery), index === 0);
+    // A presentation in the other format than its credential query asks for: the first credential query, whatever its format.
+    const otherFormat = index === 0 && isOtherFormatFault(fault);
+    const credentialQuery = otherFormat ? query.credentials[0] : credentialQueryOf(query, credential);
+    if (!credentialQuery) throw new Error('the request has no credential query');
+    if (otherFormat && credentialQuery.format === credential.format) throw new Error(`fault ${fault} needs a credential query that asks for another format than ${credential.format}`);
+    const earlier = vpToken[credentialQuery.id] as string[] | undefined;
+    // Several credentials answer one credential query only when it sets `multiple` (OpenID4VP 1.0 section 6.1).
+    if (earlier && !credentialQuery.multiple) throw new Error(`two credentials answer the credential query ${credentialQuery.id}`);
+    const requested = otherFormat ? OTHER_FORMAT_CLAIMS[credential.format] : requestedClaimsOf(credentialQuery, credentialQuery.claim_sets ? allClaimsOf(credential) : undefined);
+    const entry = await present(credential, requested, index === 0);
     if (index === 0) presentation = entry;
-    vpToken[credentialQuery.id] = [entry];
-    ids.push(credentialQuery.id);
+    if (earlier) earlier.push(entry);
+    else {
+      vpToken[credentialQuery.id] = [entry];
+      ids.push(credentialQuery.id);
+    }
   }
   const firstId = ids[0] as string;
   switch (fault) {
     case undefined:
+    case 'vp-token.other-format-mdoc':
+    case 'vp-token.other-format-sd-jwt':
+      break;
+    // The entry of the first credential query in another JSON shape (OpenID4VP 1.0 section 8.1).
+    case 'vp-token.entry-string':
+      vpToken[firstId] = presentation;
+      break;
+    case 'vp-token.entry-empty':
+      vpToken[firstId] = [];
+      break;
+    case 'vp-token.entry-object':
+      vpToken[firstId] = [{ presentation }];
       break;
     case 'vp-token.entry-missing':
       if (ids.length < 2) throw new Error('vp-token.entry-missing needs a second credential, or the vp_token would be empty');

@@ -21,17 +21,28 @@ import {
   type StepDefinition,
   type TestBookItem,
   type TestCaseDefinition,
+  TRANSACTION_DATA_QUERY,
   type TrustListAction,
   type Verdict,
   controlsOf,
   durationMs,
 } from '@eudi-pcaf/core';
-import { base64url, credentialQueryOf, defaultEntitiesOf, forgePresentations, heldCredentialOf, requestAnchorKeyIds, trustedListEntitiesOf } from '@eudi-pcaf/forge';
+import {
+  allClaimsOf,
+  base64url,
+  credentialQueryOf,
+  defaultEntitiesOfList,
+  forgePresentations,
+  heldCredentialOf,
+  keyReferenceUri,
+  requestAnchorKeyIds,
+  selectedClaimsOf,
+} from '@eudi-pcaf/forge';
 import { DcApiShim, type DcApiOutcome, type DcApiRun } from '@eudi-pcaf/dc-api-shim';
 import { validateRequests } from '@eudi-pcaf/validator';
 import { writeReportHtml } from '@eudi-pcaf/report-viewer';
 import { ConformanceWallet, type DcApiAnswer, type HeldCredential, type PresentationEvidence } from '@eudi-pcaf/wallet';
-import { evaluate, worst } from './evaluate';
+import { boundaryVerdict, evaluate, worst } from './evaluate';
 import { type Harness, startHarness } from './harness';
 import { applicability, icsAnswer } from './ics';
 import { harnessInfo } from './info';
@@ -70,6 +81,11 @@ export interface StepRecord {
     requestFetch?: { url: string; status?: number };
   };
   statusLog: { url: string; at: string; status: number; method?: string; target?: string; headers?: Record<string, unknown> }[];
+  /**
+   * A step with a remote key reference (`KEY_FETCH`): the URL the reference names, at which the Test Status Provider
+   * serves nothing, and the requests it logged for it.
+   */
+  keyReference?: { url: string; requests: { at: string; status: number; method?: string }[] };
   trustLog?: { url: string; at: string; status: number; version?: number }[];
   /** A request step: the request checks over the captured requests. */
   requestChecks?: CheckResult[];
@@ -210,7 +226,9 @@ const matches = (id: string, pattern: string) =>
 
 /**
  * Selects the executable test cases and adds the positive controls they depend on, controls first (harness design
- * section 4.1). Text-only definitions are left out.
+ * section 4.1). A control may have a control of its own (the positive test case of an identifier list is gated by the
+ * positive control of the format), so the controls are added through every level and each test case comes after all of
+ * its controls; apart from that the order of the definitions is kept. Text-only definitions are left out.
  */
 export function selectTestCases(all: TestCaseDefinition[], only?: string[], testBook: TestBookItem[] = []): TestCaseDefinition[] {
   const definitions = all.filter(isExecutable);
@@ -219,13 +237,26 @@ export function selectTestCases(all: TestCaseDefinition[], only?: string[], test
     const textOnly = all.filter((d) => !isExecutable(d) && only.some((p) => matches(d.id, p)));
     throw new Error(`no executable test case matches ${only.join(', ')}${textOnly.length ? ` (text only: ${textOnly.map((d) => d.id).join(', ')})` : ''}`);
   }
-  for (const definition of [...selected]) {
+  // `selected` grows while it is walked, so the controls of the controls are added too.
+  for (const definition of selected) {
     const ids = controlsOf(definition);
     const controls = definitions.filter((d) => ids.includes(d.id));
     if (ids.length && controls.length === 0) throw new Error(`${definition.id}: control ${ids.join(' or ')} has no definition`);
     for (const control of controls) if (!selected.includes(control)) selected.push(control);
   }
-  return [...selected.filter((d) => !d.control), ...selected.filter((d) => d.control)];
+  // The number of control levels above a test case: 0 for a test case without control, 1 for one gated by such a test case, …
+  const depths = new Map<string, number>();
+  const depthOf = (definition: TestCaseDefinition, path: string[] = []): number => {
+    const known = depths.get(definition.id);
+    if (known !== undefined) return known;
+    if (path.includes(definition.id)) throw new Error(`the controls of ${definition.id} form a cycle: ${[...path, definition.id].join(' -> ')}`);
+    const controls = selected.filter((d) => controlsOf(definition).includes(d.id));
+    const depth = controls.length ? 1 + Math.max(...controls.map((c) => depthOf(c, [...path, definition.id]))) : 0;
+    depths.set(definition.id, depth);
+    return depth;
+  };
+  const levels = Math.max(0, ...selected.map((d) => depthOf(d)));
+  return Array.from({ length: levels + 1 }, (_, level) => selected.filter((d) => depthOf(d) === level)).flat();
 }
 
 /** Selects the test book items `only` names; all of them without `only`. */
@@ -364,12 +395,14 @@ interface TestCaseState {
   encryptionKeys: Map<number, NonNullable<PresentationEvidence['encryptionKey']>>;
   /** The `vp_token` entry the Conformance Wallet presented in each step, for `presentation.replay`. */
   presentations: Map<number, string>;
+  /** The `state` each step's request carried, by step number, for `response.state-other-transaction`. */
+  states?: Map<number, string>;
   /** Lists the test case changed, restored afterwards. */
   changedLists: Set<PublishableList>;
   /** The current entities of each changed list. */
   entities: Map<PublishableList, string[]>;
   /** A list retrieval still awaited, checked again after the next step. */
-  pendingRetrieval?: { record: StepRecord; list: PublishableList; version: number; publishedAt: Date; checks: number };
+  pendingRetrieval?: { record: StepRecord; list: PublishableList; version: number; publishedAt: Date; checks: number; anyAnswer?: boolean };
   /** Whether the Relying Party answered a request of this test case (a started presentation). */
   rpReached: boolean;
   /** The status list URI each step's credential referenced, by step number (`StatusListSpec.uriOfStep`). */
@@ -467,7 +500,7 @@ async function runStep(
         await runStart(step.run, flow, index, record, save, ctx, state);
         break;
       case 'trust-list':
-        await runTrustList(step.run, record, ctx, state);
+        await runTrustList(step, step.run, record, ctx, state);
         break;
       case 'request':
         await runRequest(step, step.run, flow, record, save, ctx, state);
@@ -581,9 +614,13 @@ async function runPresentation(
   // earlier step or names an endpoint the Test Status Provider does not serve (RP_PP_IA_Supportive).
   const allocate = () => ctx.harness.status.allocate(ctx.harness.env.runId);
   state.statusUris ??= new Map();
-  let preset = await presetStatusUri(action.statusList, state.statusUris, allocate);
+  // An mdoc that references an identifier list has no status list; the endpoint of the identifier list then decides.
+  const listEndpoint = action.statusList ?? (action.identifierList?.endpoint ? { endpoint: action.identifierList.endpoint } : undefined);
+  let preset = await presetStatusUri(listEndpoint, state.statusUris, allocate);
   // A combined presentation (UC_Presentation) forges every credential of the step; the first is the step's own, to
   // which its fault applies, and the first status list URI allocated is its own.
+  // The time values of the step's artifacts are set from this moment on (`boundaryVerdict`).
+  const forgedAt = Date.now();
   const credentials = await forgePresentations(action, {
     pki: ctx.harness.pki,
     holderPublicJwk: ctx.wallet.holderKey.publicJwk,
@@ -613,7 +650,10 @@ async function runPresentation(
     }
     if (credential.identifierList) {
       const { served, validToken } = credential.identifierList;
-      ctx.harness.status.register(credential.identifierList.uri, served.body, { contentType: served.contentType });
+      // The step's own identifier list may be served with another behaviour, or not at all (RP_PP_IA_Supportive_007).
+      const endpoint = i === 0 ? action.identifierList?.endpoint : undefined;
+      const answer = servedAs(endpoint, credential.identifierList.uri, served, ctx.ics);
+      if (isServed(endpoint)) ctx.harness.status.register(credential.identifierList.uri, answer.body, answer.behaviour);
       await save(`${prefix}identifier-list.cwt`, served.body);
       if (!sameBody(served.body, validToken)) await save(`${prefix}identifier-list.valid.cwt`, validToken);
     }
@@ -635,15 +675,20 @@ async function runPresentation(
   const [held, ...alongside]: HeldCredential[] = credentials.map(heldCredentialOf);
   const replayed = action.response.presentationOfStep ? state.presentations.get(action.response.presentationOfStep) : undefined;
   if (action.response.presentationOfStep && !replayed) throw new Error(`step ${action.response.presentationOfStep} recorded no presentation`);
+  const otherState = action.response.stateOfStep ? state.states?.get(action.response.stateOfStep) : undefined;
+  if (action.response.stateOfStep && !otherState) throw new Error(`the request of step ${action.response.stateOfStep} carried no state`);
   const responseOptions = {
     enc: action.response.enc,
     fault: action.response.faults[0],
     otherTransactionKey: otherKey,
+    otherTransactionState: otherState,
     replayedPresentation: replayed,
     skewSeconds,
     kbMaxAgeSeconds,
     maxResponseBytes: Number(ctx.ics.items['RP.P.11'] ?? 0) || undefined,
     ...(alongside.length ? { alongside } : {}),
+    // A request for the query with transaction data that carries none makes the step inconclusive, not a pass.
+    ...(action.query === TRANSACTION_DATA_QUERY ? { expectTransactionData: true } : {}),
     ...(action.wallet?.redirect === 'none' ? { followRedirect: false } : {}),
     ...(sendAt ? { sendAt } : {}),
   };
@@ -687,6 +732,7 @@ async function runPresentation(
   record.wallet = walletRecord(evidence);
 
   record.rpResult = await ctx.adapter.readResult(transactionId, ctx.resultTimeoutMs ?? 15_000);
+  const resultAt = Date.now();
   await save('rp-result.json', JSON.stringify(record.rpResult.raw, null, 2));
   // The status list or identifier list the credential references; `FETCHED` and `NOFETCH` read its log.
   const listUri = forged.statusList?.uri ?? forged.identifierList?.uri;
@@ -699,10 +745,27 @@ async function runPresentation(
     ...(withRequest ? { method, target, headers } : {}),
   }));
 
+  // A remote key reference of the step names the status list URI followed by `/key` (`keyReferenceUri`).
+  if (listUri && step.expect.codes.includes('KEY_FETCH')) {
+    const url = keyReferenceUri(listUri);
+    record.keyReference = { url, requests: ctx.harness.status.requestsFor(url, stepStart).map(({ at, status, method }) => ({ at, status, method })) };
+  }
+
   // `ACC` compares the released attributes with the credential queries the presented credentials answer, and their
   // issued values; in a combined presentation that may be a part of the query (credential_sets, optional queries).
-  const answered = credentials.map(({ forged: credential, answers }) => credentialQueryOf(query, { format: credential.format, query: answers }).id);
-  const presentedQuery = { ...query, credentials: query.credentials.filter((c) => answered.includes(c.id)) };
+  // A presentation in the other format than its credential query asks for (`vp-token.other-format-…`) answers the first one.
+  const otherFormat = faultsOf(action).some((fault) => fault.startsWith('vp-token.other-format-'));
+  const answered = credentials.map(({ forged: credential, answers }, i) =>
+    otherFormat && i === 0 ? (query.credentials[0]?.id ?? '') : credentialQueryOf(query, { format: credential.format, query: answers }).id,
+  );
+  // With `claim_sets` the Conformance Wallet returns the claims of one option (`selectedClaimsOf`), and those are the
+  // attributes an accepting Relying Party releases.
+  const presentedQuery = {
+    ...query,
+    credentials: query.credentials
+      .filter((c) => answered.includes(c.id))
+      .map((c) => (c.claim_sets ? { ...c, claims: selectedClaimsOf(c, allClaimsOf(credentials.map(heldCredentialOf)[answered.indexOf(c.id)] as HeldCredential)) } : c)),
+  };
   const issuedClaims = Object.assign({}, ...credentials.map(({ forged: credential }) => credential.claims)) as Record<string, unknown>;
   const alwaysDisclosed = credentials.flatMap(({ forged: credential }) => plainClaimsOf(credential));
   const trace: TransactionTrace = {
@@ -731,6 +794,7 @@ async function runPresentation(
     ics: ctx.ics,
     category: categoryOfQuery(action.query),
     statusRequests: record.statusLog.length,
+    keyReference: record.keyReference && { url: record.keyReference.url, requests: record.keyReference.requests.length },
     statusEntries,
     transactionId,
     statusFormat: action.statusList?.format,
@@ -738,6 +802,11 @@ async function runPresentation(
   const evaluation = flowEvaluation ? combine(withoutFlowCodes(step.expect).codes.length ? presentationEvaluation : undefined, flowEvaluation) : presentationEvaluation;
   record.verdict = evaluation.verdict;
   record.reason = evidence.error && evaluation.verdict !== 'PASS' ? `${evaluation.reason}; Conformance Wallet: ${evidence.error}` : evaluation.reason;
+  const late = boundaryVerdict(record.verdict, faultsOf(action), (resultAt - forgedAt) / 1000, { skewSeconds });
+  if (late) {
+    record.verdict = 'INCONCLUSIVE';
+    record.reason = `${late}; the step ended: ${record.reason}`;
+  }
 }
 
 /**
@@ -762,6 +831,8 @@ async function runStart(action: StartAction, flow: Flow, index: number, record: 
   }
   await save('wallet-evidence.json', JSON.stringify(evidence, null, 2));
   record.wallet = walletRecord(evidence);
+  const requestState = evidence.request?.payload.state;
+  if (typeof requestState === 'string') (state.states ??= new Map()).set(index, requestState);
   if (evidence.encryptionKey) {
     state.encryptionKeys.set(index, evidence.encryptionKey);
     record.verdict = 'PASS';
@@ -804,6 +875,7 @@ async function runRequest(step: StepDefinition, action: RequestAction, flow: Flo
     registrationCertificateAnchors: anchorsOf('TL-RC'),
     trustedAuthorityKeyIds: requestAnchorKeyIds(pki),
     requireTrustedAuthorities: action.query.endsWith('_trusted_authorities'),
+    requireTransactionData: action.query === TRANSACTION_DATA_QUERY,
     // The harness runs on one machine with the Relying Party; an http URL on a loopback host stands for https.
     allowLoopbackHttp: true,
   });
@@ -829,21 +901,22 @@ async function runRequest(step: StepDefinition, action: RequestAction, flow: Flo
  * (`LIST_RETRIEVED`). A Relying Party that fetches lists only when it needs them retrieves the new version during the
  * next step, so a retrieval missing at the end of the wait is checked again after that step.
  */
-async function runTrustList(action: TrustListAction, record: StepRecord, ctx: Context, state: TestCaseState) {
+async function runTrustList(step: StepDefinition, action: TrustListAction, record: StepRecord, ctx: Context, state: TestCaseState) {
   // A retrieval still awaited from an earlier trust-list step is decided now, before this step publishes another version.
   await checkPendingRetrieval(state, ctx, true);
-  const current = state.entities.get(action.list) ?? (action.list === 'TL-QEAA' ? trustedListEntitiesOf(ctx.harness.pki) : defaultEntitiesOf(ctx.harness.pki, action.list));
+  const current = state.entities.get(action.list) ?? defaultEntitiesOfList(ctx.harness.pki, action.list);
   const entities = [...current.filter((e) => !action.remove?.includes(e)), ...(action.add ?? []).filter((e) => !current.includes(e))];
   // A version the Relying Party must not use leaves the entities of the version in use unchanged.
-  if (!action.faults?.length) state.entities.set(action.list, entities);
+  if (!action.faults?.length && !action.endpoint) state.entities.set(action.list, entities);
   state.changedLists.add(action.list);
   const { version, publishedAt } = await ctx.harness.publishList(action.list, entities, action);
-  record.reason = `published version ${version} of ${action.list} with ${entities.join(', ')}${action.faults?.length ? `, with the fault ${action.faults.join(', ')}` : ''}`;
+  record.reason = `published version ${version} of ${action.list} with ${entities.join(', ')}${action.faults?.length ? `, with the fault ${action.faults.join(', ')}` : ''}${action.endpoint ? `, answered as ${JSON.stringify({ ...action.endpoint, ...('body' in action.endpoint && action.endpoint.body ? { body: `${action.endpoint.body.length} characters` } : {}) })}` : ''}`;
   await ctx.adapter.refreshTrust?.(ctx.harness.namespace);
   const refreshMs = durationMs(String(ctx.ics.items['RP.T.1'] ?? '')) ?? 60_000;
   const waitMs = ctx.trustRefreshWaitMs ?? (ctx.adapter.refreshTrust ? 10_000 : refreshMs);
   const deadline = Date.now() + waitMs;
-  state.pendingRetrieval = { record, list: action.list, version, publishedAt, checks: 0 };
+  // `LIST_REQUESTED` (a list whose endpoint fails): a request counts whatever the Test Trust Infrastructure answered.
+  state.pendingRetrieval = { record, list: action.list, version, publishedAt, checks: 0, anyAnswer: step.expect.codes.includes('LIST_REQUESTED') };
   while (Date.now() < deadline) {
     if (retrievals(state, ctx).length) break;
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -855,7 +928,7 @@ function retrievals(state: TestCaseState, ctx: Context) {
   if (!pending) return [];
   return ctx.harness.trust
     .retrievalsOf(ctx.harness.namespace, ctx.harness.pathOf(pending.list), pending.publishedAt)
-    .filter((entry) => entry.status === 200 && (entry.version ?? 0) >= pending.version);
+    .filter((entry) => (pending.anyAnswer || entry.status === 200) && (entry.version ?? 0) >= pending.version);
 }
 
 /** Evaluates `LIST_RETRIEVED` right after the trust-list step and, if needed, once more after the next step. */
@@ -867,11 +940,11 @@ async function checkPendingRetrieval(state: TestCaseState, ctx: Context, final: 
   pending.checks += 1;
   if (found.length) {
     pending.record.verdict = 'PASS';
-    pending.record.reason += `; the Relying Party retrieved it at ${found[0].at}`;
+    pending.record.reason += pending.anyAnswer ? `; the Relying Party requested it at ${found[0].at}` : `; the Relying Party retrieved it at ${found[0].at}`;
     state.pendingRetrieval = undefined;
   } else if (final || pending.checks >= 2) {
     pending.record.verdict = 'FAIL';
-    pending.record.reason += '; the Relying Party did not retrieve it';
+    pending.record.reason += pending.anyAnswer ? '; the Relying Party did not request it' : '; the Relying Party did not retrieve it';
     state.pendingRetrieval = undefined;
   }
 }

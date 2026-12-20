@@ -8,6 +8,7 @@ Verify that the PID Provider rejects a key proof whose key is not a point on its
 
 - [OpenID4VCI] Appendix F.1
 - [RFC8725] section 3.4
+- [CIR 2024/2982 amended] Article 4(1), Annex I clause 4.6.2.1 CRED-REQ-PROC-4.6.2.1-02, CRED-REQ-PROC-4.6.2.1-03, CRED-REQ-PROC-4.6.2.1-05
 
 ## Profile applicability
 

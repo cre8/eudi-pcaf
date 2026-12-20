@@ -9,7 +9,7 @@ Verify that the Relying Party releases only the requested attributes of a PID in
 - [ARF] Annex 2, OIA_07
 - [RFC9901] section 7.1
 - [OpenID4VP] section 6.4, 8.6
-- [CIR 2024/2982 amended] Annex II
+- [CIR 2024/2982 amended] Article 5(2), 5(4), Annex II point (14) OIDFVP-HAIP-GEN-01, OIDFVP-HAIP-GEN-05
 
 ## Profile applicability
 

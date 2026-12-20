@@ -155,6 +155,8 @@ function evaluateCode(code: FlowExpectationCode, input: FlowEvaluationInput): Ev
       if (!isJson(response.contentType)) return { verdict: 'FAIL', reason: `response_uri answered with Content-Type ${String(response.contentType)}, not application/json` };
       return { verdict: 'PASS', reason: 'response_uri answered the error response with HTTP 200 application/json' };
     }
+    case 'NO_SUCCESS':
+      return { verdict: 'INCONCLUSIVE', reason: 'NO_SUCCESS applies to an error response step' };
     case 'RESEND_REJ': {
       const response = input.response;
       if (response?.status === undefined) return { verdict: 'INCONCLUSIVE', reason: 'the second Authorization Response was not delivered' };
@@ -168,6 +170,19 @@ function evaluateCode(code: FlowExpectationCode, input: FlowEvaluationInput): Ev
       return { verdict: 'PASS', reason: `rejected with HTTP ${response.status}; the verification result is unchanged (${now.outcome})` };
     }
   }
+}
+
+/**
+ * `NO_SUCCESS`: after an Authorization Error Response the Relying Party does not report the transaction as verified
+ * and releases nothing, and did not answer with HTTP 5xx. Whether it ended the transaction as failed, refused the
+ * error response or left the transaction open is not judged.
+ */
+export function evaluateNoSuccess(result: RelyingPartyResult, responseStatus: number | undefined, delivered: boolean): Evaluation {
+  if (!delivered) return { verdict: 'INCONCLUSIVE', reason: 'the error response was not delivered' };
+  if (responseStatus !== undefined && responseStatus >= 500) return { verdict: 'FAIL', reason: `the Relying Party answered the error response with HTTP ${responseStatus}` };
+  if (result.outcome === 'success') return { verdict: 'FAIL', reason: 'the verification result reports success' };
+  if (result.releasedAttributes && Object.keys(result.releasedAttributes).length > 0) return { verdict: 'FAIL', reason: 'attributes were released' };
+  return { verdict: 'PASS', reason: `no success: the verification result is ${result.outcome}${responseStatus !== undefined ? ` (HTTP ${responseStatus})` : ''}` };
 }
 
 /** Evaluates the flow codes of an expectation; `undefined` when it has none. */
@@ -351,7 +366,7 @@ export async function runErrorResponse(
       response = { method: run.delivery.method, url: run.delivery.url, status: run.delivery.status, contentType: run.delivery.contentType, body: run.delivery.body };
     }
   } else {
-    evidence = await ctx.wallet.respondWithError(uri, action.error);
+    evidence = await ctx.wallet.respondWithError(uri, action.error, action.state ? { state: action.state } : {});
     await save('request.jwt', evidence.requestFetch?.body);
     await save('response.form.json', evidence.responseForm && JSON.stringify(evidence.responseForm, null, 2));
     response = evidence.response;
@@ -366,6 +381,7 @@ export async function runErrorResponse(
   const evaluations = step.expect.codes.map((code): Evaluation => {
     if (code === 'REJ') return evaluateReject(result, response?.status, delivered);
     if (code === 'ERROR_ACK') return evaluateCode(code, { response, earlier: [] });
+    if (code === 'NO_SUCCESS') return evaluateNoSuccess(result, response?.status, delivered);
     return { verdict: 'INCONCLUSIVE', reason: `expected result ${code} does not apply to an error response` };
   });
   const evaluation = combine(...evaluations);

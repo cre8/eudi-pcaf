@@ -19,17 +19,38 @@ export interface SessionHttpRequest {
 }
 
 /**
- * Which request it is: `token` (the grant of the offer), `refresh` (the refresh grant), or a request to a resource of
- * the Credential Issuer that presents the access token: `credential`, `notification`, `deferred`.
+ * Which request it is: `par` (the pushed authorization request), `token` (the grant of the offer), `refresh` (the
+ * refresh grant), or a request to a resource of the Credential Issuer that presents the access token: `credential`,
+ * `notification`, `deferred`.
  */
-export type SessionRequestKind = 'token' | 'refresh' | 'credential' | 'notification' | 'deferred';
+export type SessionRequestKind = 'token' | 'refresh' | 'credential' | 'notification' | 'deferred' | 'par';
 
 export interface SessionRequestOptions {
   kind: SessionRequestKind;
   /** The access token the request must present (`credential`, `notification`, `deferred`). */
   accessToken?: string;
-  /** The public key the access token (resource requests) or the refresh token (`refresh`) is bound to. */
+  /**
+   * The public key the access token (resource requests) or the refresh token (`refresh`) is bound to; for the token
+   * request of the authorization code flow, the key of the DPoP proof of the pushed authorization request, which the
+   * authorization code is bound to (RFC 9449 section 10.1).
+   */
   boundKey?: JsonWebKey;
+  /**
+   * The access tokens the Authorization Server issued and that are in force. Where given, a request to a resource must
+   * present one of them (`access-token`); without it only the presence of a token is checked.
+   */
+  issuedAccessTokens?: string[];
+  /** The refresh tokens the Authorization Server issued to this client that are in force (`refresh-token`). */
+  refreshTokens?: string[];
+  /** When the refresh token the request carries expires. */
+  refreshTokenExpiresAt?: Date;
+  /**
+   * `credential_request_encryption` of the Credential Issuer metadata, and how a request JWE is decrypted with the key
+   * it advertises there (it throws when the JWE does not decrypt): `request-encryption`. With `decryptRequest`, the
+   * checks of the request body run on the decrypted body.
+   */
+  requestEncryption?: { enc_values_supported?: string[]; encryption_required?: boolean };
+  decryptRequest?: (compactJwe: string) => { header: Record<string, unknown>; plaintext: string };
   /** The last `DPoP-Nonce` of the server, which the proof must carry. */
   dpopNonce?: string;
   /** `jti` values of earlier DPoP proofs (RFC 9449 section 11.1). */
@@ -112,8 +133,22 @@ export async function validateSessionRequest(request: SessionHttpRequest, option
   const kind = options.kind;
   let dpopJwk: JsonWebKey | undefined;
   let body: unknown;
+  /** The access token the request presents in its `Authorization` header, whatever its scheme. */
+  let presented: string | undefined;
 
   return recorder.collect(async () => {
+    // RFC 6750 section 3; OpenID4VCI 1.0 sections 8.3.1.1, 9.3 and 11.3: a request to a resource presents an access
+    // token the Authorization Server issued.
+    await recorder.run('access-token', [], () => {
+      if (!presentsAccessToken(kind)) return new NotApplicable(`a ${kind} request presents no access token`);
+      const authorization = header(request.headers, 'Authorization');
+      if (!authorization) return fail('the request carries no Authorization header');
+      const token = authorization.split(' ')[1];
+      if (!token) return fail('the Authorization header carries no access token');
+      presented = token;
+      if (options.issuedAccessTokens && !options.issuedAccessTokens.includes(token)) fail('the access token the request presents is not one the Authorization Server issued');
+    });
+
     // RFC 9449 section 4.3: the checks of a DPoP proof.
     await recorder.run('dpop-proof', [], () => {
       const value = header(request.headers, 'DPoP');
@@ -141,10 +176,11 @@ export async function validateSessionRequest(request: SessionHttpRequest, option
       if (p.iat < now - window - skew) fail(`DPoP iat ${p.iat} is older than T_proof ${window} s plus T_skew ${skew} s (now ${now})`);
       if (typeof p.jti !== 'string' || !p.jti) return fail('DPoP has no jti');
       if (options.usedDpopJtis?.includes(p.jti)) fail(`DPoP jti ${p.jti} was used before`);
-      if (presentsAccessToken(kind)) {
-        if (!options.accessToken) fail('no access token to compare ath with');
+      // Item 12: `ath` is the hash of the access token the request presents. A request that presents none fails
+      // `access-token`; there is then nothing to compare `ath` with.
+      if (presentsAccessToken(kind) && presented !== undefined) {
         if (p.ath === undefined) fail('DPoP has no ath, while the request presents an access token');
-        if (p.ath !== base64url.encode(sha256(options.accessToken ?? ''))) fail('DPoP ath is not the hash of the access token the request presents');
+        if (p.ath !== base64url.encode(sha256(presented))) fail('DPoP ath is not the hash of the access token the request presents');
       }
       if (options.dpopNonce !== undefined && p.nonce !== options.dpopNonce) fail(`DPoP nonce ${String(p.nonce)} is not the server's DPoP-Nonce ${options.dpopNonce}`);
       dpopJwk = h.jwk as JsonWebKey;
@@ -152,17 +188,39 @@ export async function validateSessionRequest(request: SessionHttpRequest, option
 
     // RFC 9449 sections 5, 6 and 7.1: the token is presented as DPoP-bound, and the proof is signed with its key.
     await recorder.run('dpop-binding', ['dpop-proof'], () => {
-      if (kind === 'token') return new NotApplicable('the token request binds the token it asks for; no token is bound yet');
+      if (kind === 'par') {
+        // RFC 9449 section 10.1: "If both mechanisms are used at the same time, the authorization server MUST reject
+        // the request if the JWK Thumbprint in dpop_jkt does not match the public key in the DPoP header."
+        const jkt = new URLSearchParams(request.body ?? '').get('dpop_jkt');
+        if (jkt === null) return new NotApplicable('the pushed authorization request binds the authorization code it leads to; nothing is bound yet');
+        const used = jwkThumbprint(dpopJwk!);
+        if (jkt !== used) fail(`dpop_jkt ${jkt} is not the JWK Thumbprint ${used} of the key of the DPoP proof of the pushed authorization request`);
+        return 'dpop_jkt is the JWK Thumbprint of the key of the DPoP proof';
+      }
+      // RFC 9449 section 10.1: the authorization code is bound to the key of the DPoP proof of the pushed request.
+      if (kind === 'token' && !options.boundKey) return new NotApplicable('the token request binds the token it asks for; no token is bound yet');
       if (presentsAccessToken(kind)) {
+        // An absent or unknown access token fails `access-token`; it has no key to compare.
+        if (!recorder.passed('access-token')) return new NotApplicable('requires access-token');
         const authorization = header(request.headers, 'Authorization') ?? '';
         const [scheme, token] = authorization.split(' ');
         if (scheme !== 'DPoP') fail(`the access token is presented with the scheme ${scheme || '(none)'}, not DPoP`);
-        if (token !== options.accessToken) fail('the Authorization header does not carry the access token');
+        if (options.accessToken !== undefined && !options.issuedAccessTokens && token !== options.accessToken) fail('the Authorization header does not carry the access token');
       }
       if (!options.boundKey) return fail('no key the token is bound to');
       const bound = jwkThumbprint(options.boundKey);
       const used = jwkThumbprint(dpopJwk!);
-      if (bound !== used) fail(`the DPoP proof is signed with the key ${used}, not with the key ${bound} the ${kind === 'refresh' ? 'refresh' : 'access'} token is bound to`);
+      const what = kind === 'refresh' ? 'the refresh token is bound to' : kind === 'token' ? 'of the DPoP proof of the pushed authorization request, which the authorization code is bound to' : 'the access token is bound to';
+      if (bound !== used) fail(`the DPoP proof is signed with the key ${used}, not with the key ${bound} ${what}`);
+    });
+
+    // RFC 6749 sections 5.2 and 6: the refresh token is one the Authorization Server issued and has in force.
+    await recorder.run('refresh-token', [], () => {
+      if (kind !== 'refresh') return new NotApplicable(`a ${kind} request carries no refresh token`);
+      const token = new URLSearchParams(request.body ?? '').get('refresh_token');
+      if (!token) return fail('the refresh request carries no refresh_token');
+      if (options.refreshTokens && !options.refreshTokens.includes(token)) fail('the refresh_token is not one the Authorization Server issued to this client and has in force');
+      if (options.refreshTokenExpiresAt && now > seconds(options.refreshTokenExpiresAt) + skew) fail(`the refresh token expired at ${seconds(options.refreshTokenExpiresAt)}, the request was sent at ${now} (T_skew ${skew})`);
     });
 
     await recorder.run('request-encoding', [], () => {
@@ -170,8 +228,8 @@ export async function validateSessionRequest(request: SessionHttpRequest, option
       const size = Buffer.byteLength(request.body ?? '');
       const max = options.maxBodyBytes ?? 1 << 20;
       if (size > max) fail(`the body has ${size} bytes, more than ${max}`);
-      if (kind === 'token' || kind === 'refresh') {
-        if (contentType !== 'application/x-www-form-urlencoded') fail(`Content-Type ${contentType || '(none)'} of a token request, not application/x-www-form-urlencoded`);
+      if (kind === 'token' || kind === 'refresh' || kind === 'par') {
+        if (contentType !== 'application/x-www-form-urlencoded') fail(`Content-Type ${contentType || '(none)'} of a ${kind === 'par' ? 'pushed authorization' : 'token'} request, not application/x-www-form-urlencoded`);
         return;
       }
       if (contentType === 'application/jwt') return 'an encrypted request (application/jwt)';
@@ -184,6 +242,36 @@ export async function validateSessionRequest(request: SessionHttpRequest, option
       const depth = depthOf(body);
       const maxDepth = options.maxDepth ?? 32;
       if (depth > maxDepth) fail(`the JSON body nests ${depth} levels deep, more than ${maxDepth}`);
+    });
+
+    // OpenID4VCI 1.0 sections 8.2 and 10: the encryption of the credential request.
+    await recorder.run('request-encryption', ['request-encoding'], () => {
+      if (kind !== 'credential') return new NotApplicable(`a ${kind} request is not encrypted`);
+      const contentType = (header(request.headers, 'Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+      if (contentType === 'application/jwt') {
+        const compact = (request.body ?? '').trim();
+        if (compact.split('.').length !== 5) return fail(`the encrypted request is not a compact JWE (${compact.split('.').length} parts)`);
+        if (!options.decryptRequest) return 'an encrypted request (not decrypted here)';
+        let decrypted: { header: Record<string, unknown>; plaintext: string };
+        try {
+          decrypted = options.decryptRequest(compact);
+        } catch (error) {
+          return fail(`the request JWE does not decrypt with the key the Credential Issuer advertises: ${(error as Error).message}`);
+        }
+        const advertised = options.requestEncryption?.enc_values_supported;
+        if (advertised && !advertised.includes(String(decrypted.header.enc))) fail(`the request JWE enc ${String(decrypted.header.enc)} is not in enc_values_supported ${JSON.stringify(advertised)}`);
+        try {
+          body = JSON.parse(decrypted.plaintext);
+        } catch (error) {
+          return fail(`the decrypted request is not JSON: ${(error as Error).message}`);
+        }
+        return 'a compact JWE that decrypts with the advertised key';
+      }
+      if (isObject(body) && body.credential_response_encryption !== undefined) {
+        fail('the request carries credential_response_encryption and is not encrypted (OpenID4VCI 1.0 section 8.2: request encryption MUST be used then)');
+      }
+      if (options.requestEncryption?.encryption_required === true) fail('the Credential Issuer requires encrypted credential requests (encryption_required), and the request is in the clear');
+      return 'in the clear, without credential_response_encryption, to a Credential Issuer that does not require encryption';
     });
 
     await recorder.run('proof-batch', ['request-encoding'], () => {
@@ -227,6 +315,7 @@ export async function validateSessionRequest(request: SessionHttpRequest, option
 
     await recorder.run('notification-request', ['request-encoding'], () => {
       if (kind !== 'notification') return new NotApplicable(`not a notification request`);
+      if (!recorder.passed('access-token')) return new NotApplicable('requires access-token');
       if (!isObject(body)) return fail('the notification request is not a JSON object');
       if (!options.notificationIds?.includes(String(body.notification_id))) fail(`notification_id ${String(body.notification_id)} was not issued by a credential response`);
       if (!NOTIFICATION_EVENTS.includes(String(body.event))) fail(`event ${String(body.event)} is not one of ${NOTIFICATION_EVENTS.join(', ')}`);
@@ -234,6 +323,8 @@ export async function validateSessionRequest(request: SessionHttpRequest, option
 
     await recorder.run('deferred-request', ['request-encoding'], () => {
       if (kind !== 'deferred') return new NotApplicable(`not a deferred credential request`);
+      // The `transaction_id` belongs to an access token; without one the Authorization Server issued there is none to belong to.
+      if (!recorder.passed('access-token')) return new NotApplicable('requires access-token');
       if (!isObject(body)) return fail('the deferred credential request is not a JSON object');
       if (!options.transactionIds?.includes(String(body.transaction_id))) fail(`transaction_id ${String(body.transaction_id)} was not issued to this access token, or was redeemed`);
     });

@@ -3,6 +3,7 @@ import {
   acc,
   all,
   comments,
+  coreFunctions,
   credentials,
   defineTestCase,
   type FaultId,
@@ -30,17 +31,17 @@ const mdoc = formats.mdoc;
 
 const SD_JWT_VC_REFERENCES = [
   '[Token Status List] section 6.2, 7.1, 8.3',
-  '[SD-JWT VC] section 2.4',
+  '[SD-JWT VC draft-28] section 2.4',
   '[HAIP] section 6.1',
   '[ARF] Annex 2, VCR_11a, VCR_13',
-  '[CIR 2024/2979 amended] Annex II',
+  coreFunctions.status('dc+sd-jwt'),
 ];
 export const MDOC_REVOCATION_REFERENCES = [
   '[Token Status List] section 6.3, 7.1, 8.3',
   '[ISO/IEC 18013-5 ed2]',
   '[HAIP] section 5.3.1',
   '[ARF] Annex 2, VCR_11, VCR_12, VCR_13',
-  '[CIR 2024/2979 amended] Annex II',
+  coreFunctions.status('mso_mdoc'),
 ];
 const referencesOf = (format: FormatWording) => (format === sdJwtVc ? SD_JWT_VC_REFERENCES : MDOC_REVOCATION_REFERENCES);
 
@@ -130,7 +131,7 @@ const revocation = (format: FormatWording) => {
       ...base(format),
       relevancy: relevancy.specificRequired,
       objective: `Verify that the Relying Party accepts a PID in ${format.name} format without revocation information whose validity period is shorter than 24 hours.`,
-      references: [...withoutAnchor, '[ARF] Annex 2, VCR_01, VCR_01b', '[CIR 2024/2979 amended] Annex II'],
+      references: [...withoutAnchor, '[ARF] Annex 2, VCR_01, VCR_01b', coreFunctions.shortLived(format.credentialFormat)],
       steps: [
         step({
           ...presentationStep.valid({ credential: pid.shortOf(format.credentialFormat) }),
@@ -144,7 +145,7 @@ const revocation = (format: FormatWording) => {
       ...base(format),
       relevancy: relevancy.specificRequired,
       objective: `Verify that the Relying Party rejects a PID in ${format.name} format without revocation information whose validity period is longer than 24 hours.`,
-      references: [...withoutAnchor, '[ARF] Annex 2, VCR_01, VCR_01b, VCR_14', '[CIR 2024/2979 amended] Annex II'],
+      references: [...withoutAnchor, '[ARF] Annex 2, VCR_01, VCR_01b, VCR_14', coreFunctions.shortLived(format.credentialFormat)],
       steps: [
         step({ ...credentialFault(format, 'credential.no-status', 'mdoc.no-status'), expect: nostat() }),
       ],
@@ -156,27 +157,29 @@ const revocation = (format: FormatWording) => {
   ];
 };
 
-const identifierList = (number: number, listed: boolean) =>
-  defineTestCase({
+/** The positive test case of the identifier list, which gates its negative test cases (`_009_UF`, `RP_PP_SM_Revocation_030_UF`). */
+export const IDENTIFIER_LIST_CONTROL = testCaseId('WS', 'SM', 'Revocation', 10);
+
+const identifierList = (number: number, listed: boolean) => {
+  // `_010` is itself gated by the positive control of the format; `_009_UF` by `_010`: a Relying Party that cannot
+  // process an identifier list rejects (or reports no status) and would otherwise pass `_009_UF`.
+  const control = listed ? IDENTIFIER_LIST_CONTROL : positiveControlOf(mdoc);
+  return defineTestCase({
     id: testCaseId('WS', 'SM', 'Revocation', number, '', listed),
     relevancy: relevancy.specificRequired,
     objective: listed
       ? 'Verify that the Relying Party rejects a PID in mdoc format whose identifier is listed in the referenced identifier list.'
       : 'Verify that the Relying Party accepts a PID in mdoc format whose identifier is not listed in the referenced identifier list.',
-    references: MDOC_REVOCATION_REFERENCES,
+    references: [...MDOC_REVOCATION_REFERENCES.slice(0, -1), coreFunctions.identifierList],
     profile: [mdoc.profile, ics.checksPidRevocation],
     technology: [mdoc.technology, technology.identifierListCwt],
-    preconditions: [
-      ...preconditions.base,
-      preconditions.control(positiveControlOf(mdoc)),
-      preconditions.freshStatusList,
-      preconditions.identifierList,
-    ],
-    control: positiveControlOf(mdoc),
+    preconditions: [...preconditions.base, preconditions.control(control), preconditions.freshStatusList, preconditions.identifierList],
+    control,
     steps: [step({ ...presentationStep.identifierList(listed), expect: listed ? rej() : all(acc({ credential: PID }), fetchedIdentifierList()) })],
     comments: listed
       ? [comments.oidf('oid4vp-1final-verifier-present-credential-on-identifier-list'), comments.flow]
-      : [comments.flow],
+      : [comments.identifierListControl, comments.flow],
   });
+};
 
 export const definitions = [...revocation(sdJwtVc), ...revocation(mdoc), identifierList(9, true), identifierList(10, false)];

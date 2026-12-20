@@ -12,7 +12,7 @@ import {
   type TrustListAction,
 } from '@eudi-pcaf/core';
 import { createPublicKey, verify, X509Certificate } from 'node:crypto';
-import { defaultEntitiesOf, faultySigner, isSignerFault, mdocValidity, trustedListEntitiesOf } from '@eudi-pcaf/forge';
+import { defaultEntitiesOf, defaultEntitiesOfList, faultySigner, isRollback, isSignerFault, mdocValidity, trustedListEntitiesOf } from '@eudi-pcaf/forge';
 import {
   base64url,
   type CborMap,
@@ -56,13 +56,17 @@ const actionWith = (fault?: FaultId, format: 'dc+sd-jwt' | 'mso_mdoc' = 'dc+sd-j
     ...(info?.point === 'identifier-list'
       ? { identifierList: identifierListToken.cwt({ contains: false, faults: only('identifier-list') }) }
       : { statusList: statusListToken.of(credentialFormat === 'mso_mdoc' ? 'cwt' : 'jwt', { faults: only('status-list') }) }),
-    response: { faults: [...only('response'), ...only('presentation')], ...(fault === 'presentation.replay' ? { presentationOfStep: 1 } : {}) },
+    response: {
+      faults: [...only('response'), ...only('presentation')],
+      ...(fault === 'presentation.replay' ? { presentationOfStep: 1 } : {}),
+      ...(fault === 'response.state-other-transaction' ? { stateOfStep: 1 } : {}),
+    },
   });
 };
 
 /** Another transaction, for the faults that use one. */
 const otherFor = (fault: FaultId) =>
-  fault === 'response.other-transaction-key' || fault === 'presentation.replay' ? fixture.transaction() : Promise.resolve(undefined);
+  fault === 'response.other-transaction-key' || fault === 'presentation.replay' || fault === 'response.state-other-transaction' ? fixture.transaction() : Promise.resolve(undefined);
 
 /**
  * The reason the reference validator gives for each fault of the device binding and session binding test cases: several
@@ -70,6 +74,13 @@ const otherFor = (fault: FaultId) =>
  * broken by the fault layer.
  */
 const BINDING_REASONS: Partial<Record<FaultId, RegExp>> = {
+  // The transaction data binding (OpenID4VP 1.0 Appendix B.3.3.1): each fault fails for its own rule.
+  'presentation.kb-transaction-data-hashes-missing': /has no transaction_data_hashes,/,
+  'presentation.kb-transaction-data-hashes-empty': /not a non-empty array of strings/,
+  'presentation.kb-transaction-data-hash-other': /transaction_data_hashes\[0\] of the KB-JWT is not the sha-256 hash/,
+  'presentation.kb-transaction-data-hash-decoded': /transaction_data_hashes\[0\] of the KB-JWT is not the sha-256 hash/,
+  'presentation.kb-transaction-data-hash-alg-other': /with sha-384, which is none of the algorithms of the request \(sha-256\)/,
+  'presentation.kb-transaction-data-hashes-alg-missing': /has no transaction_data_hashes_alg/,
   'credential.no-cnf': /no cnf\.jwk/,
   'mdoc.no-device-key': /no deviceKeyInfo/,
   'presentation.kb-nonce-other': /KB-JWT nonce/,
@@ -117,6 +128,31 @@ const BINDING_REASONS: Partial<Record<FaultId, RegExp>> = {
   'presentation.transcript-dcapi-handover': /covers an OpenID4VPDCAPIHandover instead of the OpenID4VPHandover/,
   'presentation.transcript-redirect-handover': /covers an OpenID4VPHandover instead of the OpenID4VPDCAPIHandover/,
   'mdoc.device-key-okp-p256': /key type 1 with the curve 1, which do not belong together/,
+  // Coverage audit of 2026-12-17: the key a KB-JWT is verified with, its form, its claims, and the device signature.
+  'credential.cnf-no-jwk': /no cnf\.jwk/,
+  'credential.cnf-jwk-private': /cnf\.jwk carries the private key member d/,
+  'credential.cnf-jwk-off-curve': /cnf\.jwk is not a valid public key on P-256/,
+  'presentation.kb-other-key-jwk': /KB-JWT signature does not verify with cnf\.jwk/,
+  'presentation.kb-other-key-kid': /KB-JWT signature does not verify with cnf\.jwk/,
+  'presentation.kb-other-key-jku': /KB-JWT signature does not verify with cnf\.jwk/,
+  'presentation.kb-other-key-x5u': /KB-JWT signature does not verify with cnf\.jwk/,
+  'presentation.kb-signature-empty': /the KB-JWT has an empty signature/,
+  'presentation.kb-signature-padded': /signature of the KB-JWT is not base64url without padding/,
+  'presentation.kb-two-segments': /the KB-JWT has 2 segments/,
+  'presentation.kb-four-segments': /the KB-JWT has 4 segments/,
+  'presentation.kb-alg-missing': /KB-JWT alg undefined/,
+  'presentation.kb-iat-missing': /KB-JWT has no iat/,
+  'presentation.kb-sd-hash-missing': /sd_hash/,
+  'presentation.kb-sd-hash-sha384': /sd_hash/,
+  'presentation.device-signature-empty': /the deviceSignature is empty/,
+  'presentation.device-signature-nil': /deviceSignature: the signature is not a byte string/,
+  // Coverage audit of 2026-12-17, time values (catalogue section 8.7; time-faults.test.ts shows what else stays valid).
+  'presentation.kb-iat-just-past': /older than T_kb/,
+  'presentation.kb-iat-just-future': /in the future/,
+  'presentation.kb-iat-string': /KB-JWT iat "\d+" is not a NumericDate/,
+  'presentation.kb-nbf-string': /KB-JWT nbf "\d+" is not a NumericDate/,
+  'presentation.kb-exp-past': /KB-JWT exp \d+ has passed/,
+  'presentation.kb-nbf-future': /KB-JWT nbf \d+ has not come/,
 };
 
 /** The reason for each fault of IssuerIntegrity: many fail the same check, so the reason shows each fails it for its own defect. */
@@ -162,7 +198,7 @@ const ISSUER_REASONS: Partial<Record<FaultId, RegExp>> = {
   'mdoc.doctype-other': /docType org\.iso\.18013\.5\.1\.mDL was not requested/,
   'mdoc.embedded-root': /no trust anchor named .*CA-X/,
   'mdoc.ds-no-eku': /not a document signer/,
-  'mdoc.signed-after-ds-expiry': /signed .* outside the validity period/,
+  'mdoc.signed-before-ds-validity': /signed .* outside the validity period/,
   'mdoc.signer-expired': /has expired/,
   'mdoc.signer-not-yet-valid': /not yet valid/,
   'mdoc.intermediate-expired': /INT expired.* has expired/,
@@ -184,6 +220,87 @@ const ISSUER_REASONS: Partial<Record<FaultId, RegExp>> = {
   'mdoc.issuer-auth-es384-p256': /IssuerAuth alg -35 pairs with P-384, and the document signer holds a key on P-256/,
   'mdoc.issuer-auth-esp384-p256': /IssuerAuth alg -51 is ECDSA on P-384, and the document signer holds a key on P-256/,
   'mdoc.issuer-auth-crit-unknown': /IssuerAuth crit lists the label -65537/,
+  // Coverage audit of 2026-12-17: certificate path.
+  'credential.signer-certificate-bitflip': /no trust anchor named CN=CA-PP-A,\S* verifies the chain/,
+  'credential.signer-lookalike-ca': /no trust anchor named CN=CA-PP-A,\S* verifies the chain/,
+  'credential.chain-wrong-order': /signature of .* does not verify with .*CA-PP-I-INT2/,
+  'credential.path-length-exceeded': /CA-PP-I-INT,\S* allows 0 intermediate CA certificate\(s\) below it \(pathLenConstraint\), and the path has 1/,
+  'credential.intermediate-no-key-cert-sign': /without keyCertSign,\S* does not allow keyCertSign/,
+  'credential.intermediate-not-yet-valid': /INT future,\S* is not yet valid/,
+  'credential.signer-is-ca': /the signing certificate is a CA certificate/,
+  'credential.signer-no-digital-signature': /does not allow digitalSignature/,
+  'mdoc.signer-certificate-bitflip': /no trust anchor named CN=CA-PP-A,\S* verifies the chain/,
+  'mdoc.signer-lookalike-ca': /no trust anchor named CN=CA-PP-A,\S* verifies the chain/,
+  'mdoc.chain-wrong-order': /signature of .* does not verify with .*CA-PP-I-INT2/,
+  'mdoc.path-length-exceeded': /CA-PP-I-INT,\S* allows 0 intermediate CA certificate\(s\) below it \(pathLenConstraint\), and the path has 1/,
+  'mdoc.intermediate-no-key-cert-sign': /without keyCertSign,\S* does not allow keyCertSign/,
+  'mdoc.intermediate-not-yet-valid': /INT future,\S* is not yet valid/,
+  'mdoc.signer-is-ca': /the signing certificate is a CA certificate/,
+  'mdoc.signer-no-digital-signature': /does not allow digitalSignature/,
+  'mdoc.self-signed': /no trust anchor named .*self-signed/,
+  // The issuer signature and the form of the Issuer-signed JWT and of the IssuerAuth.
+  'credential.other-key': /issuer signature does not verify/,
+  'credential.other-key-jwk': /issuer signature does not verify/,
+  'credential.other-key-kid': /issuer signature does not verify/,
+  'credential.other-key-jku': /issuer signature does not verify/,
+  'credential.other-key-x5u': /issuer signature does not verify/,
+  'credential.signature-empty': /the issuer-signed JWT has an empty signature/,
+  'credential.signature-padded': /signature of the issuer-signed JWT is not base64url without padding/,
+  'credential.jws-two-segments': /the issuer-signed JWT has 2 segments/,
+  'credential.jws-four-segments': /the issuer-signed JWT has 4 segments/,
+  'credential.alg-missing': /alg undefined is not supported/,
+  'credential.alg-es384-p256': /alg ES384 is not supported/,
+  'credential.duplicate-alg': /issuer-signed JWT header carries the member alg twice/,
+  'credential.duplicate-vct': /issuer-signed JWT payload carries the member vct twice/,
+  'credential.sd-alg-unknown': /_sd_alg sha-999 is not supported/,
+  'mdoc.other-key': /IssuerAuth signature does not verify/,
+  'mdoc.signature-empty': /the IssuerAuth signature is empty/,
+  'mdoc.signature-nil': /IssuerAuth: the signature is not a byte string/,
+  'mdoc.issuer-auth-mac0-public-key': /IssuerAuth alg 5 is not supported/,
+  'mdoc.issuer-auth-no-alg': /IssuerAuth alg undefined is not supported/,
+  'mdoc.issuer-auth-alg-unprotected': /alg in the unprotected header only/,
+  'mdoc.es256k': /key secp256k1/,
+  'mdoc.no-x5chain': /IssuerAuth carries no x5chain/,
+  'mdoc.digest-algorithm-unknown': /digestAlgorithm SHA-999 is not supported/,
+};
+
+/** The reason for each Status List Token fault of the coverage audit of 2026-12-17, in the check it fails. */
+const STATUS_LIST_REASONS: Partial<Record<FaultId, RegExp>> = {
+  'status-list.signer-certificate-bitflip': /no trust anchor named .* verifies the chain/,
+  'status-list.signer-lookalike-ca': /no trust anchor named .* verifies the chain/,
+  'status-list.other-key': /Status List Token signature does not verify/,
+  'status-list.other-key-jwk': /Status List Token signature does not verify/,
+  'status-list.other-key-jku': /Status List Token signature does not verify/,
+  'status-list.signature-empty': /Status List Token signature does not verify/,
+  'status-list.duplicate-alg': /Status List Token header carries the member alg twice/,
+  'status-list.duplicate-sub': /Status List Token payload carries the member sub twice/,
+  'status-list-cwt.signer-certificate-bitflip': /no trust anchor named .* verifies the chain/,
+  'status-list-cwt.signer-lookalike-ca': /no trust anchor named .* verifies the chain/,
+  'status-list-cwt.other-key': /Status List Token signature does not verify/,
+  'status-list-cwt.signature-empty': /Status List Token signature does not verify/,
+  'status-list-cwt.signature-nil': /the signature is not a byte string/,
+  'status-list-cwt.duplicate-label': /protected header of the Status List Token/,
+};
+
+/** The reason for each trust-list fault of the coverage audit of 2026-12-17 (catalogue section 8.8), in the check it fails. */
+const TRUST_LIST_REASONS: Partial<Record<FaultId, RegExp>> = {
+  'trust-list.alg-none': /alg must identify a signature/,
+  'trust-list.hs256-public-key': /Invalid signature|Invalid protected header/,
+  'trust-list.unsigned-json': /seal header cannot be decoded/,
+  'trust-list.content-modified': /Invalid signature/,
+  'trust-list.no-next-update': /expected string, received null/,
+  'trusted-list.unsigned': /carries no signing certificate/,
+  'trusted-list.signature-bitflip': /signature is invalid|could not be verified/,
+  'trusted-list.digest-mismatch': /signature is invalid|could not be verified/,
+  'trusted-list.reference-partial': /does not cover the list/,
+  'trusted-list.lotl-signer-ca-x': /other than the configured ones/,
+  // Follow-up (catalogue section 8.11): a signer with the subject of the scheme operator certificate and another key.
+  'trust-list.sealed-by-lookalike': /sealed by a certificate other than the scheme operator certificate/,
+  'trusted-list.signer-lookalike': /signed by a certificate the LOTL pointer does not name/,
+  'trusted-list.lotl-signer-lookalike': /other than the configured ones/,
+  'trusted-list.stale-after-grace': /NextUpdate .* has passed and the grace period with it/,
+  'trusted-list.rollback': /TSLSequenceNumber \d+ is lower than/,
+  'trusted-list.no-next-update': /NextUpdate is null, the list is closed/,
 };
 
 /** The reason for the faults of encoding (Encoding_003), which fail the check that reads the artifact. */
@@ -255,6 +372,7 @@ describe('fault self-validation', () => {
     if (BINDING_REASONS[fault] && target) expect(reasonOf(result, target)).toMatch(BINDING_REASONS[fault]);
     if (ISSUER_REASONS[fault] && target) expect(reasonOf(result, target)).toMatch(ISSUER_REASONS[fault]);
     if (OTHER_REASONS[fault] && target) expect(reasonOf(result, target)).toMatch(OTHER_REASONS[fault]);
+    if (STATUS_LIST_REASONS[fault] && target) expect(reasonOf(result, target)).toMatch(STATUS_LIST_REASONS[fault]);
   });
 
   // A new version of TL-PID or TL-QEAA that adds an entity (PP-C, or a granted service of QP-N), with the fault: the
@@ -262,25 +380,29 @@ describe('fault self-validation', () => {
   // entity stays untrusted. A version within its grace period is used and reported stale.
   it.each(FAULT_IDS.filter((fault) => faultInfo(fault).point === 'trust-list'))('%s fails exactly its target check', async (fault) => {
     const qeaa = faultInfo(fault).format === 'trusted-list';
-    const list = qeaa ? 'TL-QEAA' : 'TL-PID';
+    // The signer fault of the LOTL applies to the LOTL; every other fault of the format is shown on `TL-QEAA` here, and
+    // on the LOTL and `TL-PUB` by the test definitions that use it there (definitions.test.ts).
+    const list = fault === 'trusted-list.lotl-signer-ca-x' || fault === 'trusted-list.lotl-signer-lookalike' ? 'LOTL' : qeaa ? 'TL-QEAA' : 'TL-PID';
     // A rollback undercuts a version the store has loaded before.
-    if (fault === 'trust-list.rollback') await fixture.publishVersion({ kind: 'trust-list', list }, defaultEntitiesOf(fixture.pki, 'TL-PID'));
+    if (isRollback(fault)) await fixture.publishVersion({ kind: 'trust-list', list }, defaultEntitiesOfList(fixture.pki, list));
     const entities = qeaa ? trustedListEntitiesOf(fixture.pki) : [...defaultEntitiesOf(fixture.pki, 'TL-PID'), 'PP-C'];
+    const restores = fault === 'trust-list.rollback';
     const action: TrustListAction = {
       kind: 'trust-list',
       list,
       faults: [fault],
-      ...(qeaa ? { grantQualified: ['QP-N'] } : fault === 'trust-list.rollback' ? { restoreIssuance: ['PP-W'] } : {}),
+      ...(qeaa ? { grantQualified: ['QP-N'] } : restores ? { restoreIssuance: ['PP-W'] } : { add: ['PP-C'] }),
     };
     try {
       const refused = await fixture.publishVersion(action, entities);
       const target = faultInfo(fault).target;
       expect(refused.map((r) => r.failed ?? r.error)).toEqual(target ? [target] : []);
-      const added = qeaa ? 'QP-N' : fault === 'trust-list.rollback' ? 'PP-W' : 'PP-C';
+      if (TRUST_LIST_REASONS[fault]) expect(refused[0]?.error).toMatch(TRUST_LIST_REASONS[fault]);
+      const added = qeaa ? 'QP-N' : restores ? 'PP-W' : 'PP-C';
       const chain = [Buffer.from(fixture.pki.entities[added].signers.issuance.certificate.der).toString('base64')];
       const match = await fixture.trust.match(qeaa ? TRUST_RULES.qeaa : TRUST_RULES.pid, chain);
       expect(match.ok, `${added} trusted`).toBe(!target);
-      if (match.ok) expect(match.stale).toBe(fault === 'trust-list.stale-within-grace');
+      if (match.ok) expect(match.stale).toBe(fault.endsWith('.stale-within-grace'));
       // The version in use stays: PP-A and QP-A remain trusted.
       const kept = qeaa ? 'QP-A' : 'PP-A';
       const keptChain = [Buffer.from(fixture.pki.entities[kept].signers.issuance.certificate.der).toString('base64')];
@@ -299,7 +421,9 @@ describe('fault self-validation', () => {
       const skipped = result.checks.filter((c) => c.status === 'skip').map((c) => c.check);
       const otherFlow = flow === 'redirect' ? ['dc-api-request', 'expected-origins'] : ['request-by-reference', 'request-object', 'state', 'invocation-scheme', 'request-uri-content-type'];
       // A single GET of request_uri: the checks of a second retrieval and of a POST with wallet_nonce do not apply.
-      const retrieval = ['request-uri-refetch', 'wallet-nonce'];
+      // Nor do those of transaction data and of an encrypted request object: the request carries no transaction_data,
+      // and the wallet metadata of the retrieval offered no encryption key.
+      const retrieval = ['request-uri-refetch', 'wallet-nonce', 'transaction-data', 'request-object-encryption'];
       expect(skipped.sort(), query).toEqual([...otherFlow, ...retrieval, ...(query.endsWith('_trusted_authorities') ? [] : ['trusted-authorities'])].sort());
       if (flow === 'redirect') {
         for (const requestUri of ['twice', 'post'] as const) {
@@ -316,10 +440,85 @@ describe('fault self-validation', () => {
       (faultInfo(fault).flow ? [faultInfo(fault).flow] : ['redirect', 'dc-api']).map((flow) => [fault, flow] as const),
     ),
   )('%s fails exactly its target check via %s', async (fault, flow) => {
-    const query = fault === 'request.trusted-authorities-other' ? 'default_query_pid_trusted_authorities' : 'default_query_pid';
+    // The query of the valid request the fault changes: with `trusted_authorities`, with transaction data, or for a
+    // credential that is no PID, which may be requested without cryptographic holder binding.
+    const query =
+      fault === 'request.trusted-authorities-other'
+        ? 'default_query_pid_trusted_authorities'
+        : fault.startsWith('request.transaction-data-')
+          ? 'default_query_pid_transaction_data'
+          : fault === 'request.state-missing-unbound'
+            ? 'default_query_eaa'
+            : 'default_query_pid';
     const result = await fixture.validateRequests(flow as 'redirect' | 'dc-api', query, { fault });
     expect(result.failures).toEqual([faultInfo(fault).target]);
+    // Nothing else is left unevaluated except what the failed check is a prerequisite of.
+    const target = faultInfo(fault).target;
+    const held = new Set<string>([String(target), 'signed-request']);
+    const waiting = result.checks.filter((c) => c.status === 'skip' && c.detail?.startsWith('requires'));
+    for (let grown = true; grown; ) {
+      grown = false;
+      for (const check of waiting) {
+        if (!held.has(check.check) && [...held].some((name) => check.detail?.includes(name))) {
+          held.add(check.check);
+          grown = true;
+        }
+      }
+    }
+    expect(waiting.filter((c) => !held.has(c.check)).map((c) => `${c.check}: ${c.detail}`)).toEqual([]);
   });
+
+  // The valid counterparts of the request faults that need another request than the plain one (catalogue section
+  // 8.10): each passes every check, so its fault changes one property.
+  it.each(['default_query_pid', 'default_query_pid_mdoc', 'default_query_pid_or_eaa', 'default_query_pid_claim_sets', 'default_query_pid_multiple'] as const)(
+    'a multi-signed request for %s passes every request check',
+    async (query) => {
+      const result = await fixture.validateRequests('dc-api', query, { multiSigned: true, count: 2 });
+      expect(result.failures).toEqual([]);
+      expect(result.checks.find((c) => c.check === 'request-signature')?.detail).toMatch(/2 signature\(s\) verified/);
+      expect(result.checks.find((c) => c.check === 'dc-api-request')?.status).toBe('pass');
+    },
+  );
+
+  it.each(['redirect', 'dc-api'] as const)('a request with transaction data via %s passes every request check', async (flow) => {
+    const result = await fixture.validateRequests(flow, 'default_query_pid_transaction_data', { count: 2 });
+    expect(result.failures).toEqual([]);
+    expect(result.checks.find((c) => c.check === 'transaction-data')?.status).toBe('pass');
+  });
+
+  it('an encrypted request object passes every request check', async () => {
+    for (const query of ['default_query_pid', 'default_query_pid_mdoc', 'default_query_pid_transaction_data'] as const) {
+      const result = await fixture.validateRequests('redirect', query, { requestUri: 'post-encrypted', count: 2 });
+      expect(result.failures, query).toEqual([]);
+      for (const check of ['request-object-encryption', 'wallet-nonce', 'request-signature', 'request-object'] as const) {
+        expect(result.checks.find((c) => c.check === check)?.status, `${query} ${check}`).toBe('pass');
+      }
+    }
+  });
+
+  it('a request for a credential without cryptographic holder binding passes with a state, via the DC API also without one', async () => {
+    const redirect = await fixture.validateRequests('redirect', 'default_query_eaa', { unbound: true, count: 2 });
+    expect(redirect.failures).toEqual([]);
+    expect(redirect.checks.find((c) => c.check === 'state')?.status).toBe('pass');
+    expect(redirect.checks.find((c) => c.check === 'holder-binding')?.status).toBe('skip');
+    // OpenID4VP 1.0 section 5.3: "unless the Digital Credentials API is used".
+    expect((await fixture.validateRequests('dc-api', 'default_query_eaa', { unbound: true })).failures).toEqual([]);
+  });
+
+  it('a verifier_info entry that names the credential queries in credential_ids passes', async () => {
+    for (const flow of ['redirect', 'dc-api'] as const) {
+      const result = await fixture.validateRequests(flow, 'default_query_pid_eaa', { verifierInfoCredentialIds: true });
+      expect(result.failures, flow).toEqual([]);
+    }
+  });
+
+  it.each(['default_query_pid_or_eaa', 'default_query_pid_or_eaa_mdoc', 'default_query_pid_claim_sets', 'default_query_pid_claim_sets_mdoc', 'default_query_pid_multiple', 'default_query_pid_nationalities_all', 'default_query_pid_nationality_first', 'default_query_pid_family_name_value', 'default_query_pid_age_in_years_value_mdoc', 'default_query_pid_age_over_18_true', 'default_query_pid_optional', 'default_query_pid_optional_mdoc'] as const)(
+    'the DCQL query of %s passes the dcql check',
+    async (query) => {
+      const result = await fixture.validateRequests('redirect', query);
+      expect(result.failures).toEqual([]);
+    },
+  );
 
   // The disclosure variants of the data model test cases apply to both formats.
   it.each(['presentation.family-name-withheld', 'presentation.unrequested-disclosed'] as const)('%s fails exactly its target check in mdoc format too', async (fault) => {
@@ -327,6 +526,18 @@ describe('fault self-validation', () => {
     const target = faultInfo(fault).target;
     expect(result.failures).toEqual(target ? [target] : []);
     if (target) expect(reasonOf(result, target)).toMatch(/family_name is not disclosed/);
+  });
+
+  // The valid counterpart of the transaction data faults: the KB-JWT carries the hash of the request's transaction data.
+  it.each(['redirect', 'dc-api'] as const)('a presentation for the query with transaction data passes every check via %s', async (flow) => {
+    const result = await fixture.validate(presentation({ query: 'default_query_pid_transaction_data', credential: pid.sdJwtVc() }), { flow });
+    expect(result.failures).toEqual([]);
+    const kbJwt = base64url.decodeJson<{ transaction_data_hashes?: string[]; transaction_data_hashes_alg?: string }>((result.presentation.split('~').at(-1) ?? '').split('.')[1]);
+    expect(kbJwt.transaction_data_hashes).toHaveLength(1);
+    expect(kbJwt.transaction_data_hashes_alg).toBe('sha-256');
+    // The same presentation for a request without transaction data carries no hashes.
+    const plain = await fixture.validate(presentation({ query: 'default_query_pid', credential: pid.sdJwtVc() }), { flow });
+    expect(base64url.decodeJson<Record<string, unknown>>((plain.presentation.split('~').at(-1) ?? '').split('.')[1]).transaction_data_hashes).toBeUndefined();
   });
 
   it('every fault that fails key-binding or kb-freshness has its own expected reason', () => {
@@ -337,7 +548,7 @@ describe('fault self-validation', () => {
   // A signer fault that is not about the validity of the signing certificate keeps the MSO `signed` time within that
   // validity: the reference validator checks the signed date only once the path is valid, so a faulted path hides it,
   // while an RP that checks the date first rejects the credential for it and passes the test case for the wrong reason.
-  const VALIDITY_FAULTS = new Set<FaultId>(['mdoc.signer-expired', 'mdoc.signer-not-yet-valid', 'mdoc.signed-after-ds-expiry']);
+  const VALIDITY_FAULTS = new Set<FaultId>(['mdoc.signer-expired', 'mdoc.signer-not-yet-valid', 'mdoc.signed-before-ds-validity']);
   it.each(FAULT_IDS.filter((fault) => faultInfo(fault).format === 'mso_mdoc' && isSignerFault(fault) && !VALIDITY_FAULTS.has(fault)))(
     '%s signs within the validity of its document signer certificate',
     async (fault) => {
@@ -521,7 +732,8 @@ describe('vp_token faults', () => {
   const cases = (['dc+sd-jwt', 'mso_mdoc'] as const).flatMap((format) =>
     (['redirect', 'dc-api'] as const).flatMap((flow) => [
       [undefined, format, flow] as const,
-      ...FAULT_IDS.filter((fault) => faultInfo(fault).point === 'vp-token' && (!faultInfo(fault).format || faultInfo(fault).format === format)).map(
+      // The faults that present another format than the credential query asks for have a query of their own (below).
+      ...FAULT_IDS.filter((fault) => faultInfo(fault).point === 'vp-token' && !faultInfo(fault).query && (!faultInfo(fault).format || faultInfo(fault).format === format)).map(
         (fault) => [fault, format, flow] as const,
       ),
     ]),
@@ -530,6 +742,30 @@ describe('vp_token faults', () => {
   it.each(cases)('%s (%s via %s) fails exactly its target check', async (fault, format, flow) => {
     const result = await fixture.validate(combined(fault, format), { flow });
     expect(result.failures).toEqual(fault ? [faultInfo(fault).target] : []);
+  });
+
+  // The shape faults of an entry apply to the one entry of `default_query_pid` as well (RP_WS_SH_Encoding_010).
+  it.each(
+    (['dc+sd-jwt', 'mso_mdoc'] as const).flatMap((format) =>
+      (['vp-token.entry-string', 'vp-token.entry-empty', 'vp-token.entry-object'] as const).map((fault) => [fault, format] as const),
+    ),
+  )('%s fails exactly vp-token for the single credential query of default_query_pid (%s)', async (fault, format) => {
+    const action = presentation({ query: pidQueryOf(format), credential: pid.of(format), response: { faults: [fault] } });
+    expect((await fixture.validate(action)).failures).toEqual(['vp-token']);
+  });
+
+  // A valid presentation in the format the credential query does not ask for fails exactly `format`, in both flows.
+  it.each(
+    (['vp-token.other-format-mdoc', 'vp-token.other-format-sd-jwt'] as const).flatMap((fault) => (['redirect', 'dc-api'] as const).map((flow) => [fault, flow] as const)),
+  )('%s via %s fails exactly format', async (fault, flow) => {
+    const info = faultInfo(fault);
+    const format = info.format as 'dc+sd-jwt' | 'mso_mdoc';
+    const action = presentation({ query: info.query ?? pidQueryOf(format), credential: pid.of(format), response: { faults: [fault] } });
+    const result = await fixture.validate(action, { flow });
+    expect(result.failures).toEqual(['format']);
+    // The presentation itself is valid for the request: presented for the query of its own format, it passes every check.
+    const own = await fixture.validate(presentation({ query: pidQueryOf(format), credential: pid.of(format) }), { flow });
+    expect(own.failures).toEqual([]);
   });
 
   it.each(['dc+sd-jwt', 'mso_mdoc'] as const)('an EAA of another person fails exactly combined-binding (%s)', async (format) => {

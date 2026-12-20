@@ -36,6 +36,8 @@ EUDI_specific | EUDI_required
 
 ## Comments
 
+This test case is the positive control for the unhappy-flow test cases that publish a version of the same list. When it fails, those test cases cannot produce a meaningful verdict in the same environment.
+
 Restore the previous version of `TL-PID` after the test case.
 
 The credential format does not affect this test case; use the credentials in a format the Relying Party requests.
