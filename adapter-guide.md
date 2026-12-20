@@ -218,6 +218,13 @@ Each run writes `reports/<run>/report.json`, `summary.md` and `junit.xml`, and n
 step, the artifacts: the credential and the Status List Token as served (and before their fault), the request, the
 presentation, the response, the network log of the DC API page, and your Relying Party's result (`raw`).
 
+Open `report.html` in the same directory in a browser to read them: it lists the new FAILs first and shows, per result,
+the failing step with the expected and the observed result, the fault the step injected and the FCAF text that
+describes it, the checks that failed, and every artifact of the step decoded, side by side with the same file of the
+positive control when you choose Compare. "Copy for issue" puts the essentials of a result in Markdown on the
+clipboard. Keep the `report-data-<gen>` folder next to `report.html`; files larger than 64 KiB need "Read whole file"
+(pick the file, or serve the run directory). [running.md](running.md#the-report) has the details.
+
 | Verdict | Meaning |
 | --- | --- |
 | PASS | Your Relying Party did what the test case expects |

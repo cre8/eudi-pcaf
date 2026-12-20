@@ -14,6 +14,7 @@
     "@eudi-pcaf/issuer-definitions": "workspace:*",
     "@eudi-pcaf/issuer-wallet": "workspace:*",
     "@eudi-pcaf/reference-rp": "workspace:*",
+    "@eudi-pcaf/report-viewer": "workspace:*",
     "@eudi-pcaf/status-provider": "workspace:*",
     "@eudi-pcaf/trust-infrastructure": "workspace:*",
     "@eudi-pcaf/validator": "workspace:*",

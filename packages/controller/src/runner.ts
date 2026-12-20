@@ -40,6 +40,7 @@ import {
 } from '@eudi-pcaf/forge';
 import { DcApiShim, type DcApiOutcome, type DcApiRun } from '@eudi-pcaf/dc-api-shim';
 import { validateRequests } from '@eudi-pcaf/validator';
+import { writeReportHtml } from '@eudi-pcaf/report-viewer';
 import { ConformanceWallet, type DcApiAnswer, type HeldCredential, type PresentationEvidence } from '@eudi-pcaf/wallet';
 import { boundaryVerdict, evaluate, worst } from './evaluate';
 import { type Harness, startHarness } from './harness';
@@ -265,7 +266,7 @@ export function selectTestBook(items: TestBookItem[], only?: string[]): TestBook
 
 export { durationMs };
 
-export async function runConformance(options: RunOptions): Promise<{ report: RunReport; reportPath: string }> {
+export async function runConformance(options: RunOptions): Promise<{ report: RunReport; reportPath: string; htmlPath?: string }> {
   const log = options.log ?? (() => {});
   const runId = `r${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}-${randomBytes(3).toString('hex')}`;
   const runDir = join(options.reportDir, runId);
@@ -307,7 +308,7 @@ export async function runConformance(options: RunOptions): Promise<{ report: Run
     report.testBook = selectTestBook(options.testBook ?? [], options.only).map((item) => ({ ...item, verdict: 'REVIEW' }));
     for (const item of report.testBook) log(`${item.verdict.padEnd(14)} ${item.id} (test book) ${item.method}`);
     // Only test book items selected: nothing to execute against the Relying Party.
-    if (selected.length === 0) return await writeReport(report, runDir);
+    if (selected.length === 0) return await writeReport(report, runDir, options.log);
     try {
       await options.adapter.setUp(harness.env, namespace);
     } catch (error) {
@@ -319,7 +320,7 @@ export async function runConformance(options: RunOptions): Promise<{ report: Run
         }
       }
       log(report.run.error);
-      return await writeReport(report, runDir);
+      return await writeReport(report, runDir, options.log);
     }
     report.run.rp = await options.adapter.describe?.().catch(() => undefined);
     log(`adapter ${options.adapter.name} set up${report.run.rp ? ` (${Object.entries(report.run.rp).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`);
@@ -354,10 +355,10 @@ export async function runConformance(options: RunOptions): Promise<{ report: Run
     await shim?.then((s) => s.close()).catch(() => {});
     await harness.stop();
   }
-  return writeReport(report, runDir);
+  return writeReport(report, runDir, options.log);
 }
 
-async function writeReport(report: RunReport, runDir: string): Promise<{ report: RunReport; reportPath: string }> {
+async function writeReport(report: RunReport, runDir: string, log?: (line: string) => void): Promise<{ report: RunReport; reportPath: string; htmlPath?: string }> {
   report.run.finishedAt = new Date().toISOString();
   report.run.summary = {};
   for (const result of report.results) report.run.summary[result.verdict] = (report.run.summary[result.verdict] ?? 0) + 1;
@@ -366,7 +367,16 @@ async function writeReport(report: RunReport, runDir: string): Promise<{ report:
   await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
   await writeSummary(report, join(runDir, 'summary.md'));
   await writeJUnit(report, join(runDir, 'junit.xml'));
-  return { report, reportPath };
+  // The viewer is a convenience: a failure to write it never changes a verdict or the outcome of the run.
+  try {
+    const { htmlPath } = await writeReportHtml(report, runDir);
+    return { report, reportPath, htmlPath };
+  } catch (error) {
+    const line = `report.html not written: ${(error as Error).message}`;
+    if (log) log(line);
+    else process.stderr.write(`${line}\n`);
+    return { report, reportPath };
+  }
 }
 
 interface Context extends RunOptions {

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -34,9 +35,18 @@ Options:
                          definition order
   --list                 List the test definitions and test book items and exit
 
-The report goes to <report-dir>/<run>/: report.json, summary.md, junit.xml and the artifacts of every step.
+The report goes to <report-dir>/<run>/: report.json, summary.md, junit.xml, report.html (a viewer that opens from
+file://, with its report-data-* folder) and the artifacts of every step.
 
 The issuer suite (a PID Provider or Attestation Provider as system under test): eudi-pcaf issuer --help
+report.html for an existing run: eudi-pcaf viewer --help
+`;
+
+const viewerUsage = `Usage: eudi-pcaf viewer <run-dir>...
+
+Writes report.html and its report-data-<gen> folder into each run directory, from the report.json there (RP or issuer
+suite): for a run made before the viewer existed, or to write it again. Open report.html in a browser; it needs no
+server. Keep the report-data-<gen> folder and the artifacts next to it.
 `;
 
 async function main() {
@@ -85,7 +95,7 @@ async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
   const ics = await loadIcs(values.ics ? resolve(values.ics) : join(root, 'adapters', entry.dir!, 'ics.yaml'));
   const knownFindings = values['known-findings'] ? await loadKnownFindings(resolve(values['known-findings'])) : undefined;
-  const { report, reportPath } = await runConformance({
+  const { report, reportPath, htmlPath } = await runConformance({
     adapter,
     ics,
     definitions,
@@ -102,6 +112,7 @@ async function main() {
   process.stdout.write(`\n${summary || 'no test case ran'}\n`);
   if (report.testBook?.length) process.stdout.write(`test book: REVIEW ${report.testBook.length} (inspections; they do not fail the run)\n`);
   process.stdout.write(`report: ${reportPath}\n`);
+  if (htmlPath) process.stdout.write(`viewer: ${htmlPath}\n`);
   if (!knownFindings) {
     if (report.run.error || report.results.some((r) => r.verdict === 'FAIL' || r.verdict === 'INCONCLUSIVE')) process.exitCode = 1;
     return;
@@ -119,7 +130,29 @@ const issuer = () =>
     process.exitCode = await issuerMain(process.argv.slice(3), { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) });
   });
 
-(process.argv[2] === 'issuer' ? issuer() : main()).catch((error: unknown) => {
+// `eudi-pcaf viewer <run-dir>...` writes report.html for existing runs.
+async function viewer() {
+  const { positionals, values } = parseArgs({ args: process.argv.slice(3), allowPositionals: true, options: { help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return void process.stdout.write(viewerUsage);
+  if (positionals.length === 0) {
+    process.stderr.write(viewerUsage);
+    process.exitCode = 2;
+    return;
+  }
+  const { writeReportHtml } = await import('@eudi-pcaf/report-viewer');
+  for (const dir of positionals) {
+    try {
+      const report = JSON.parse(await readFile(join(resolve(dir), 'report.json'), 'utf8'));
+      const { htmlPath } = await writeReportHtml(report, resolve(dir));
+      process.stdout.write(`viewer: ${htmlPath}\n`);
+    } catch (error) {
+      process.stderr.write(`${dir}: ${(error as Error).message}\n`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+(process.argv[2] === 'issuer' ? issuer() : process.argv[2] === 'viewer' ? viewer() : main()).catch((error: unknown) => {
   process.stderr.write(`${(error as Error).stack ?? error}\n`);
   process.exitCode = 1;
 });

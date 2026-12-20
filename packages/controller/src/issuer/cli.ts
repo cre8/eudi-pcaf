@@ -35,7 +35,8 @@ Options:
                          cases with such steps run last
   --list                 List the issuer test definitions, one line per test case and variant, and exit
 
-The report goes to <report-dir>/<run>/: report.json, summary.md, junit.xml and the artifacts of every step.
+The report goes to <report-dir>/<run>/: report.json, summary.md, junit.xml, report.html (a viewer that opens from
+file://, with its report-data-* folder) and the artifacts of every step.
 `;
 
 /** One line per issuer definition, as `--list` prints it: ID, variant and notes. */
@@ -93,7 +94,7 @@ export async function issuerMain(argv: string[], io: Io, definitions = issuerDef
   const maxWaitSeconds = maxWait === undefined ? 0 : /^\d+$/.test(maxWait) ? Number(maxWait) : (durationMs(maxWait) ?? Number.NaN) / 1000;
   if (Number.isNaN(maxWaitSeconds)) throw new Error(`--max-wait ${maxWait}: not an ISO 8601 duration or a number of seconds`);
   const knownFindings = values['known-findings'] ? await loadIssuerKnownFindings(resolve(values['known-findings'])) : undefined;
-  const { report, reportPath } = await runIssuerConformance({
+  const { report, reportPath, htmlPath } = await runIssuerConformance({
     adapter,
     // Issue 27: one adapter per Provider instance of another category, so the categories run in parallel.
     createAdapter: () => module.createAdapter(),
@@ -108,6 +109,7 @@ export async function issuerMain(argv: string[], io: Io, definitions = issuerDef
   });
   const summary = Object.entries(report.run.summary).map(([k, v]) => `${k} ${v}`).join(', ');
   io.out(`\n${summary || 'no test case ran'}\nreport: ${reportPath}\n`);
+  if (htmlPath) io.out(`viewer: ${htmlPath}\n`);
   if (!knownFindings) return report.run.error || report.results.some((r) => r.verdict === 'FAIL' || r.verdict === 'INCONCLUSIVE') ? 1 : 0;
   const outcome = issuerRunOutcome(report, knownFindings);
   for (const line of outcome.known) io.out(`known finding: ${line}\n`);

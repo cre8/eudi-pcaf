@@ -102,6 +102,9 @@ importers:
       '@eudi-pcaf/reference-rp':
         specifier: workspace:*
         version: link:../reference-rp
+      '@eudi-pcaf/report-viewer':
+        specifier: workspace:*
+        version: link:../report-viewer
       '@eudi-pcaf/status-provider':
         specifier: workspace:*
         version: link:../status-provider
@@ -291,6 +294,31 @@ importers:
       jose:
         specifier: ^6.2.15
         version: 6.2.15
+
+  packages/report-viewer:
+    dependencies:
+      '@eudi-pcaf/core':
+        specifier: workspace:*
+        version: link:../core
+      '@eudi-pcaf/fcaf-render':
+        specifier: workspace:*
+        version: link:../fcaf-render
+    devDependencies:
+      '@eudi-pcaf/definitions':
+        specifier: workspace:*
+        version: link:../definitions
+      '@eudi-pcaf/forge':
+        specifier: workspace:*
+        version: link:../forge
+      '@eudi-pcaf/issuer-definitions':
+        specifier: workspace:*
+        version: link:../issuer-definitions
+      '@eudi-pcaf/validator':
+        specifier: workspace:*
+        version: link:../validator
+      playwright:
+        specifier: 1.64.1
+        version: 1.64.1
 
   packages/status-provider:
     dependencies:
