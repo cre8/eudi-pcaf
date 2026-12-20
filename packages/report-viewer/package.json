@@ -1,0 +1,18 @@
+{
+  "name": "@eudi-pcaf/report-viewer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@eudi-pcaf/core": "workspace:*",
+    "@eudi-pcaf/fcaf-render": "workspace:*"
+  },
+  "devDependencies": {
+    "@eudi-pcaf/definitions": "workspace:*",
+    "@eudi-pcaf/forge": "workspace:*",
+    "@eudi-pcaf/issuer-definitions": "workspace:*",
+    "@eudi-pcaf/validator": "workspace:*",
+    "playwright": "1.64.1"
+  }
+}

@@ -45,7 +45,7 @@ describe('run against the reference Relying Party', () => {
     const ics = await loadIcs(new URL('../../../adapters/reference/ics.yaml', import.meta.url).pathname);
     const only = ['RP_PP_SM_Revocation_00*', 'RP_Inf_SM_TrustMechanisms_001', 'RP_WS_SM_TrustMechanisms_007a_UF'];
     const lines: string[] = [];
-    const { report } = await runConformance({
+    const { report, htmlPath } = await runConformance({
       adapter: new ReferenceAdapter(),
       ics,
       definitions,
@@ -63,5 +63,10 @@ describe('run against the reference Relying Party', () => {
     expect(trustChanging.size).toBe(2);
     const logged = lines.filter((l) => l.startsWith('PASS')).map((l) => l.split(/\s+/)[1]);
     expect(logged.slice(-2 * trustChanging.size).every((id) => trustChanging.has(id))).toBe(true);
+    // report.html next to report.json, its inline index with one entry per result.
+    expect(htmlPath).toBe(join(reportDir, report.run.id, 'report.html'));
+    const index = JSON.parse(/<script id="pcaf-index" type="application\/json">([\s\S]*?)<\/script>/.exec(await readFile(htmlPath!, 'utf8'))![1]);
+    expect(index).toMatchObject({ suite: 'rp', run: { id: report.run.id } });
+    expect(index.results.map((r: { testCase: string; group: string }) => `${r.testCase} ${r.group}`)).toEqual(report.results.map((r) => `${r.testCase} ${r.flow}`));
   }, 600_000);
 });

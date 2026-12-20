@@ -72,6 +72,23 @@ The report goes to `reports/<run>/report.json` with a `summary.md` and a `junit.
 the page's network log, the RP's verification result) next to it, per flow. [adapter-guide.md](adapter-guide.md#reading-the-report)
 explains the verdicts.
 
+`report.html` in the same directory is a viewer of the run for triage: the new FAILs first, then INCONCLUSIVE and
+REVIEW, and for each result the failing step, its fault with the FCAF text, the decoded artifacts (JWT, SD-JWT with its
+disclosures, CBOR and mdoc, Status List Tokens), a comparison with the positive control and a link to the test case on
+the PCAF site. It opens from `file://` with no server; the CLI prints its path after the report's (`viewer: …`). The
+data of each result is in the folder `report-data-<gen>` next to it, which has to stay there: a copied `report.html`
+alone shows the list of results but no result. Artifacts larger than 64 KiB are not embedded; the page shows their
+first 16 KiB and "Read whole file" reads the rest, from a file you pick in the run directory or, when the run
+directory is served over HTTP (for example `npx serve reports/<run>`), from the server. The page is as sensitive as
+the run directory itself: it embeds the artifacts, and `rp-result.json` holds a test private key. For a run made
+before the viewer existed, or to rebuild the page, run
+
+```bash
+pnpm eudi-pcaf viewer reports/<run>
+```
+
+which reads `report.json` and writes `report.html` and its folder again; it takes several run directories.
+
 ## Against EUDIPLO
 
 ```bash
@@ -113,7 +130,9 @@ flow ended got a 4xx with an OAuth error object and nothing was issued; no answe
 to the ICS (`ICS-02.SD`), which the adapter's `ics.yaml` maps to the Provider's configuration ID.
 
 The report goes to `reports/<run>/` as for the RP suite (`report.json` with every request and response and the check
-results, `summary.md`, `junit.xml`, the credentials). `EUDIPLO_PORT` and `HARNESS_HOST` work as for the RP suite.
+results, `summary.md`, `junit.xml`, the credentials, and `report.html` with its `report-data-<gen>` folder). In the
+viewer each step lists its HTTP exchanges with the Provider (method, URL, status, headers and bodies). `EUDIPLO_PORT`
+and `HARNESS_HOST` work as for the RP suite.
 
 ## Docker image
 
@@ -134,7 +153,8 @@ Tags: `main` and `sha-<commit>` from main, `<version>`, `v<major>` and `latest` 
 
 The GitHub Action ([action.yml](action.yml)) runs that image in a job that has started the system under test, writes
 the summary to the job summary and uploads the report as an artifact. It fails the step as the CLI fails the run; the
-outputs `report`, `junit` and `exit-code` name the run's report, for example for a test reporter.
+outputs `report`, `junit`, `report-html` and `exit-code` name the run's report, for example for a test reporter. To read
+`report.html`, download the artifact, unpack it and open the file; the `report-data-<gen>` folder comes with it.
 
 ```yaml
 jobs:

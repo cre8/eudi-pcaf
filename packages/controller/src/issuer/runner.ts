@@ -31,6 +31,7 @@ import {
   variantOf,
 } from '@eudi-pcaf/core';
 import { type HttpExchange, IssuanceClient, type IssuanceEvidence, type IssueOptions, credentialIdentifierOf, oauthErrorOf, walletUnitOf } from '@eudi-pcaf/issuer-wallet';
+import { writeReportHtml } from '@eudi-pcaf/report-viewer';
 import { checkAuthorizationResponse, comparePidFormats, type IssuedOutputOptions, validateIssuedMdoc, validateIssuedSdJwtVc } from '@eudi-pcaf/validator';
 import { worst } from '../evaluate';
 import {
@@ -227,7 +228,7 @@ export function selectIssuerTestCases(all: IssuerTestCaseDefinition[], only?: st
   return [...selected.filter((d) => !d.control), ...selected.filter((d) => d.control)];
 }
 
-export async function runIssuerConformance(options: IssuerRunOptions): Promise<{ report: IssuerRunReport; reportPath: string }> {
+export async function runIssuerConformance(options: IssuerRunOptions): Promise<{ report: IssuerRunReport; reportPath: string; htmlPath?: string }> {
   const log = options.log ?? (() => {});
   const runId = `i${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}-${randomBytes(3).toString('hex')}`;
   const runDir = join(options.reportDir, runId);
@@ -261,7 +262,7 @@ export async function runIssuerConformance(options: IssuerRunOptions): Promise<{
   } else {
     for (const [index, group] of running.entries()) await runGroup(group, index, options.adapter);
   }
-  return writeIssuerReport(report, runDir);
+  return writeIssuerReport(report, runDir, options.log);
 }
 
 /**
@@ -345,7 +346,7 @@ async function runCategory(
   }
 }
 
-async function writeIssuerReport(report: IssuerRunReport, runDir: string): Promise<{ report: IssuerRunReport; reportPath: string }> {
+async function writeIssuerReport(report: IssuerRunReport, runDir: string, log?: (line: string) => void): Promise<{ report: IssuerRunReport; reportPath: string; htmlPath?: string }> {
   report.run.finishedAt = new Date().toISOString();
   report.run.summary = {};
   for (const result of report.results) report.run.summary[result.verdict] = (report.run.summary[result.verdict] ?? 0) + 1;
@@ -354,7 +355,16 @@ async function writeIssuerReport(report: IssuerRunReport, runDir: string): Promi
   await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
   await writeIssuerSummary(report, join(runDir, 'summary.md'));
   await writeIssuerJUnit(report, join(runDir, 'junit.xml'));
-  return { report, reportPath };
+  // The viewer is a convenience: a failure to write it never changes a verdict or the outcome of the run.
+  try {
+    const { htmlPath } = await writeReportHtml(report, runDir);
+    return { report, reportPath, htmlPath };
+  } catch (error) {
+    const line = `report.html not written: ${(error as Error).message}`;
+    if (log) log(line);
+    else process.stderr.write(`${line}\n`);
+    return { report, reportPath };
+  }
 }
 
 interface Context extends IssuerRunOptions {

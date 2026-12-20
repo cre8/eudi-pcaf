@@ -52,7 +52,8 @@ worth opening. [running.md](running.md) explains the CLI and the other runs.
   **validator** (`packages/validator`) proves that the valid artifact passes every check and the faulty one fails
   exactly the targeted check. A fault that the validator does not prove is not used against a system under test.
 - The **controller** (`packages/controller`) runs the definitions through an **adapter** (`adapters/`) and writes the
-  report.
+  report; the **report viewer** (`packages/report-viewer`) writes `report.html` from it, a page with inline scripts
+  that renders through DOM calls only (`test/no-html-sinks.test.ts` keeps it so) and is tested in Chromium.
 
 [harness-design.md](harness-design.md) and [issuer-harness-design.md](issuer-harness-design.md) explain the design in
 full; read the relevant section before changing a package.

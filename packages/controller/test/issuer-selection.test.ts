@@ -1,11 +1,14 @@
 // Selection of the issuer suite (`eudi-pcaf issuer`): patterns, positive controls first, one definition per
 // variant, `--list`, the usage, and the applicability of a definition and its variant to the Provider's ICS.
-import { defineIssuerTestCase, type IssuerIcs, type IssuerTestCaseDefinition, relevancy } from '@eudi-pcaf/core';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defineIssuerTestCase, type IssuerAdapter, type IssuerIcs, type IssuerTestCaseDefinition, relevancy } from '@eudi-pcaf/core';
 import { issuance, iss, pidProfile, preconditions, rej } from '@eudi-pcaf/issuer-definitions';
 import { describe, expect, it } from 'vitest';
 import { issuerMain, listIssuerTestCases } from '../src/issuer/cli';
 import { issuerApplicability, resolveConfigurations, usesTxCode } from '../src/issuer/ics';
-import { selectIssuerTestCases } from '../src/issuer/runner';
+import { runIssuerConformance, selectIssuerTestCases } from '../src/issuer/runner';
 
 const CONTROL = 'PP_WS_IA_MainInteraction_001';
 
@@ -126,5 +129,25 @@ describe('POLICY of an Attestation Provider', () => {
     expect(chainingPolicy(expect07, { profiles: ['P-Q', 'P-CHAIN'], items: { 'ICS-07': 'Yes', 'ICS-07.T_chain': 'PT7M' } })?.expect.codes).toEqual(['REVOKED(T_chain)']);
     expect(chainingPolicy(expect07, { profiles: ['P-E'], items: { 'ICS-07': 'No' } })?.expect.codes).toEqual(['UNCHANGED']);
     expect(chainingPolicy({ codes: ['UNCHANGED'], text: '' }, { profiles: [], items: {} })).toBeUndefined();
+  });
+});
+
+describe('issuer run report', () => {
+  // A run whose ICS declares no Provider instance: every result NOT APPLICABLE without starting a harness, and the
+  // report written with report.html next to report.json.
+  it('writes report.html with one index entry per result', async () => {
+    const reportDir = await mkdtemp(join(tmpdir(), 'eudi-pcaf-issuer-'));
+    const { report, reportPath, htmlPath } = await runIssuerConformance({
+      adapter: { name: 'none' } as IssuerAdapter,
+      ics: { profiles: [], items: {} },
+      definitions: all,
+      reportDir,
+      harnessHost: '127.0.0.1',
+    });
+    expect(report.results.map((r) => r.verdict)).toEqual(['NOT APPLICABLE', 'NOT APPLICABLE', 'NOT APPLICABLE', 'NOT APPLICABLE']);
+    expect(htmlPath).toBe(join(reportPath, '..', 'report.html'));
+    const index = JSON.parse(/<script id="pcaf-index" type="application\/json">([\s\S]*?)<\/script>/.exec(await readFile(htmlPath!, 'utf8'))![1]);
+    expect(index).toMatchObject({ suite: 'issuer', run: { id: report.run.id } });
+    expect(index.results.map((r: { testCase: string; group: string }) => `${r.testCase} ${r.group}`)).toEqual(report.results.map((r) => `${r.testCase} ${r.variant}`));
   });
 });

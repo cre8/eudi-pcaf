@@ -69,11 +69,16 @@ inputs:
 
 outputs:
   report:
-    description: Directory of this run's report (report.json, summary.md, junit.xml), relative to the workspace
+    description: Directory of this run's report (report.json, summary.md, junit.xml, report.html), relative to the workspace
     value: ${{ steps.run.outputs.report }}
   junit:
     description: This run's JUnit XML, relative to the workspace
     value: ${{ steps.run.outputs.junit }}
+  report-html:
+    description: >-
+      This run's report.html, relative to the workspace (the viewer; keep the report-data-* folder next to it); empty
+      when it was not written
+    value: ${{ steps.run.outputs.report-html }}
   exit-code:
     description: Exit code of the harness (0 passed, 1 failed, 2 usage error)
     value: ${{ steps.run.outputs.exit-code }}
@@ -156,6 +161,7 @@ runs:
         if [ -n "$run" ]; then
           echo "report=$REPORT_DIR/$run" >> "$GITHUB_OUTPUT"
           echo "junit=$REPORT_DIR/$run/junit.xml" >> "$GITHUB_OUTPUT"
+          [ -f "$REPORT_DIR/$run/report.html" ] && echo "report-html=$REPORT_DIR/$run/report.html" >> "$GITHUB_OUTPUT"
           [ -f "$REPORT_DIR/$run/summary.md" ] && cat "$REPORT_DIR/$run/summary.md" >> "$GITHUB_STEP_SUMMARY"
         fi
         exit 0
