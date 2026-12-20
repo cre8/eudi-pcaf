@@ -28,4 +28,4 @@ The suite has two references. The **reference verifier** is part of the harness 
 | [Known findings](eudiplo/known-findings.md) | The FAILs reported as known findings, each with what it rests on: the specification EUDIPLO implements, or the EUDI profile only |
 | [Upstream findings](eudiplo/upstream-findings/index.md) | The issue texts prepared for those findings, and suggestions that are not conformance findings |
 
-A nightly job runs the suite against EUDIPLO's latest main image, before the issuer suite.
+A nightly job runs the suite against EUDIPLO's latest main image, next to the issuer suite.

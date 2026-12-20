@@ -1,14 +1,14 @@
 name: Nightly EUDIPLO
 
 # Runs every executable test case of both suites against EUDIPLO's latest main image (harness design section 8, issuer
-# harness design section 8): first the Relying Party suite, then, against the same instance in tenants of its own, the
-# issuer suite with EUDIPLO as PID Provider, with the command of the CI job `Issuer reference run`. Each suite has its
-# own report, JUnit XML and artifact. A FAIL listed in the suite's known findings (adapters/eudiplo/known-findings.yaml,
-# adapters/issuer-eudiplo/known-findings.yaml) shows in the report and the JUnit XML as a known finding but does not
-# fail the job; any other FAIL, an INCONCLUSIVE or REVIEW result, or a harness error does. A regression on EUDIPLO's
-# main is such a FAIL: a finding to analyse, which the issuer reference run against the pinned image does not see. The
-# test book items (RP_TB_*, PP_TB_*) are listed as REVIEW with their method and never fail it. The issuer suite runs
-# even when the Relying Party suite failed, as long as EUDIPLO started.
+# harness design section 8), in two jobs that run at the same time, each against an EUDIPLO instance of its own: the
+# Relying Party suite, and the issuer suite with EUDIPLO as PID Provider, with the command of the CI job `Issuer
+# reference run`. Each suite has its own report, JUnit XML and artifact. A FAIL listed in the suite's known findings
+# (adapters/eudiplo/known-findings.yaml, adapters/issuer-eudiplo/known-findings.yaml) shows in the report and the JUnit
+# XML as a known finding but does not fail the job; any other FAIL, an INCONCLUSIVE or REVIEW result, or a harness error
+# does. A regression on EUDIPLO's main is such a FAIL: a finding to analyse, which the issuer reference run against the
+# pinned image does not see. The test book items (RP_TB_*, PP_TB_*) are listed as REVIEW with their method and never
+# fail it. One suite's job fails or passes independently of the other's.
 
 on:
   schedule:
@@ -34,10 +34,33 @@ concurrency:
 
 jobs:
   eudiplo:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     # The Relying Party suite takes about 38 minutes with --concurrency 4 (61 one at a time), of which about 28 are the
     # test cases that change trust lists and run one at a time whatever the concurrency; the issuer suite about 14.
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: rp
+            name: Relying Party suite against EUDIPLO
+            command: >-
+              pnpm eudi-pcaf run --adapter eudiplo
+              --known-findings adapters/eudiplo/known-findings.yaml
+              --concurrency 4
+              --report-dir reports
+            reports: reports
+            artifact: eudi-pcaf-eudiplo
+          - suite: issuer
+            name: Issuer suite against EUDIPLO
+            command: >-
+              pnpm eudi-pcaf issuer run --adapter eudiplo
+              --ics adapters/issuer-eudiplo/ics.yaml
+              --known-findings adapters/issuer-eudiplo/known-findings.yaml
+              --report-dir issuer-reports
+            reports: issuer-reports
+            artifact: issuer-conformance-eudiplo
     env:
       EUDIPLO_IMAGE: ${{ inputs.image || 'ghcr.io/eudiplo/eudiplo:main' }}
       # Docker Library image from Amazon ECR Public: Docker Hub's anonymous pull limit, shared by the runners, has broken
@@ -53,14 +76,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Cache Chromium (headless shell) of the DC API shim
+        if: matrix.suite == 'rp'
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Chromium and its system libraries
+        if: matrix.suite == 'rp'
         run: pnpm playwright:install --with-deps
       - name: Start EUDIPLO with PostgreSQL
-        id: eudiplo
         run: docker compose up -d --wait
       - name: Image under test
         run: |
@@ -68,34 +92,20 @@ jobs:
           digest=$(docker image inspect "$EUDIPLO_IMAGE" --format '{{index .RepoDigests 0}}')
           created=$(docker image inspect "$EUDIPLO_IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.created"}}')
           echo "EUDIPLO \`$EUDIPLO_IMAGE\`: revision \`$revision\`, \`$digest\`, built $created" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run every test case in both flows
-        run: pnpm eudi-pcaf run --adapter eudiplo --known-findings adapters/eudiplo/known-findings.yaml --concurrency 4 --report-dir reports
-      - name: Issuer suite against EUDIPLO
-        if: ${{ !cancelled() && steps.eudiplo.outcome == 'success' }}
-        run: >-
-          pnpm eudi-pcaf issuer run --adapter eudiplo
-          --ics adapters/issuer-eudiplo/ics.yaml
-          --known-findings adapters/issuer-eudiplo/known-findings.yaml
-          --report-dir issuer-reports
+      - name: Run every test case
+        run: ${{ matrix.command }}
       - name: Summary
         if: always()
         run: |
-          for summary in reports/*/summary.md issuer-reports/*/summary.md; do [ -f "$summary" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"; done
+          for summary in ${{ matrix.reports }}/*/summary.md; do [ -f "$summary" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"; done
       - name: EUDIPLO log
         if: always()
-        run: mkdir -p reports && docker compose logs --no-color --timestamps eudiplo > reports/eudiplo.log 2>&1 || true
+        run: mkdir -p ${{ matrix.reports }} && docker compose logs --no-color --timestamps eudiplo > ${{ matrix.reports }}/eudiplo.log 2>&1 || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: eudi-pcaf-eudiplo-${{ github.run_number }}
-          path: reports/
-          retention-days: 30
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: issuer-conformance-eudiplo-${{ github.run_number }}
-          path: issuer-reports/
+          name: ${{ matrix.artifact }}-${{ github.run_number }}
+          path: ${{ matrix.reports }}/
           retention-days: 30
           if-no-files-found: warn
       - name: Stop EUDIPLO

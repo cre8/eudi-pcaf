@@ -19,7 +19,7 @@ Key choices:
 Goals:
 
 1. Execute the executable objectives of the issuer catalogue unattended against any PID Provider or Attestation Provider that offers the ICS items and an adapter, with FCAF verdicts and evidence.
-2. Run nightly against EUDIPLO's issuer, in the same Compose setup and job as the RP run.
+2. Run nightly against EUDIPLO's issuer, in the same Compose setup as the RP run.
 3. Reuse the RP harness wherever the artifact or the check is the same, so that a fix on one side applies to both.
 
 Non-goals for now:
@@ -290,8 +290,8 @@ The output checks of catalogue §8.7 are validated the same way, in the validato
 
 ## 8. Deployment and CI
 
-- The issuer run uses the same Compose file as the EUDIPLO RP run. One EUDIPLO instance serves both suites, in separate tenants.
-- The nightly job gets a second step after the RP run: `eudi-pcaf issuer run --adapter eudiplo --ics adapters/issuer-eudiplo/ics.yaml --known-findings adapters/issuer-eudiplo/known-findings.yaml`, with its own report, JUnit suite and artifact.
+- The issuer run uses the same Compose file as the EUDIPLO RP run, with tenants of its own.
+- The nightly workflow runs the issuer suite in a job of its own, next to the RP run and against an EUDIPLO instance of its own: `eudi-pcaf issuer run --adapter eudiplo --ics adapters/issuer-eudiplo/ics.yaml --known-findings adapters/issuer-eudiplo/known-findings.yaml`, with its own report, JUnit suite and artifact.
 - The fault and output self-validation of the issuer suite (§7, levels 1 and 2) is part of `pnpm test`. The reference run against the pinned EUDIPLO image is a CI job of its own on every pull request that touches the issuer suite, since it needs Docker.
 
 ## 9. Gaps and risks

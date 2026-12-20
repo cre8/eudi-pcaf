@@ -194,9 +194,10 @@ it is `v1`. Paths are relative to the workspace. A container of the system under
   suite and uploads the report.
 - The nightly job ([.github/workflows/nightly-eudiplo.yml](.github/workflows/nightly-eudiplo.yml), also started by
   hand) runs every test case of both suites against `ghcr.io/eudiplo/eudiplo:main`, or another image given when it is
-  started by hand, with the known findings of each adapter. The Relying Party suite runs with `--concurrency 4`: its
-  deliberate waits overlap, while the test cases that change trust lists still run one at a time at the end. It
-  uploads `reports/` as an artifact and adds each summary to the job summary; the issuer suite runs after the Relying Party suite, with its own report, JUnit XML and artifact
-  (`issuer-conformance-eudiplo-<run>`). A FAIL there that is not a known finding is a regression of EUDIPLO's main to
+  started by hand, with the known findings of each adapter. The two suites run at the same time in two jobs, each
+  against an EUDIPLO instance of its own, with a report, JUnit XML and artifact each (`eudi-pcaf-eudiplo-<run>`,
+  `issuer-conformance-eudiplo-<run>`) and their summaries in the job summaries. The Relying Party suite runs with
+  `--concurrency 4`: its deliberate waits overlap, while the test cases that change trust lists still run one at a
+  time at the end. A FAIL there that is not a known finding is a regression of EUDIPLO's main to
   analyse, not a harness failure. PostgreSQL comes from Amazon ECR Public (`POSTGRES_IMAGE`), which has no anonymous
   pull limit like Docker Hub.

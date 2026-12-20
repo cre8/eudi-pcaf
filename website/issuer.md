@@ -26,4 +26,4 @@ The test cases are proven against [EUDIPLO](https://github.com/EUDIPLO/eudiplo) 
 | [Known findings](eudiplo/known-findings.md) | The FAILs reported as known findings, with the test cases and variants they concern |
 | [Upstream findings](eudiplo/upstream-findings/index.md) | The issue texts prepared for those findings |
 
-Every pull request that touches the issuer suite runs it against the pinned image; a nightly job runs it against EUDIPLO's latest main image, after the Relying Party suite.
+Every pull request that touches the issuer suite runs it against the pinned image; a nightly job runs it against EUDIPLO's latest main image, next to the Relying Party suite.
