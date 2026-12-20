@@ -268,7 +268,7 @@ That is about 100 new named faults before format and grant variants (about 180 w
 | `POLICY` | Compared with the ICS declaration the expectation names (ICS-07, ICS-15, ICS-18) |
 | `INFO` | Recorded in the report; the step's verdict is PASS |
 
-`OBS-SL` polling: the poll interval is `min(t / 20, 30 s)`, and every version polled is kept as evidence with its `iat`, `exp` and the credential's status. A step that waits `t` runs in parallel with other test cases. The controller schedules such steps last, and the nightly job runs with the declared values of minutes (catalogue decision 3).
+`OBS-SL` polling: the poll interval is `min(t / 20, 30 s)`, and every version polled is kept as evidence with its `iat`, `exp` and the credential's status. A step that waits `t` runs in parallel with other test cases. The controller schedules such steps last, and the nightly job runs with the declared values of minutes (catalogue decision 3). With `--concurrency` the other test cases of a category overlap too, except those that change or read state the category's test cases share (a `TL-WP` version, the subject's data, the disclosure policy, the Provider's requests to the harness services for `inspect` and `NOFETCH`), which run after them, one at a time.
 
 ## 7. Self-validation
 

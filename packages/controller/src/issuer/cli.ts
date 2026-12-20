@@ -33,6 +33,8 @@ Options:
   --max-wait <duration>  Longest a step may wait for a code or a PAR request_uri to expire (its lifetime, the declared
                          T_skew and one minute), ISO 8601 (PT3M) or seconds; default 0. Steps that would wait longer are NOT APPLICABLE and the test
                          cases with such steps run last
+  --concurrency <n>      Up to n test cases of a category at a time (default 1, one after another); those that change
+                         or read state the category's test cases share run after them, one at a time
   --list                 List the issuer test definitions, one line per test case and variant, and exit
 
 The report goes to <report-dir>/<run>/: report.json, summary.md, junit.xml, report.html (a viewer that opens from
@@ -65,6 +67,7 @@ export async function issuerMain(argv: string[], io: Io, definitions = issuerDef
       'harness-host': { type: 'string' },
       'known-findings': { type: 'string' },
       'max-wait': { type: 'string' },
+      concurrency: { type: 'string', default: '1' },
       list: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -93,6 +96,11 @@ export async function issuerMain(argv: string[], io: Io, definitions = issuerDef
   const maxWait = values['max-wait'];
   const maxWaitSeconds = maxWait === undefined ? 0 : /^\d+$/.test(maxWait) ? Number(maxWait) : (durationMs(maxWait) ?? Number.NaN) / 1000;
   if (Number.isNaN(maxWaitSeconds)) throw new Error(`--max-wait ${maxWait}: not an ISO 8601 duration or a number of seconds`);
+  const concurrency = Number(values.concurrency);
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    io.err(`--concurrency must be a positive integer, not ${values.concurrency}\n`);
+    return 2;
+  }
   const knownFindings = values['known-findings'] ? await loadIssuerKnownFindings(resolve(values['known-findings'])) : undefined;
   const { report, reportPath, htmlPath } = await runIssuerConformance({
     adapter,
@@ -105,6 +113,7 @@ export async function issuerMain(argv: string[], io: Io, definitions = issuerDef
     harnessHost: values['harness-host'] ?? adapter.harnessHost ?? '127.0.0.1',
     knownFindings,
     maxWaitSeconds,
+    concurrency,
     log: (line) => io.out(`${line}\n`),
   });
   const summary = Object.entries(report.run.summary).map(([k, v]) => `${k} ${v}`).join(', ');

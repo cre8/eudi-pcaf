@@ -129,6 +129,14 @@ flow ended got a 4xx with an OAuth error object and nothing was issued; no answe
 `packages/issuer-definitions`, one per test case and variant; a step names its credential configuration by reference
 to the ICS (`ICS-02.SD`), which the adapter's `ics.yaml` maps to the Provider's configuration ID.
 
+The categories (PID and the `AP_*` variants `Q`, `PB`, `E`) run in parallel, each against a Provider instance of its own.
+Within a category the test cases run one after another unless `--concurrency <n>` lets up to `n` run at a time; a
+negative test case still starts after its positive control in the same variant. The test cases that change or read
+what the category's test cases share run after the others, one at a time: those that publish a version of `TL-WP`,
+change the subject's data or the disclosure policy, inspect the Provider's requests to the harness services
+(`inspect`), or expect that a URL was not fetched (`NOFETCH`). The test cases whose steps wait (`REVOKED(t)`, a
+lifetime past `--max-wait`) run last, in parallel, whatever the concurrency.
+
 The report goes to `reports/<run>/` as for the RP suite (`report.json` with every request and response and the check
 results, `summary.md`, `junit.xml`, the credentials, and `report.html` with its `report-data-<gen>` folder). In the
 viewer each step lists its HTTP exchanges with the Provider (method, URL, status, headers and bodies). `EUDIPLO_PORT`
@@ -175,7 +183,7 @@ jobs:
           concurrency: 4
 ```
 
-`suite: issuer` runs the issuer suite; `only`, `flows`, `max-wait`, `harness-host` and `args` pass the CLI's options;
+`suite: issuer` runs the issuer suite; `only`, `flows`, `concurrency`, `max-wait`, `harness-host` and `args` pass the CLI's options;
 `env-vars` names the variables of the step that reach the adapter in the container (`HARNESS_HOST` always does);
 `image` pins another image, and `build` builds it from the action's source. The image of `@main` is `main`, of `@v1`
 it is `v1`. Paths are relative to the workspace. A container of the system under test reaches the harness at
@@ -196,8 +204,8 @@ it is `v1`. Paths are relative to the workspace. A container of the system under
   hand) runs every test case of both suites against `ghcr.io/eudiplo/eudiplo:main`, or another image given when it is
   started by hand, with the known findings of each adapter. The two suites run at the same time in two jobs, each
   against an EUDIPLO instance of its own, with a report, JUnit XML and artifact each (`eudi-pcaf-eudiplo-<run>`,
-  `issuer-conformance-eudiplo-<run>`) and their summaries in the job summaries. The Relying Party suite runs with
-  `--concurrency 4`: its deliberate waits overlap, while the test cases that change trust lists still run one at a
-  time at the end. A FAIL there that is not a known finding is a regression of EUDIPLO's main to
-  analyse, not a harness failure. PostgreSQL comes from Amazon ECR Public (`POSTGRES_IMAGE`), which has no anonymous
+  `issuer-conformance-eudiplo-<run>`) and their summaries in the job summaries. Both suites run with `--concurrency 4`:
+  the deliberate waits of the Relying Party suite overlap, while the test cases that change trust lists still run one
+  at a time at the end; in the issuer suite the test cases that share a category's state run one at a time at the
+  end. A FAIL there that is not a known finding is a regression of EUDIPLO's main to analyse, not a harness failure. PostgreSQL comes from Amazon ECR Public (`POSTGRES_IMAGE`), which has no anonymous
   pull limit like Docker Hub.
