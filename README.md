@@ -10,6 +10,62 @@ Site: [eudi-pcaf.eudi-wallet.dev](https://eudi-pcaf.eudi-wallet.dev/), the **Pee
 
 **Status.** All 955 test cases of the Relying Party suite run unattended, each once per presentation flow it applies to and the Relying Party supports (redirects and the W3C Digital Credentials API; against the reference Relying Party 928 runs via redirects and 912 via the DC API, 885 test cases in both flows): the 121 baseline test cases (PID, QEAA, PuB-EAA and non-qualified EAA in SD-JWT VC and mdoc format, Status List Tokens in JWT and CWT format, identifier lists, response encryption) and 435 further ones on session and device binding, issuer integrity, validity and time values, revocation, the trust lists, the requests the Relying Party sends, the protocol flow, the data model, combined presentations, robustness and the Polaris negative vectors (issue 10), and 399 in class `RP_AP`, the test cases of `RP_PP` and 41 credential-level ones of `RP_WS` for QEAAs, PuB-EAAs and non-qualified EAAs ([harness design §11](harness-design.md#11-delivery-phases)). The issuer suite has 460 test cases (233 for PID Providers, 227 for Attestation Providers) from 1,318 definitions, one per test case and variant, and is executable in part. Both suites are written against the FCAF content branch `submitted` at commit `570dcf9` (2026-12-17), pinned in [scripts/fcaf-upstream.sh](scripts/fcaf-upstream.sh). A nightly GitHub Actions job runs both against EUDIPLO's main image.
 
+## What is tested
+
+Each System Under Test is tested on every interface it has to a peer of the EUDI Wallet ecosystem. The harness plays the peers, and every test class covers one interface. The adapter starts the flows and reads the SUT's own verification result.
+
+**Relying Party (verifier)**
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
+flowchart LR
+    W[Conformance Wallet<br/>redirects and DC API]
+    S[Test Status Provider]
+    T[Test Trust Infrastructure]
+
+    WS["<b>RP_WS</b> Wallet Solution<br/>request, protocol flow, metadata<br/>credential formats, encoding, data model<br/>device and session binding<br/>response encryption, RP integrity<br/>issuer integrity, validity, revocation, trust"]
+    AP["<b>RP_AP</b> Attestation Provider<br/>QEAA, PuB-EAA, EAA: issuer integrity, validity,<br/>revocation, device and session binding"]
+    PP["<b>RP_PP</b> PID Provider<br/>Status List Tokens and identifier lists of the PID"]
+    INF["<b>RP_Inf</b> Infrastructure<br/>LoTEs, Trusted Lists, trust anchors,<br/>stale and withdrawn entries"]
+
+    RP[(Relying Party<br/>under test)]
+
+    W --- WS --- RP
+    W --- AP --- RP
+    S --- AP
+    S --- PP --- RP
+    T --- INF --- RP
+```
+
+**PID Provider and Attestation Provider (issuer)**
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
+flowchart LR
+    C[Issuance client<br/>Conformance Wallet for OpenID4VCI]
+    P[Test Wallet Provider<br/>WIA and key attestations]
+    S[Test Status Provider<br/>WIA and KA status lists]
+    V[Reference validator]
+    T[Test Trust Infrastructure]
+    R[Test Registrar]
+
+    WS["<b>PP_WS / AP_WS</b> Wallet Solution<br/>metadata, offer, credential endpoint<br/>pre-authorized and authorization code flow<br/>batch, deferred, notification, reissuance<br/>client attestation, key attestation<br/>proofs of possession, DPoP token binding<br/>issued credential: data model or rulebook,<br/>validity, issuer integrity, unlinkability, encryption"]
+    RPC["<b>PP_RP / AP_RP</b> Relying Party<br/>status lists the Provider publishes, revocation"]
+    INF["<b>PP_Inf / AP_Inf</b> Infrastructure<br/>TL-WP: trusted, withdrawn and new Wallet Providers"]
+
+    I[(PID or Attestation<br/>Provider under test)]
+
+    C --- WS
+    P --- WS
+    S --- WS
+    V --- WS --- I
+    V --- RPC --- I
+    T --- INF --- I
+    R -. certificates from CSRs .-> I
+```
+
+The test cases of each class are listed on the [site](https://eudi-pcaf.eudi-wallet.dev/); [harness-design.md](harness-design.md#3-architecture) and [issuer-harness-design.md](issuer-harness-design.md#3-architecture) describe the components.
+
 ## Contents
 
 | Path | Content |

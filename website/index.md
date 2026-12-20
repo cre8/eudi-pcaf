@@ -22,6 +22,62 @@ A wallet that is certified gains little if the Relying Party accepts a revoked P
 
 It does the same, as a separate draft, for PID and Attestation Providers, for which the FCAF methodology reserves no test classes: the metadata and offers a Provider publishes when it issues credentials with OpenID4VCI, the Wallet Instance Attestations, key attestations and proofs it must reject, the PID or attestation it issues, checked against its rulebook, and the status lists it publishes.
 
+## What is tested
+
+Each System Under Test is tested on every interface it has to a peer of the EUDI Wallet ecosystem. The harness plays the peers, and every test class covers one interface. The adapter starts the flows and reads the SUT's own verification result.
+
+**Relying Party (verifier)**
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
+flowchart LR
+    W[Conformance Wallet<br/>redirects and DC API]
+    S[Test Status Provider]
+    T[Test Trust Infrastructure]
+
+    WS["<b>RP_WS</b> Wallet Solution<br/>request, protocol flow, metadata<br/>credential formats, encoding, data model<br/>device and session binding<br/>response encryption, RP integrity<br/>issuer integrity, validity, revocation, trust"]
+    AP["<b>RP_AP</b> Attestation Provider<br/>QEAA, PuB-EAA, EAA: issuer integrity, validity,<br/>revocation, device and session binding"]
+    PP["<b>RP_PP</b> PID Provider<br/>Status List Tokens and identifier lists of the PID"]
+    INF["<b>RP_Inf</b> Infrastructure<br/>LoTEs, Trusted Lists, trust anchors,<br/>stale and withdrawn entries"]
+
+    RP[(Relying Party<br/>under test)]
+
+    W --- WS --- RP
+    W --- AP --- RP
+    S --- AP
+    S --- PP --- RP
+    T --- INF --- RP
+```
+
+**PID Provider and Attestation Provider (issuer)**
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
+flowchart LR
+    C[Issuance client<br/>Conformance Wallet for OpenID4VCI]
+    P[Test Wallet Provider<br/>WIA and key attestations]
+    S[Test Status Provider<br/>WIA and KA status lists]
+    V[Reference validator]
+    T[Test Trust Infrastructure]
+    R[Test Registrar]
+
+    WS["<b>PP_WS / AP_WS</b> Wallet Solution<br/>metadata, offer, credential endpoint<br/>pre-authorized and authorization code flow<br/>batch, deferred, notification, reissuance<br/>client attestation, key attestation<br/>proofs of possession, DPoP token binding<br/>issued credential: data model or rulebook,<br/>validity, issuer integrity, unlinkability, encryption"]
+    RPC["<b>PP_RP / AP_RP</b> Relying Party<br/>status lists the Provider publishes, revocation"]
+    INF["<b>PP_Inf / AP_Inf</b> Infrastructure<br/>TL-WP: trusted, withdrawn and new Wallet Providers"]
+
+    I[(PID or Attestation<br/>Provider under test)]
+
+    C --- WS
+    P --- WS
+    S --- WS
+    V --- WS --- I
+    V --- RPC --- I
+    T --- INF --- I
+    R -. certificates from CSRs .-> I
+```
+
+The test cases of each class are listed under [Relying Party (SUT)](pcaf/suts/relying_party/index.md), [PID Provider (SUT)](pcaf/suts/pid_provider/index.md) and [Attestation Provider (SUT)](pcaf/suts/attestation_provider/index.md). The harness designs of the [Relying Party suite](rp/index.md) and the [issuer suite](issuer/index.md) describe the components.
+
 ## Where to start
 
 | Page | Content |
