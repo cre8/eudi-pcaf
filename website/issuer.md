@@ -14,6 +14,7 @@ The test cases are rendered from the executable definitions into a second FCAF o
 | [Harness design](issuer-harness-design.md) | What the issuer suite reuses from the Relying Party harness, the issuance client, Test Wallet Provider and Test Registrar, the issuer adapter, faults, expected results and delivery phases |
 | [Running the harness](../harness/running.md#issuer-suite) | Running the issuer suite, what a run does, the Docker image, the GitHub Action and the CI jobs |
 | [Testing your own Provider](../harness/adapter-guide.md#issuer-adapters) | How to run the suite against your PID Provider or Attestation Provider: writing its adapter from the template, the Provider ICS, networking, reading the report |
+| [Reading a run](../harness/viewer.md) | The report viewer every run writes (`report.html`): the results with the new FAILs first, the failing step and its fault, the HTTP exchanges with the Provider, the decoded credentials |
 
 ## EUDIPLO as reference issuer
 
