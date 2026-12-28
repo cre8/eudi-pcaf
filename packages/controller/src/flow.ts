@@ -13,6 +13,7 @@ import type {
   RelyingPartyAdapter,
   RelyingPartyResult,
   StepDefinition,
+  TestCaseProgress,
 } from '@eudi-pcaf/core';
 import { FLOW_EXPECTATION_CODES } from '@eudi-pcaf/core';
 import type { DcApiOutcome, DcApiShim } from '@eudi-pcaf/dc-api-shim';
@@ -41,6 +42,8 @@ export interface FlowContext {
   adapter: RelyingPartyAdapter;
   wallet: ConformanceWallet;
   namespace: string;
+  /** The test case run being executed, for `startPresentation`. */
+  progress?: Omit<TestCaseProgress, 'step'>;
   resultTimeoutMs?: number;
   dcApiShim: () => Promise<DcApiShim>;
 }
@@ -283,7 +286,12 @@ export async function runFlow(
     }
     case 'request-uri-unknown': {
       // A second transaction shows which parts of the request_uri identify the transaction.
-      const started = await ctx.adapter.startPresentation({ query: trace.query, flow, namespace: ctx.namespace });
+      const started = await ctx.adapter.startPresentation({
+        query: trace.query,
+        flow,
+        namespace: ctx.namespace,
+        ...(ctx.progress ? { testCase: { ...ctx.progress, step: record.step } } : {}),
+      });
       if (!('uri' in started.invocation)) throw new Error('the adapter returned no invocation URI for the redirect flow');
       const known = new URL(trace.invocationUri).searchParams.get('request_uri');
       const other = new URL(started.invocation.uri).searchParams.get('request_uri');

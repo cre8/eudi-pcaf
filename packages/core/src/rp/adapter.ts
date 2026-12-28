@@ -169,6 +169,8 @@ export interface TestEnvironment {
    * transaction data of a type it supports instead (ICS RP.P.19); the Conformance Wallet takes any type.
    */
   transactionData?: Record<string, unknown>[];
+  /** The default queries the selected test cases use; left out when not known, then any of `queries` may be started. */
+  usedQueries?: DefaultQueryId[];
   /** ICS values the adapter may pass to the Relying Party, for example `T_skew`. */
   ics: Ics;
 }
@@ -214,14 +216,31 @@ export interface StartedPresentation {
   invocation: { uri: string } | { dcApiPage: string };
 }
 
+/** Which step a presentation is started for, for an adapter that shows its progress. */
+export interface TestCaseProgress {
+  id: string;
+  step: number;
+  /** The position of the test case run among those the ICS makes applicable, from 1, and their number. */
+  run: number;
+  runs: number;
+}
+
 /** The only Relying Party specific code of the harness (harness design section 4.8). */
 export interface RelyingPartyAdapter {
   name: string;
+  /**
+   * A person operates the Relying Party, so `startPresentation` and `readResult` take as long as the person does. The
+   * runner then sets the time values of a step's artifacts after the presentation has started, and judges the boundary
+   * test cases by the time the response was answered.
+   */
+  interactive?: boolean;
+  /** The test cases the CLI runs without `--only`; default all of them. */
+  defaultSelection?: string[];
   /** Host name under which the Relying Party reaches the harness services; default `127.0.0.1`. */
   harnessHost?: string;
   /** Configure the Relying Party: trust anchors, access and registration certificate, default queries. */
   setUp(env: TestEnvironment, namespace: string): Promise<void>;
-  startPresentation(req: { query: DefaultQueryId; flow: Flow; namespace: string }): Promise<StartedPresentation>;
+  startPresentation(req: { query: DefaultQueryId; flow: Flow; namespace: string; testCase?: TestCaseProgress }): Promise<StartedPresentation>;
   readResult(transactionId: string, timeoutMs: number): Promise<RelyingPartyResult>;
   /** Optional: make the Relying Party fetch its trust lists now instead of waiting `T_refresh`. */
   refreshTrust?(namespace: string): Promise<void>;

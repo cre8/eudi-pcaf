@@ -80,7 +80,7 @@ The test cases of each class are listed on the [site](https://eudi-pcaf.eudi-wal
 | [scripts/fcaf-lint.sh](scripts/fcaf-lint.sh) | Runs the patched FCAF lint on the rendered test cases of both overlays, as CI does, at the FCAF commits pinned in [scripts/fcaf-upstream.sh](scripts/fcaf-upstream.sh) |
 | [scripts/dco-check.sh](scripts/dco-check.sh) | Checks that every commit of a branch is signed off under the DCO, as CI does ([CONTRIBUTING.md](CONTRIBUTING.md#licence)) |
 | [adapter-guide.md](adapter-guide.md) | How to test your own Relying Party, PID Provider or Attestation Provider: writing an adapter from the templates, the ICS, networking, reading the report |
-| [adapters/](adapters/) | RP adapters with their ICS: `reference` (the reference RP, in-process), [`eudiplo`](adapters/eudiplo/README.md) (with a Docker Compose file for EUDIPLO and PostgreSQL, and its known findings) and `template` (the starting point for an adapter of your own); issuer adapters: `issuer-eudiplo` and `issuer-template` |
+| [adapters/](adapters/) | RP adapters with their ICS: `reference` (the reference RP, in-process), [`eudiplo`](adapters/eudiplo/README.md) (with a Docker Compose file for EUDIPLO and PostgreSQL, and its known findings), [`manual`](adapters/manual/README.md) (no code: a person operates the Relying Party and enters its results on a local page) and `template` (the starting point for an adapter of your own); issuer adapters: `issuer-eudiplo` and `issuer-template` |
 | [running.md](running.md) | Running both suites: the CLI and its options, flows, the report and its viewer, EUDIPLO, the Docker image, the GitHub Action and the CI jobs |
 | [Dockerfile](Dockerfile), [action.yml](action.yml) | The harness image (`ghcr.io/cre8/eudi-pcaf`) and the GitHub Action that runs it, see [running.md](running.md#docker-image) |
 | [.github/workflows/nightly-eudiplo.yml](.github/workflows/nightly-eudiplo.yml) | Nightly run of every test case of both suites against `ghcr.io/eudiplo/eudiplo:main`, also started by hand (`workflow_dispatch`) |
@@ -124,7 +124,7 @@ docker compose -f adapters/eudiplo/docker-compose.yml up -d --wait
 pnpm eudi-pcaf run --adapter eudiplo --known-findings adapters/eudiplo/known-findings.yaml
 ```
 
-[running.md](running.md) explains the options, the flows and the report, and how to run the harness from its Docker image or with the GitHub Action. To test a Relying Party, PID Provider or Attestation Provider of your own, write an adapter for it: [adapter-guide.md](adapter-guide.md).
+[running.md](running.md) explains the options, the flows and the report, and how to run the harness from its Docker image or with the GitHub Action. To test a Relying Party, PID Provider or Attestation Provider of your own, write an adapter for it: [adapter-guide.md](adapter-guide.md). To try a Relying Party without writing one, operate it by hand: [adapters/manual/README.md](adapters/manual/README.md).
 
 ## Issuer suite
 

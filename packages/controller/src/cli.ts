@@ -13,15 +13,18 @@ import { runConformance } from './runner';
 const ADAPTERS: Record<string, AdapterEntry<RelyingPartyAdapter>> = {
   reference: { load: () => import('@eudi-pcaf/adapter-reference'), dir: 'reference' },
   eudiplo: { load: () => import('@eudi-pcaf/adapter-eudiplo'), dir: 'eudiplo' },
+  manual: { load: () => import('@eudi-pcaf/adapter-manual'), dir: 'manual' },
 };
 
 const usage = `Usage: eudi-pcaf run --adapter <${Object.keys(ADAPTERS).join('|')}|path> [options]
 
 --adapter takes a built-in adapter or the path of an adapter module of your own (.ts or .js, exporting
-createAdapter(): RelyingPartyAdapter of @eudi-pcaf/core); such a module needs --ics.
+createAdapter(): RelyingPartyAdapter of @eudi-pcaf/core); such a module needs --ics. The adapter manual needs no code:
+a person operates the Relying Party and enters its results on a local page (redirect flow only).
 
 Options:
-  --only <id>            Test case or test book item ID or pattern with *, repeatable or comma separated
+  --only <id>            Test case or test book item ID or pattern with *, repeatable or comma separated; default: all,
+                         with the adapter manual a short selection (--only '*' runs all)
   --ics <file>           ICS file (YAML); default: the adapter's ics.yaml
   --flows <list>         Flows to run, comma separated: redirect, dc-api; default: both
   --report-dir <dir>     Where reports go; default: reports
@@ -92,6 +95,13 @@ async function main() {
     return;
   }
   const adapter = (await entry.load()).createAdapter();
+  if (adapter.interactive && concurrency > 1) {
+    process.stderr.write(`--concurrency must be 1 with the adapter ${values.adapter}: one person answers one step at a time\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const only = values.only?.flatMap((v) => v.split(',')) ?? adapter.defaultSelection;
+  if (!values.only && only) process.stdout.write(`running the default selection of ${only.length} test cases; --only selects others\n`);
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
   const ics = await loadIcs(values.ics ? resolve(values.ics) : join(root, 'adapters', entry.dir!, 'ics.yaml'));
   const knownFindings = values['known-findings'] ? await loadKnownFindings(resolve(values['known-findings'])) : undefined;
@@ -100,7 +110,7 @@ async function main() {
     ics,
     definitions,
     testBook,
-    only: values.only?.flatMap((v) => v.split(',')),
+    only,
     flows: values.flows?.split(',') as Flow[] | undefined,
     reportDir: resolve(values['report-dir']),
     harnessHost: values['harness-host'] ?? adapter.harnessHost ?? '127.0.0.1',

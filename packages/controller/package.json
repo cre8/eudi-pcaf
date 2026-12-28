@@ -7,6 +7,7 @@
   "dependencies": {
     "@eudi-pcaf/adapter-eudiplo": "workspace:*",
     "@eudi-pcaf/adapter-issuer-eudiplo": "workspace:*",
+    "@eudi-pcaf/adapter-manual": "workspace:*",
     "@eudi-pcaf/adapter-reference": "workspace:*",
     "@eudi-pcaf/dc-api-shim": "workspace:*",
     "@eudi-pcaf/definitions": "workspace:*",
