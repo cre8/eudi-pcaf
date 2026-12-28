@@ -33,7 +33,7 @@ reference RP in both flows.
 
 ## Options
 
-- `--adapter` takes a built-in adapter (`reference`, `eudiplo`) or the path of an adapter module of your own
+- `--adapter` takes a built-in adapter (`reference`, `eudiplo`, `manual`) or the path of an adapter module of your own
   ([adapter-guide.md](adapter-guide.md)); an adapter module needs `--ics`.
 - `--only` selects test cases by ID or pattern (`--only 'RP_PP_SM_Revocation_*'`).
 - `--flows redirect` or `--flows dc-api` restricts the run to one flow.
@@ -101,6 +101,15 @@ pnpm eudi-pcaf run --adapter eudiplo --known-findings adapters/eudiplo/known-fin
 
 [adapters/eudiplo/README.md](adapters/eudiplo/README.md) covers the image, the environment variables, the DC API page,
 the trust configuration per category and a second EUDIPLO next to a running one.
+
+## By hand, without an adapter
+
+```bash
+pnpm eudi-pcaf run --adapter manual
+```
+
+A person operates the Relying Party and enters its results on a local page: a short selection of test cases, via
+redirects. [adapters/manual/README.md](adapters/manual/README.md) describes the steps and the limits.
 
 ## Issuer suite
 

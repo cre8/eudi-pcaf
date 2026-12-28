@@ -58,6 +58,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
 
+  adapters/manual:
+    dependencies:
+      '@eudi-pcaf/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+
   adapters/reference:
     dependencies:
       '@eudi-pcaf/core':
@@ -81,6 +87,9 @@ importers:
       '@eudi-pcaf/adapter-issuer-eudiplo':
         specifier: workspace:*
         version: link:../../adapters/issuer-eudiplo
+      '@eudi-pcaf/adapter-manual':
+        specifier: workspace:*
+        version: link:../../adapters/manual
       '@eudi-pcaf/adapter-reference':
         specifier: workspace:*
         version: link:../../adapters/reference

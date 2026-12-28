@@ -11,6 +11,9 @@ around the system under test (SUT).
 For either suite, the one piece you write is the **adapter**: a TypeScript module that lets the harness drive your
 system. The two interfaces differ, because a verifier and an issuer are driven differently.
 
+To try a Relying Party before writing any code, use the [manual adapter](adapters/manual/README.md): you operate the
+Relying Party and enter its results on a local page. It covers a small selection of test cases, via redirects.
+
 Most of this guide covers the **Relying Party adapter**. Start from its template,
 [adapters/template/src/index.ts](adapters/template/src/index.ts), and its ICS,
 [adapters/template/ics.yaml](adapters/template/ics.yaml). The template talks to a made-up REST API and marks every call
@@ -87,6 +90,8 @@ module exports `createAdapter()`, which returns one.
 | `describe()` | no | What the report records about your Relying Party, such as its version. |
 | `tearDown()` | no | Releases what the adapter started or configured. |
 | `frontEnd(req)` | no | Drives your Relying Party's front end. Only for ICS RP.P.9 Yes. |
+| `interactive` | no | `true` when a person operates the Relying Party, as in the manual adapter: the time values of the artifacts then do not age while the person works. |
+| `defaultSelection` | no | The test cases the CLI runs without `--only`; default all of them. |
 
 ### What setUp configures
 

@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import {
   categoryOfQuery,
+  type DefaultQueryId,
   FLOWS,
   type Flow,
   faultsOf,
@@ -21,6 +22,7 @@ import {
   type StepDefinition,
   type TestBookItem,
   type TestCaseDefinition,
+  type TestCaseProgress,
   TRANSACTION_DATA_QUERY,
   type TrustListAction,
   type Verdict,
@@ -266,6 +268,12 @@ export function selectTestBook(items: TestBookItem[], only?: string[]): TestBook
 
 export { durationMs };
 
+/** The default queries the steps of the applicable test cases start, in the order of their first use. */
+function usedQueries(selected: TestCaseDefinition[], flows: Flow[], ics: Ics): DefaultQueryId[] {
+  const applicable = selected.filter((d) => flowsOf(d).some((flow) => flows.includes(flow)) && applicability(d, ics).length === 0);
+  return [...new Set(applicable.flatMap((d) => d.steps.flatMap(({ run }) => (run && 'query' in run ? [run.query] : []))))];
+}
+
 export async function runConformance(options: RunOptions): Promise<{ report: RunReport; reportPath: string; htmlPath?: string }> {
   const log = options.log ?? (() => {});
   const runId = `r${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}-${randomBytes(3).toString('hex')}`;
@@ -310,7 +318,7 @@ export async function runConformance(options: RunOptions): Promise<{ report: Run
     // Only test book items selected: nothing to execute against the Relying Party.
     if (selected.length === 0) return await writeReport(report, runDir, options.log);
     try {
-      await options.adapter.setUp(harness.env, namespace);
+      await options.adapter.setUp({ ...harness.env, usedQueries: usedQueries(selected, flows, options.ics) }, namespace);
     } catch (error) {
       // Without a configured Relying Party no test case can produce a verdict.
       report.run.error = `adapter set-up failed: ${(error as Error).message}`;
@@ -338,9 +346,14 @@ export async function runConformance(options: RunOptions): Promise<{ report: Run
     }
     const finished = new Map<string, TestCaseRecord>();
     const ctx: Context = { ...options, harness, wallet, runDir, report, dcApiShim, finished };
+    const applicable = jobs.filter((job) => flows.includes(job.flow) && applicability(job.definition, options.ics).length === 0);
+    const positions = new Map(applicable.map((job, index) => [jobKey(job.definition.id, job.flow), index + 1]));
     report.results = await schedule(jobs, concurrency, async ({ definition, flow }) => {
       const started = Date.now();
-      const record = await runTestCase(definition, flow, flows.includes(flow), ctx);
+      const record = await runTestCase(definition, flow, flows.includes(flow), {
+        ...ctx,
+        progress: { id: definition.id, run: positions.get(jobKey(definition.id, flow)) ?? 0, runs: applicable.length },
+      });
       record.durationMs = Date.now() - started;
       const finding = record.verdict === 'FAIL' ? knownFindingOf(options.knownFindings ?? [], record.testCase, flow) : undefined;
       if (finding) record.knownFinding = describeFinding(finding);
@@ -387,6 +400,8 @@ interface Context extends RunOptions {
   report: RunReport;
   /** The records of the finished test case runs, by `jobKey`: the verdicts of the positive controls. */
   finished: Map<string, TestCaseRecord>;
+  /** The test case run being executed, for `startPresentation`. */
+  progress?: Omit<TestCaseProgress, 'step'>;
 }
 
 /** State shared by the steps of one test case. */
@@ -540,6 +555,7 @@ const flowContext = (ctx: Context) => ({
   adapter: ctx.adapter,
   wallet: ctx.wallet,
   namespace: ctx.harness.namespace,
+  progress: ctx.progress,
   resultTimeoutMs: ctx.resultTimeoutMs,
   dcApiShim: ctx.dcApiShim,
 });
@@ -555,7 +571,12 @@ const sameBody = (a: string | Uint8Array, b: string | Uint8Array) =>
 
 /** Starts a presentation at the Relying Party: the invocation URI of the redirect flow, or the page of the DC API flow. */
 async function startPresentation(action: { query: PresentationAction['query'] }, flow: Flow, record: StepRecord, save: Save, ctx: Context) {
-  const started = await ctx.adapter.startPresentation({ query: action.query, flow, namespace: ctx.harness.namespace });
+  const started = await ctx.adapter.startPresentation({
+    query: action.query,
+    flow,
+    namespace: ctx.harness.namespace,
+    ...(ctx.progress ? { testCase: { ...ctx.progress, step: record.step } } : {}),
+  });
   record.transactionId = started.transactionId;
   if (flow === 'dc-api') {
     if (!('dcApiPage' in started.invocation)) throw new Error('the adapter returned no page for the DC API flow');
@@ -617,6 +638,10 @@ async function runPresentation(
   // An mdoc that references an identifier list has no status list; the endpoint of the identifier list then decides.
   const listEndpoint = action.statusList ?? (action.identifierList?.endpoint ? { endpoint: action.identifierList.endpoint } : undefined);
   let preset = await presetStatusUri(listEndpoint, state.statusUris, allocate);
+  // A person takes a while to start the presentation, and the artifacts' time values must not age meanwhile: they are
+  // forged once it has started. A step with a delay serves its lists before the wait, so it starts after it as usual.
+  const start = () => startPresentation(action, flow, record, save, ctx);
+  const startedEarly = ctx.adapter.interactive && !action.delaySeconds ? await start() : undefined;
   // A combined presentation (UC_Presentation) forges every credential of the step; the first is the step's own, to
   // which its fault applies, and the first status list URI allocated is its own.
   // The time values of the step's artifacts are set from this moment on (`boundaryVerdict`).
@@ -667,8 +692,9 @@ async function runPresentation(
   // A late response (ProtocolFlow_011) is sent once the transaction lifetime T_tx (ICS RP.P.7) has passed, plus 2 s.
   const lifetimeMs = durationMs(String(ctx.ics.items['RP.P.7'] ?? ''));
   if (action.wallet?.late && lifetimeMs === undefined) throw new Error('the ICS declares no transaction lifetime T_tx (RP.P.7)');
+  const { transactionId, uri } = startedEarly ?? (await start());
+  // Counted from here: the Relying Party's transaction exists by now, however long starting it took.
   const sendAt = action.wallet?.late ? Date.now() + (lifetimeMs ?? 0) + 2000 : undefined;
-  const { transactionId, uri } = await startPresentation(action, flow, record, save, ctx);
   state.rpReached = true;
   const otherKey = action.response.keyOfStep ? state.encryptionKeys.get(action.response.keyOfStep) : undefined;
   if (action.response.keyOfStep && !otherKey) throw new Error(`step ${action.response.keyOfStep} recorded no encryption key`);
@@ -731,8 +757,10 @@ async function runPresentation(
   await save('wallet-evidence.json', JSON.stringify(evidence, null, 2));
   record.wallet = walletRecord(evidence);
 
+  const answeredAt = Date.now();
   record.rpResult = await ctx.adapter.readResult(transactionId, ctx.resultTimeoutMs ?? 15_000);
-  const resultAt = Date.now();
+  // A person reports the result later than the Relying Party reached it.
+  const resultAt = ctx.adapter.interactive ? answeredAt : Date.now();
   await save('rp-result.json', JSON.stringify(record.rpResult.raw, null, 2));
   // The status list or identifier list the credential references; `FETCHED` and `NOFETCH` read its log.
   const listUri = forged.statusList?.uri ?? forged.identifierList?.uri;
