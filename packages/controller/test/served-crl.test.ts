@@ -56,6 +56,16 @@ describe('CRLs of the test PKI', () => {
     expect(await statusOf(signer, ppA.anchors.revocation)).toEqual({ status: 'good' });
   });
 
+  it('serves the CRL and the CA certificate that every signing certificate of an entity names', async () => {
+    const { signers, anchors } = harness.pki.entities['PP-A'];
+    for (const [signer, ca] of [[signers.issuance, anchors.issuance], [signers.mdoc, anchors.issuance], [signers.revocation, anchors.revocation]] as const) {
+      expect(await statusOf(signer, ca)).toEqual({ status: 'good' });
+      const response = await fetch(signer.certificate.caIssuersUrls[0]);
+      expect(response.headers.get('content-type')).toBe('application/pkix-cert');
+      expect(Buffer.from(await response.arrayBuffer()).equals(Buffer.from(ca.certificate.der))).toBe(true);
+    }
+  });
+
   it('gives every CA its own CRL', () => {
     // A Set of CAs: an entity without a separate revocation anchor has one CA for both.
     const cas = new Set(Object.values(harness.pki.entities).flatMap((e) => [e.anchors.issuance, e.anchors.revocation, ...(e.intermediate ? [e.intermediate] : [])]));

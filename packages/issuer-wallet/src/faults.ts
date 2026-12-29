@@ -221,6 +221,7 @@ const signerUnderAnchor =
     const entity = v.provider;
     const { notBefore, notAfter, keyUsage } = variation(v.now);
     const signer = await createEndEntity(anchorOf(entity, purpose), entity.spec.id, `${entity.spec.id} ${name} signer`, {
+      use: 'attestation',
       notBefore: new Date((notBefore ?? v.now - 10 * DAY) * 1000),
       notAfter: new Date((notAfter ?? v.now + 365 * DAY) * 1000),
       dnsNames: [entity.spec.host],
@@ -254,6 +255,7 @@ async function underExpiredIntermediate(v: Values): Promise<JwsSigner> {
     notAfter: new Date((v.now - DAY) * 1000),
   });
   const signer = await createEndEntity(expired, entity.spec.id, `${entity.spec.id} signer under an expired intermediate`, {
+    use: 'attestation',
     notBefore: new Date((v.now - 400 * DAY) * 1000),
     notAfter: new Date((v.now + 365 * DAY) * 1000),
     dnsNames: [entity.spec.host],
@@ -280,6 +282,7 @@ const underIntermediate =
     const upper = await intermediate(anchorOf(entity, purpose), entity, validity, v.now);
     const issuer = below ? await below(upper, entity, validity) : upper;
     const signer = await createEndEntity(issuer, entity.spec.id, `${entity.spec.id} signer under a faulty intermediate`, {
+      use: 'attestation',
       notBefore: new Date((v.now - 10 * DAY) * 1000),
       notAfter: new Date((v.now + 365 * DAY) * 1000),
       dnsNames: [entity.spec.host],
@@ -297,6 +300,7 @@ const underIntermediate =
 const underLookalikeAnchor = (purpose: 'wia' | 'ka') => async (v: Values): Promise<JwsSigner> => {
   const entity = v.provider;
   const signer = await createEndEntity(anchorOf(entity, purpose), entity.spec.id, `${entity.spec.id} signer under a look-alike CA`, {
+    use: 'attestation',
     notBefore: new Date((v.now - 10 * DAY) * 1000),
     notAfter: new Date((v.now + 365 * DAY) * 1000),
     dnsNames: [entity.spec.host],

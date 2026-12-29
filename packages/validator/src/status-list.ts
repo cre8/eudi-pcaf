@@ -61,7 +61,7 @@ export const CWT = { iss: 1, sub: 2, exp: 4, iat: 6, identifierList: 65530, stat
 
 export interface StatusListInput {
   format: 'jwt' | 'cwt';
-  /** The credential's reference; an mdoc's may name the certificate that signs the list (ISO/IEC 18013-5 ed2). */
+  /** The credential's reference; an mdoc's may name the CA of the list's signer (ISO/IEC 18013-5 ed2). */
   reference: { uri: string; idx: number; certificate?: Uint8Array } | undefined;
   /** The trusted issuer the credential matched, with the anchors its status lists must be signed under. */
   issuer: MatchedIssuer | undefined;
@@ -107,6 +107,17 @@ export function decodeStatusListToken(format: 'jwt' | 'cwt', body: string | Uint
 export type { DecodedToken as DecodedStatusListToken };
 
 /**
+ * The `certificate` of an MSO status reference is the CA that issued the top-level certificate of the list's `x5chain`,
+ * and its trust anchor (CIR (EU) 2024/2979, Annex II point (6) EAA-6.2.10.1-06.1, -06.1.1). The chain must also end in
+ * a revocation anchor of the issuer, which the caller checks: the element alone gives no trust.
+ */
+export async function checkNamedCa(chain: string[], named: Uint8Array | undefined, now: Date): Promise<void> {
+  if (!named) return;
+  const path = await validatePath(chain, [parseCertificate(named)], now);
+  if (!path.ok) fail(`the list is not signed under the CA the MSO status element names: ${path.reason}`);
+}
+
+/**
  * Runs the status list checks for a credential's status reference, in the order of Token Status List section 8.
  * Without a reference they are skipped. The check IDs are the same for both formats.
  */
@@ -141,9 +152,7 @@ export async function evaluateStatusList(recorder: CheckRecorder, input: StatusL
     if (!token?.chain?.length) fail(`the Status List Token has no ${input.format === 'jwt' ? 'x5c' : 'x5chain in its protected header'}`);
     const path = await validatePath(token?.chain ?? [], input.issuer?.statusAnchors ?? [], now);
     if (!path.ok) fail(`not under a revocation anchor of ${input.issuer?.name}: ${path.reason}`);
-    // RP_PP_SM_Revocation_031: the certificate the MSO status element names signs the list.
-    const named = reference?.certificate;
-    if (named && !Buffer.from(token?.chain?.[0] ?? '', 'base64').equals(Buffer.from(named))) fail('the Status List Token is not signed by the certificate the MSO status element names');
+    await checkNamedCa(token?.chain ?? [], reference?.certificate, now);
     return path.ok ? `${path.leaf.subject.commonName} under ${path.anchor.subject.commonName}` : undefined;
   });
 

@@ -1,7 +1,7 @@
 // Faults of the single objectives of issue 32: a Status List Token issued in the future or 30 days ago
 // (RP_PP_SM_Revocation_014, decided by the policy the Relying Party declares), an SD-JWT VC issued in the future
-// (RP_WS_SM_Validity_004, recorded only) and an MSO status element that names the certificate of the Status List Token
-// (RP_PP_SM_Revocation_031, valid). The fault layer (faults.ts, faults-cose.ts) calls these first.
+// (RP_WS_SM_Validity_004, recorded only) and an MSO status element that names the CA of the Status List Token's signer
+// although it could leave it out (RP_PP_SM_Revocation_031, valid). The fault layer (faults.ts, faults-cose.ts) calls these first.
 import type { FaultId } from '@eudi-pcaf/core';
 import { type CborMap, coseValue, decodeCbor, decodeEmbedded, embedded, encodeCbor, readCose, sigStructure } from './cbor';
 import { signEs256 } from './crypto';
@@ -67,8 +67,8 @@ export async function policySdJwtCredential(sdJwt: string, signer: CertifiedKey,
 }
 
 /**
- * An mdoc whose MSO `status_list` entry also names the certificate that signs its Status List Token: the status list
- * signer of the issuing entity, under its revocation anchor. The MSO is signed again with `signer`.
+ * An mdoc whose MSO `status_list` entry names the certificate of the CA that issued the signer of its Status List Token:
+ * the revocation anchor of the issuing entity (EAA-6.2.10.1-06.1). The MSO is signed again with `signer`.
  */
 export async function policyMdocCredential(issuerSignedBytes: Uint8Array, signer: CertifiedKey, issuer: TestEntity | undefined): Promise<Uint8Array> {
   if (!issuer) throw new Error('mdoc.status-certificate needs the issuing entity');
@@ -77,7 +77,7 @@ export async function policyMdocCredential(issuerSignedBytes: Uint8Array, signer
   const mso = decodeEmbedded<CborMap>(decodeCbor(issuerAuth.payload ?? new Uint8Array()));
   const entry = (mso.get('status') as CborMap | undefined)?.get('status_list');
   if (!(entry instanceof Map)) throw new Error('the MSO has no status_list entry');
-  entry.set('certificate', issuer.signers.revocation.certificate.der);
+  entry.set('certificate', issuer.anchors.revocation.certificate.der);
   const payload = encodeCbor(embedded(mso));
   const signature = await signEs256(signer.key.privateKey, sigStructure(issuerAuth.protectedBytes, payload));
   issuerSigned.set('issuerAuth', coseValue({ ...issuerAuth, payload, signature }));

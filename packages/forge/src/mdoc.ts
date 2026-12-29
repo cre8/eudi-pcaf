@@ -42,7 +42,8 @@ export interface MdocIssueOptions {
   /** Public key of the Conformance Wallet the mdoc is bound to (`deviceKeyInfo`). */
   holderPublicJwk: JsonWebKey;
   /** The MSO's `status`: a status list entry, or an identifier list entry; none for `default_credential_pid_short`. */
-  status?: { statusList?: { uri: string; idx: number }; identifierList?: { uri: string; id: Uint8Array } };
+  /** The references to the revocation lists; `certificate` names the CA that issued the signer of the list. */
+  status?: { statusList?: { uri: string; idx: number; certificate?: Uint8Array }; identifierList?: { uri: string; id: Uint8Array; certificate?: Uint8Array } };
   now?: Date;
   /** `true` for `default_credential_pid_short`: valid for 12 hours. */
   short?: boolean;

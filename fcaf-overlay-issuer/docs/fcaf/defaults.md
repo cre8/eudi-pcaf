@@ -303,7 +303,7 @@ A PID per the [PID rulebook], available in SD-JWT VC and in mdoc format, as each
 | Issuer | Issued by `PP-A`. |
 | Device binding | Bound to a key of the Conformance Wallet: `cnf` with a `jwk` (SD-JWT VC) or `deviceKeyInfo` (mdoc). |
 | Validity | Valid at the time of the test; validity period longer than 24 hours. |
-| Revocation information | A status reference to a status list served by the Test Status Provider: the `status` claim with `status_list` (SD-JWT VC), or the `status` element with `status_list` in the MSO (mdoc). Unless a test case states otherwise, the status list holds 0x00 (VALID) at the credential's index and is signed under the revocation anchor of the entity that issued the credential, `CA-PP-A-REV` for `PP-A`. |
+| Revocation information | A status reference to a status list served by the Test Status Provider: the `status` claim with `status_list` (SD-JWT VC), or the `status` element with `status_list` in the MSO (mdoc). Unless a test case states otherwise, the status list holds 0x00 (VALID) at the credential's index and is signed under the revocation anchor of the entity that issued the credential, `CA-PP-A-REV` for `PP-A`. The status reference of an mdoc issued by `PP-A` names that CA in its `certificate` element, because it is not the CA of the document signer ([CIR 2024/2979 amended] Annex II point (6) EAA-6.2.10.1-06.2). |
 | Attributes | At least the family name, the given name and the birth date. |
 
 ### `default_credential_pid_short`

@@ -200,6 +200,24 @@ function signerUnderAnchor(definition: TestCaseDefinition, w: CategoryWording): 
   };
 }
 
+/**
+ * `_031`: the `RP_PP` test case presents a PID of `PP-B`, which has one CA for its credentials and its status lists, so
+ * its MSO may leave out the CA of the list. The entity of every attestation category is such a Provider itself.
+ */
+function namedStatusCa(definition: TestCaseDefinition, w: CategoryWording): Partial<TestCaseDefinition> | undefined {
+  if (definition.id !== 'RP_PP_SM_Revocation_031') return undefined;
+  return {
+    steps: definition.steps.map((s) => {
+      if (s.run?.kind !== 'presentation') throw new Error(`${definition.id}: unexpected steps`);
+      return stepOf({ ...s, text: s.text.replace(' issued by `PP-B`', ''), run: { ...s.run, credential: { ...s.run.credential, issuer: 'PP-A' } } }, w);
+    }),
+    comments: [
+      ...(definition.comments ?? []).filter((c) => !c.includes('`PP-B`')).map((c) => reword(c, w)),
+      `${w.entity} signs its credentials and its status lists under the same anchor, so its credentials may leave the element out (EAA-6.2.10.1-06.2); this one carries it.`,
+    ],
+  };
+}
+
 /** The variant of an `RP_PP` definition for category `variant`. */
 export function attestationVariant(definition: TestCaseDefinition, variant: AttestationVariant): TestCaseDefinition {
   const w = CATEGORIES[variant];
@@ -223,7 +241,7 @@ export function attestationVariant(definition: TestCaseDefinition, variant: Atte
     throw new Error(`${definition.id}: unexpected positive control ${control}`);
   };
   const mapped = controls.map(controlFor);
-  const special = signerUnderAnchor(definition, w);
+  const special = signerUnderAnchor(definition, w) ?? namedStatusCa(definition, w);
   return defineTestCase({
     ...definition,
     id: attestationTestCaseId(definition.id, variant),

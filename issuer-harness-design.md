@@ -158,7 +158,7 @@ New module of the forge. Enrolment is required (catalogue decision 6).
 
 1. The adapter's `enrol(csrs)` hands the SUT's CSRs to the harness. There is one CSR per signing key: credential signer(s), status list signer, access certificate key. Where a SUT cannot produce CSRs but can import keys, the Registrar generates the keys and the adapter imports them; the report records which way was used.
 2. The Registrar issues:
-   - the credential signers under the issuance anchor of the SUT's entity (`PP-T`, `QP-T`, `PB-T` or `EP-T`), in the ETSI TS 119 412-6 profile of its category; for mdoc, the document signer profile of ISO/IEC 18013-5 Annex B, as for `PP-A`
+   - the credential signers under the issuance anchor of the SUT's entity (`PP-T`, `QP-T`, `PB-T` or `EP-T`), in the ETSI TS 119 412-6 profile of its category (certificate policy, CRL and certificate of the CA, QCStatements; harness design section 4.4); for mdoc, the document signer profile of ISO/IEC 18013-5 Annex B, as for `PP-A`
    - the status list signer under the revocation anchor, unless the SUT declares that it signs status lists with its issuance key (catalogue §3.3)
    - the access certificate from `AC-A`, with the entity identifier, service identifier and trade name of `default_configuration_PP_1`
    - the registration certificate from `RC-A`, with `entitlement` and `providesAttestations` from the ICS

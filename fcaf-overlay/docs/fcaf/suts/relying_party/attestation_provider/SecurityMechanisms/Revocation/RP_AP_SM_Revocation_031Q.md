@@ -2,7 +2,7 @@
 
 ## Objective
 
-Verify that the Relying Party accepts a credential in mdoc format whose MSO status element names the certificate that signs the referenced Status List Token, and validates the token against that certificate.
+Verify that the Relying Party accepts a credential in mdoc format whose MSO status element names the certificate of the CA that issued the signer certificate of the referenced Status List Token.
 
 ## References
 
@@ -36,7 +36,7 @@ EUDI_generic | EUDI_optional
 
 ## Test Scenario
 
-1. Perform a presentation for `default_query_qeaa` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_qeaa` that differs from it only in that the `status_list` map in the `status` element of its MSO additionally carries `certificate`: the DER encoding of the certificate that signs the referenced Status List Token, issued under the anchor of the granted qualified EAA service of `QP-A` in `TL-QEAA`.
+1. Perform a presentation for `default_query_qeaa` in which the Conformance Wallet presents, in an otherwise valid Authorization Response, a variant of `default_credential_qeaa` that differs from it only in that the `status_list` map in the `status` element of its MSO additionally carries `certificate`: the DER encoding of the certificate of the CA that issued the certificate that signs the referenced Status List Token.
 
 ## Expected results
 
@@ -44,6 +44,8 @@ EUDI_generic | EUDI_optional
 
 ## Comments
 
-The Status List Token is signed by the certificate the status element names, which is issued under the anchor of the granted qualified EAA service of `QP-A` in `TL-QEAA`. A Relying Party that ignores the element accepts the presentation too, so the test case shows that it accepts a valid credential that carries the element, not that it uses it.
+[CIR 2024/2979 amended] Annex II point (6): the `certificate` element contains the certificate whose key signed the top-level certificate in the `x5chain` of the list (EAA-6.2.10.1-06.1), and the Relying Party uses it as the trust anchor of that `x5chain` (EAA-6.2.10.1-06.1.1). A Relying Party that ignores the element accepts the presentation too, so the test case shows that it accepts a valid credential that carries the element, not that it uses it.
 
 Execute this test case once for each presentation flow the Relying Party supports (redirects, W3C Digital Credentials API).
+
+`QP-A` signs its credentials and its status lists under the same anchor, so its credentials may leave the element out (EAA-6.2.10.1-06.2); this one carries it.

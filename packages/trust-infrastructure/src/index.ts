@@ -30,8 +30,8 @@ interface PublishedVersion {
 /**
  * Test Trust Infrastructure: serves the lists of `default_trust_configuration_rp` per namespace
  * (`<base>/<namespace>/<list>`), versioned, and logs every retrieval (harness design section 4.7): the LoTEs as JWTs,
- * the LOTL and `TL-QEAA` as XML (`<list>` ends in `.xml`, ETSI TS 119 612 clause 6.1), and the CRLs of the CAs of the
- * test PKI as DER (`<list>` ends in `.crl`).
+ * the LOTL and `TL-QEAA` as XML (`<list>` ends in `.xml`, ETSI TS 119 612 clause 6.1), and the CRLs and certificates
+ * of the CAs of the test PKI as DER (`<list>` ends in `.crl` or `.cer`).
  * `<base>/<namespace>/<list>` serves the latest version, `<base>/<namespace>/<list>/v<n>` a given one.
  */
 export class TrustInfrastructure {

@@ -1529,10 +1529,13 @@ export const FAULTS = {
     'its issued at claim (6) lies 30 days in the past, while its expiration time (4) lies one day in the future',
   ),
   'credential.iat-future': credential(null, 'its Issuer-signed JWT carries an `iat` claim set to the current time plus `T_skew` plus one hour'),
-  'mdoc.status-certificate': mdoc(
-    null,
-    'the `status_list` map in the `status` element of its MSO additionally carries `certificate`: the DER encoding of the certificate that signs the referenced Status List Token, issued under the revocation anchor of `PP-A`',
-  ),
+  'mdoc.status-certificate': {
+    ...mdoc(
+      null,
+      'the `status_list` map in the `status` element of its MSO additionally carries `certificate`: the DER encoding of the certificate of the CA that issued the certificate that signs the referenced Status List Token',
+    ),
+    issuer: 'PP-B',
+  },
   // RP_WS_IA_Engagement and RP_WS_IA_ProtocolFlow: request faults of the invocation and of the answers at `request_uri`
   // (self-validation only), and the `state` of the Authorization Response (ProtocolFlow_013).
   'request.invocation-scheme-other': request('invocation-scheme', 'its invocation URI uses the scheme `mdoc-openid4vp://`', 'redirect'),
