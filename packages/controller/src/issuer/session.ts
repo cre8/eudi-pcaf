@@ -43,7 +43,7 @@ import type { LifecycleState } from './status';
 import { type Evaluation, worst } from '../evaluate';
 import { evaluateIssuance, type RejectionContext } from './evaluate';
 import type { IssuerHarness } from './harness';
-import { issuerIcsValue, resolveConfigurations, usesTxCode } from './ics';
+import { issuerIcsValue, refusesScope, resolveConfigurations, usesTxCode } from './ics';
 import { checkErrorResponse, checkTokenResponse, type ErrorResponseKind } from './responses';
 import { unobtainableStatusPolicy } from './trust';
 import { type IssuedCredentialRecord, ISSUER_SKEW_SECONDS, type IssuerStepRecord, observationOf } from './runner';
@@ -390,7 +390,10 @@ export async function runSessionStep(
         await (ctx.sleep ?? wait)(seconds * 1000);
         notes.push(`waited ${seconds} s after the nonce response (c_nonce lifetime ${(lifetime as number) / 1000} s, T_skew ${skew} s, margin ${EXPIRY_MARGIN_SECONDS} s)`);
       }
-      if (run.grant === 'authorization_code') await client.authorizationCode(session, evidence, (url) => authenticate!(url, subject), run.dpopJkt ? { dpopJkt: true } : {});
+      if (run.grant === 'authorization_code') await client.authorizationCode(session, evidence, (url) => authenticate!(url, subject), {
+          ...(run.dpopJkt ? { dpopJkt: true } : {}),
+          ...(refusesScope(ctx.ics) ? { authorizationBy: 'authorization_details' as const } : {}),
+        });
       else await client.token(session, evidence, offer.txCode);
       // An expired access token at the deferred credential endpoint: the credential request is sent first, the wait
       // lies before the poll (below).

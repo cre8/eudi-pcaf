@@ -33,7 +33,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format, authorization code flow with PAR and PKCE. `CW-1` runs `SCN-I` without mutation. The credential request names the first `credential_identifier` of the token response's `authorization_details` instead of `credential_configuration_id`.
+1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format, authorization code flow with PAR and PKCE. `CW-1` runs `SCN-I` without mutation. The pushed authorization request names the configuration by `authorization_details`, not by `scope`. The credential request names the first `credential_identifier` of the token response's `authorization_details` instead of `credential_configuration_id`.
 
 ## Expected results
 

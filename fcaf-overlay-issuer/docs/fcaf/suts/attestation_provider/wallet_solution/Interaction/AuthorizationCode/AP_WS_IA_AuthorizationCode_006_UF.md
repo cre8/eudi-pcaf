@@ -38,12 +38,12 @@ EUDI_generic | EUDI_required
 ## Test Scenario
 
 1. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, authorization code grant with `issuer_state`. `CW-1` runs `SCN-I` as in `AP_WS_IA_MainInteraction_001`, except that the `credential_configuration_id` in the `authorization_details` of its pushed authorization request is `unknown-configuration`, which the Credential Issuer metadata does not offer (fault `authorization.authorization-details-unknown`).
-2. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, authorization code grant with `issuer_state`. `CW-1` runs `SCN-I` as in `AP_WS_IA_MainInteraction_001`, except that its pushed authorization request carries, besides its `authorization_details`, the `scope` value `unknown-scope`, which no credential configuration of the Credential Issuer metadata names (mutation `authorization.scope-unknown`).
+2. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, authorization code grant with `issuer_state`. `CW-1` runs `SCN-I` as in `AP_WS_IA_MainInteraction_001`, except that its pushed authorization request carries, besides what names the requested credential, the `scope` value `unknown-scope`, which no credential configuration of the Credential Issuer metadata names (mutation `authorization.scope-unknown`).
 
 ## Expected results
 
 1. The Provider issues no credential and no token for the request and answers with HTTP 4xx and an OAuth or OpenID4VCI error object; never HTTP 5xx.
-2. The unknown `scope` value is ignored (OpenID4VCI 1.0 section 5.1.2: "Credential Issuers MUST ignore unknown scope values in a request"): the attestation is issued as requested by the `authorization_details`.
+2. The unknown `scope` value is ignored (OpenID4VCI 1.0 section 5.1.2: "Credential Issuers MUST ignore unknown scope values in a request"): the attestation is issued as requested by the rest of the request.
 
 ## Comments
 

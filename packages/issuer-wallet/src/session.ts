@@ -12,8 +12,9 @@ import { type CredentialOfferObject, determineAuthorizationServerForCredentialOf
 import type { EcKeyPair } from '@eudi-pcaf/forge';
 import { type JwtParts, keySigner, signJwt, wiaPopParts } from '@eudi-pcaf/wallet-provider';
 import { CLIENT_ATTESTATION_HEADER, CLIENT_ATTESTATION_POP_HEADER } from '@eudi-pcaf/wallet-provider';
-import { type Authenticate, IssuanceClient, IssuanceError, type IssuanceEvidence, type JwtPoint, type KeyAttestationWithKeys, type MessageHooks, type WalletUnitBinding } from './client';
-import { type HttpExchange, type HttpRequestMessage, type HttpResponseRecord, type IssuanceStep, asksForDpopNonce, jsonOf, send } from './http';
+import { asksForAttestationChallenge, type AttestationChallenges } from './challenge';
+import { type Authenticate, IssuanceClient, IssuanceError, type IssuanceEvidence, type IssueOptions, type JwtPoint, type KeyAttestationWithKeys, type MessageHooks, type WalletUnitBinding } from './client';
+import { type HttpExchange, type HttpRequestMessage, type HttpResponseRecord, type IssuanceStep, asksForDpopNonce, jsonOf, send, sendWithRetries } from './http';
 import { decryptJwe, encryptJwe, generateEncryptionKey } from './jwe';
 import { dpopProofParts, keyProofParts } from './jwts';
 import { AUTHORIZATION_CODE_GRANT, nonceRequest, PRE_AUTHORIZED_CODE_GRANT, tokenRequest } from './requests';
@@ -39,6 +40,8 @@ export interface SessionClientOptions {
   dpopKey?: EcKeyPair;
   /** Do not answer `use_dpop_nonce` with a retry (`dpop.nonce-omitted`). */
   noDpopRetry?: boolean;
+  /** The challenges of another client of the same Wallet Unit, to go on with. */
+  challenges?: AttestationChallenges;
 }
 
 /** What the session holds after the token response, for the credential request and for later steps. */
@@ -139,7 +142,7 @@ export class SessionClient {
   ) {}
 
   static async create(unit: WalletUnitBinding, keyAttestation: KeyAttestationSource, options: SessionClientOptions = {}): Promise<SessionClient> {
-    const base = await IssuanceClient.create(unit, { ...(options.allowInsecureUrls ? { allowInsecureUrls: true } : {}), ...(options.hooks ? { hooks: options.hooks } : {}) });
+    const base = await IssuanceClient.create(unit, { ...(options.allowInsecureUrls ? { allowInsecureUrls: true } : {}), ...(options.hooks ? { hooks: options.hooks } : {}), ...(options.challenges ? { challenges: options.challenges } : {}) });
     // Without a given key the session signs with the DPoP key of its IssuanceClient, which runs PAR and the token request
     // of the authorization code flow: code, access token and credential request are then bound to one key.
     return new SessionClient(unit, options.dpopKey ?? base.dpopKey, keyAttestation, base, options);
@@ -148,7 +151,7 @@ export class SessionClient {
   /** A client of the same Wallet Unit and DPoP key with other hooks (the fault of a later step). */
   with(options: Pick<SessionClientOptions, 'hooks' | 'noDpopRetry'> & { unit?: WalletUnitBinding; keyAttestation?: KeyAttestationSource }): Promise<SessionClient> {
     const { unit, keyAttestation, ...rest } = options;
-    return SessionClient.create(unit ?? this.unit, keyAttestation ?? this.keyAttestation, { ...this.options, ...rest, dpopKey: this.dpopKey });
+    return SessionClient.create(unit ?? this.unit, keyAttestation ?? this.keyAttestation, { ...this.options, ...rest, dpopKey: this.dpopKey, ...(unit ? {} : { challenges: this.base.challenges }) });
   }
 
   static newEvidence(walletUnit: string): SessionEvidence {
@@ -187,10 +190,10 @@ export class SessionClient {
         ...(txCode !== undefined ? { txCode } : {}),
         clientId: this.unit.clientId,
         clientAttestation: wia,
-        clientAttestationPop: await this.pop(state.authorizationServer),
+        clientAttestationPop: await this.pop(state, 'token', evidence),
         dpop: await this.dpop(state, 'token', 'POST', state.tokenEndpoint),
       });
-    const response = await this.sendWithDpopRetry('token', build, evidence);
+    const response = await this.sendWithRetry('token', build, evidence, state.authorizationServer);
     this.acceptToken(state, response, evidence, 'token');
   }
 
@@ -198,9 +201,9 @@ export class SessionClient {
    * The authorization code flow (issue 20's `authorize`): PAR with PKCE, the authorization request through the adapter's
    * `authenticateSubject`, and the token request with the code, all with the session's DPoP key.
    */
-  async authorizationCode(state: SessionState, evidence: SessionEvidence, authenticate: Authenticate, options: { dpopJkt?: boolean } = {}): Promise<void> {
+  async authorizationCode(state: SessionState, evidence: SessionEvidence, authenticate: Authenticate, options: Pick<IssueOptions, 'dpopJkt' | 'authorizationBy'> = {}): Promise<void> {
     const shared = evidence as unknown as IssuanceEvidence;
-    const authorization = await this.base.authorize(state.offer, state.metadata, state.credentialConfigurationId, shared, { authenticate, ...(options.dpopJkt ? { dpopJkt: true } : {}) });
+    const authorization = await this.base.authorize(state.offer, state.metadata, state.credentialConfigurationId, shared, { authenticate, ...options });
     const token = await this.base.requestAuthorizationCodeToken(state.metadata, authorization, shared);
     state.accessToken = token.accessToken;
     state.tokenType = token.tokenType;
@@ -225,13 +228,13 @@ export class SessionClient {
           'content-type': 'application/x-www-form-urlencoded',
           accept: 'application/json',
           [CLIENT_ATTESTATION_HEADER]: wia,
-          [CLIENT_ATTESTATION_POP_HEADER]: await this.pop(state.authorizationServer, 'refresh'),
+          [CLIENT_ATTESTATION_POP_HEADER]: await this.pop(state, 'refresh', evidence),
           DPoP: await this.dpop(state, 'refresh', 'POST', state.tokenEndpoint),
         },
         body: form.toString(),
       };
     };
-    const response = await this.sendWithDpopRetry('refresh', build, evidence);
+    const response = await this.sendWithRetry('refresh', build, evidence, state.authorizationServer);
     this.acceptToken(state, response, evidence, 'refresh');
   }
 
@@ -293,7 +296,7 @@ export class SessionClient {
     body = await this.hookedBody('credential', body);
     const endpoint = issuer.credential_endpoint;
     const build = async () => this.resourceRequest(state, 'credential', endpoint, body, options.encryptRequest ?? options.encryption ?? false, evidence);
-    const response = await this.sendWithDpopRetry('credential', build, evidence);
+    const response = await this.sendWithRetry('credential', build, evidence);
     // What the request asked the response to be encrypted with, as sent (a fault may have changed it).
     const asked = body.credential_response_encryption as { jwk?: { alg?: unknown; kid?: unknown }; enc?: unknown } | undefined;
     const requested: NonNullable<SessionEvidence['responseEncryption']>['requested'] = {};
@@ -340,7 +343,7 @@ export class SessionClient {
     for (let poll = 0; poll < options.maxPolls; poll += 1) {
       deferred.polls += 1;
       const body = await this.hookedBody('deferred', { transaction_id: transactionId });
-      const response = await this.sendWithDpopRetry('deferred', () => this.resourceRequest(state, 'deferred', endpoint, body, false, evidence), evidence);
+      const response = await this.sendWithRetry('deferred', () => this.resourceRequest(state, 'deferred', endpoint, body, false, evidence), evidence);
       const json = jsonOf(response);
       if (response.status === 200) return json;
       // OpenID4VCI 1.0 section 9.2: a transaction still pending is answered HTTP 202 with `transaction_id` and
@@ -367,7 +370,7 @@ export class SessionClient {
     const id = notificationId ?? state.notificationIds.at(-1);
     if (!id) throw new IssuanceError('the credential response issued no notification_id');
     const body = await this.hookedBody('notification', { notification_id: id, event });
-    return this.sendWithDpopRetry('notification', () => this.resourceRequest(state, 'notification', endpoint, body, false, evidence), evidence);
+    return this.sendWithRetry('notification', () => this.resourceRequest(state, 'notification', endpoint, body, false, evidence), evidence);
   }
 
   private responseEncryption(state: SessionState) {
@@ -447,8 +450,16 @@ export class SessionClient {
     return issued;
   }
 
-  private pop(audience: string, step: IssuanceStep = 'token') {
-    return this.sign('wia-pop', step, wiaPopParts({ signer: keySigner(this.unit.instanceKey), clientId: this.unit.clientId, audience }), this.unit.instanceKey);
+  /** The PoP of the unit's WIA, with the `challenge` the Authorization Server gave, if any. */
+  private async pop(state: SessionState, step: IssuanceStep, evidence: SessionEvidence) {
+    const audience = state.authorizationServer;
+    const server = state.metadata.authorizationServers.find((candidate) => candidate.issuer === audience);
+    const challenge = await this.base.challenges.next(audience, server, evidence.exchanges, {
+      ...(this.options.hooks?.request ? { hook: this.options.hooks.request } : {}),
+      received: (url, response) => this.rememberDpopNonce(url, response),
+    });
+    const parts = wiaPopParts({ signer: keySigner(this.unit.instanceKey), clientId: this.unit.clientId, audience, ...(challenge !== undefined ? { challenge } : {}) });
+    return this.sign('wia-pop', step, parts, this.unit.instanceKey);
   }
 
   private async dpop(state: SessionState, step: IssuanceStep, method: string, url: string, accessToken?: string) {
@@ -476,18 +487,19 @@ export class SessionClient {
     if (nonce) this.dpopNonces.set(new URL(url).origin, nonce);
   }
 
-  /** Sends a request; on `use_dpop_nonce` with a `DPoP-Nonce` (RFC 9449 sections 8 and 9) rebuilds and sends it once more. */
-  private async sendWithDpopRetry(step: IssuanceStep, build: () => Promise<HttpRequestMessage>, evidence: SessionEvidence): Promise<HttpResponseRecord> {
-    const first = await this.hooked(step, await build());
-    const response = await send(step, first, evidence.exchanges);
-    this.rememberDpopNonce(first.url, response);
-    if (!this.options.noDpopRetry && (response.status === 400 || response.status === 401) && asksForDpopNonce(response) && response.headers['dpop-nonce']) {
-      const retry = await this.hooked(step, await build());
-      const second = await send(step, retry, evidence.exchanges, 2);
-      this.rememberDpopNonce(retry.url, second);
-      return second;
-    }
-    return response;
+  /**
+   * Sends a request; on `use_dpop_nonce` with a `DPoP-Nonce` (RFC 9449 sections 8 and 9), unless the step forbids it, and,
+   * at the Authorization Server `issuer`, on `use_attestation_challenge` with a fresh challenge, builds and sends it once
+   * more each.
+   */
+  private sendWithRetry(step: IssuanceStep, build: () => Promise<HttpRequestMessage>, evidence: SessionEvidence, issuer?: string): Promise<HttpResponseRecord> {
+    return sendWithRetries(step, async () => this.hooked(step, await build()), evidence.exchanges, {
+      received: (url, response) => {
+        this.rememberDpopNonce(url, response);
+        if (issuer !== undefined) this.base.challenges.remember(issuer, response);
+      },
+      retries: [...(this.options.noDpopRetry ? [] : [asksForDpopNonce]), ...(issuer !== undefined ? [asksForAttestationChallenge] : [])],
+    });
   }
 }
 

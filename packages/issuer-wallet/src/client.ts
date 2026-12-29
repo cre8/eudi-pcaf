@@ -12,7 +12,8 @@ import { AUTHORIZATION_CODE_MAX_LIFETIME_SECONDS, EXPIRY_MARGIN_SECONDS, expiryW
 import { type CredentialOfferObject, determineAuthorizationServerForCredentialOffer, type IssuerMetadataResult, Openid4vciClient } from '@openid4vc/openid4vci';
 import { base64url, type EcKeyPair, generateEcKeyPair } from '@eudi-pcaf/forge';
 import { type JwtParts, keySigner, signJwt, type TestWalletProvider, type WalletUnitId, wiaPopParts } from '@eudi-pcaf/wallet-provider';
-import { type HttpExchange, type HttpRequestMessage, type HttpResponseRecord, type IssuanceStep, asksForDpopNonce, jsonOf, recordingFetch, type RequestHook, send } from './http';
+import { type HttpExchange, type HttpRequestMessage, type HttpResponseRecord, type IssuanceStep, asksForDpopNonce, jsonOf, recordingFetch, type RequestHook, send, sendWithRetries } from './http';
+import { asksForAttestationChallenge, AttestationChallenges } from './challenge';
 import { dpopProofParts, jwkThumbprintOf, keyProofParts } from './jwts';
 import { applyAuthorizationFault, applyAuthorizationRequestFault, applyTokenRequestFault, newCodeVerifier, s256Challenge, type TokenForm, wrongTxCode } from './grant-faults';
 import {
@@ -133,7 +134,7 @@ export interface AuthorizationEvidence {
   waitedSeconds?: number;
   /** Seconds the client waited between the authorization response and the token request (`token-request.authorization-code-expired`). */
   codeWaitedSeconds?: number;
-  /** How the request named what it asks for: `authorization_details` (default) or the `scope` of the configuration. */
+  /** How the request named what it asks for: the `scope` of the configuration, or `authorization_details`. */
   requestedBy?: 'authorization_details' | 'scope';
   response?: AuthorizationResponse;
 }
@@ -202,6 +203,8 @@ export interface IssuanceClientOptions {
   /** Accept `http` URLs (local runs against EUDIPLO). */
   allowInsecureUrls?: boolean;
   hooks?: MessageHooks;
+  /** The challenges of another client of the same Wallet Unit, to go on with. */
+  challenges?: AttestationChallenges;
 }
 
 export interface IssueOptions {
@@ -244,8 +247,10 @@ export interface IssueOptions {
   /** The `client_id` of another Wallet Unit (`CW-2`), for `authorization.client-id-other`. */
   otherClientId?: string;
   /**
-   * Authorization code flow: name what is requested by the `scope` of the credential configuration (Credential Issuer
-   * metadata), without `authorization_details`, as a wallet of HAIP 1.0 section 4.3 does. Default `authorization_details`.
+   * Authorization code flow: how the request names what it asks for. `scope`: the `scope` the Credential Issuer metadata
+   * gives for the credential configuration, without `authorization_details`; `authorization_details`: the reverse.
+   * Default `scope`, as HAIP 1.0 section 4.3 has it for a wallet ("MUST use the scope parameter"), and
+   * `authorization_details` where the metadata gives a configuration no `scope`.
    */
   authorizationBy?: 'authorization_details' | 'scope';
   /**
@@ -316,12 +321,16 @@ export function credentialIssuerMetadataUrl(credentialIssuer: string): string {
  */
 export class IssuanceClient {
   private readonly dpopNonces = new Map<string, string>();
+  /** The challenges for the PoPs of the unit's WIA; shared by the clients of one session. */
+  readonly challenges: AttestationChallenges;
 
   private constructor(
     readonly unit: WalletUnitBinding,
     readonly dpopKey: EcKeyPair,
     private readonly options: IssuanceClientOptions,
-  ) {}
+  ) {
+    this.challenges = options.challenges ?? new AttestationChallenges();
+  }
 
   static async create(unit: WalletUnitBinding, options: IssuanceClientOptions = {}): Promise<IssuanceClient> {
     if (options.allowInsecureUrls) setGlobalConfig({ allowInsecureUrls: true });
@@ -409,7 +418,8 @@ export class IssuanceClient {
   }
 
   /**
-   * Token request with `pre-authorized_code` and `tx_code`, WIA, PoP and DPoP; one retry on `use_dpop_nonce`. A fault of
+   * Token request with `pre-authorized_code` and `tx_code`, WIA, PoP and DPoP; one retry on `use_dpop_nonce`
+   * and one on `use_attestation_challenge`. A fault of
    * the point `token-request` changes the request (`applyTokenRequestFault`), sends ten wrong `tx_code` values first,
    * or waits past the declared lifetime of the code.
    */
@@ -462,10 +472,10 @@ export class IssuanceClient {
         ...(form.tx_code !== undefined ? { txCode: form.tx_code } : {}),
         clientId: this.unit.clientId,
         clientAttestation: wia,
-        clientAttestationPop: await this.pop(issuer),
+        clientAttestationPop: await this.pop(issuer, 'token', evidence),
         dpop: await this.dpop('token', 'POST', as),
       });
-    return this.sendWithDpopRetry('token', build, evidence);
+    return this.sendWithRetry('token', build, evidence, issuer);
   }
 
   /** The token response as `TokenResult`, or an `IssuanceError` when the Authorization Server issued no token. */
@@ -479,7 +489,7 @@ export class IssuanceClient {
   }
 
   // Authorization code flow (issuer harness design section 5.1): PAR with PKCE `S256`, `issuer_state` and
-  // `authorization_details`, WIA, PoP and DPoP; the authorization request goes to the adapter's `authenticateSubject`;
+  // `scope` or `authorization_details`, WIA, PoP and DPoP; the authorization request goes to the adapter's `authenticateSubject`;
   // then the token request with `code_verifier`. Faults of the points `authorization` and `token-request` apply.
 
   /** The Authorization Server of a grant, as `determineAuthorizationServerForCredentialOffer` chooses it. */
@@ -516,13 +526,14 @@ export class IssuanceClient {
     const state = base64url.encode(randomBytes(16));
     const configurationIds = Array.isArray(configurationId) ? configurationId : [configurationId];
     // By `scope` (OpenID4VCI 1.0 section 5.1.2; HAIP 1.0 section 4.3): the `scope` value the metadata gives for each
-    // configuration, and no `authorization_details`.
-    const byScope = options.authorizationBy === 'scope';
-    const scopes = configurationIds.map((id) => {
-      const scope = (metadata.credentialIssuer.credential_configurations_supported[id] as { scope?: unknown } | undefined)?.scope;
-      if (byScope && (typeof scope !== 'string' || !scope)) throw new ScopeNotAdvertised(id);
-      return scope as string;
-    });
+    // configuration, and no `authorization_details`. A fault of the `authorization_details` needs them in the request.
+    const scopes = configurationIds.map((id) => (metadata.credentialIssuer.credential_configurations_supported[id] as { scope?: unknown } | undefined)?.scope);
+    const without = scopes.findIndex((scope) => typeof scope !== 'string' || !scope);
+    if (options.authorizationBy === 'scope' && without >= 0) throw new ScopeNotAdvertised(configurationIds[without]);
+    const byScope = options.authorizationBy !== 'authorization_details' && without < 0 && options.grantFault !== 'authorization.authorization-details-unknown';
+    // OpenID4VCI 1.0 section 5.1.1: where the Credential Issuer metadata has `authorization_servers`, "the authorization
+    // detail's locations common data field MUST be set to the Credential Issuer Identifier value".
+    const locations = metadata.credentialIssuer.authorization_servers ? { locations: [metadata.credentialIssuer.credential_issuer] } : {};
     const valid: AuthorizationParameters = {
       response_type: 'code',
       client_id: this.unit.clientId,
@@ -533,7 +544,7 @@ export class IssuanceClient {
       code_challenge_method: 'S256',
       ...(byScope
         ? { scope: [...new Set(scopes)].join(' ') }
-        : { authorization_details: JSON.stringify(configurationIds.map((id) => ({ type: 'openid_credential', credential_configuration_id: id }))) }),
+        : { authorization_details: JSON.stringify(configurationIds.map((id) => ({ type: 'openid_credential', credential_configuration_id: id, ...locations }))) }),
       // RFC 9449 section 10.1: `dpop_jkt` beside the DPoP proof of the pushed request, both naming the client's DPoP key.
       ...(options.dpopJkt ? { dpop_jkt: jwkThumbprintOf(this.dpopKey.publicJwk) } : {}),
     };
@@ -548,8 +559,8 @@ export class IssuanceClient {
       if (!endpoint) throw new IssuanceError(`authorization server ${issuer} has no pushed_authorization_request_endpoint`);
       const wia = await this.unit.wia();
       const build = async () =>
-        parRequest(endpoint, parameters, { clientAttestation: wia, clientAttestationPop: await this.pop(issuer, 'par'), dpop: await this.dpop('par', 'POST', endpoint) });
-      const response = await this.sendWithDpopRetry('par', build, evidence);
+        parRequest(endpoint, parameters, { clientAttestation: wia, clientAttestationPop: await this.pop(issuer, 'par', evidence), dpop: await this.dpop('par', 'POST', endpoint) });
+      const response = await this.sendWithRetry('par', build, evidence, issuer);
       const body = jsonOf(response);
       if ((response.status !== 201 && response.status !== 200) || typeof body?.request_uri !== 'string') {
         throw new IssuanceError(`pushed authorization request: HTTP ${response.status} ${response.body}`, evidence.exchanges.at(-1));
@@ -635,10 +646,10 @@ export class IssuanceClient {
         ...(form.redirect_uri !== undefined ? { redirectUri: form.redirect_uri } : {}),
         ...(form.client_id !== undefined ? { clientId: form.client_id } : {}),
         clientAttestation: wia,
-        clientAttestationPop: await this.pop(issuer),
+        clientAttestationPop: await this.pop(issuer, 'token', evidence),
         dpop: await this.dpop('token', 'POST', endpoint),
       });
-    return this.sendWithDpopRetry('token', build, evidence);
+    return this.sendWithRetry('token', build, evidence, issuer);
   }
 
   /**
@@ -752,7 +763,7 @@ export class IssuanceClient {
         // Issue 27: no proof for a configuration without proof types (not device-bound), unless asked for.
         ...(options.proof === 'always' || (options.proof !== 'never' && configuration.proof_types_supported) ? { proofs: [proof] } : {}),
       });
-    const response = await this.sendWithDpopRetry('credential', build, evidence);
+    const response = await this.sendWithRetry('credential', build, evidence);
     const body = jsonOf(response);
     const credentials = body?.credentials;
     if (response.status !== 200 || !Array.isArray(credentials)) {
@@ -768,9 +779,18 @@ export class IssuanceClient {
     return issued;
   }
 
-  /** The PoP of the unit's WIA for an Authorization Server: `iss` the `client_id`, `aud` its issuer, fresh `jti`. */
-  private pop(audience: string, step: IssuanceStep = 'token') {
-    return this.sign('wia-pop', step, wiaPopParts({ signer: keySigner(this.unit.instanceKey), clientId: this.unit.clientId, audience }), this.unit.instanceKey);
+  /**
+   * The PoP of the unit's WIA for an Authorization Server: `iss` the `client_id`, `aud` its issuer, fresh `jti`, and the
+   * `challenge` the server gave, if any.
+   */
+  private async pop(audience: string, step: IssuanceStep, evidence: IssuanceEvidence) {
+    const server = evidence.metadata?.result.authorizationServers.find((candidate) => candidate.issuer === audience);
+    const challenge = await this.challenges.next(audience, server, evidence.exchanges, {
+      ...(this.options.hooks?.request ? { hook: this.options.hooks.request } : {}),
+      received: (url, response) => this.rememberDpopNonce(url, response),
+    });
+    const parts = wiaPopParts({ signer: keySigner(this.unit.instanceKey), clientId: this.unit.clientId, audience, ...(challenge !== undefined ? { challenge } : {}) });
+    return this.sign('wia-pop', step, parts, this.unit.instanceKey);
   }
 
   /** A DPoP proof with the unit's DPoP key, carrying the last `DPoP-Nonce` of the server, if any. */
@@ -799,19 +819,17 @@ export class IssuanceClient {
   }
 
   /**
-   * Sends a request built by `build`; when the server answers `use_dpop_nonce` with a `DPoP-Nonce` (RFC 9449 sections
-   * 8 and 9), rebuilds it once (fresh DPoP proof with the nonce, fresh PoP) and sends it again.
+   * Sends a request built by `build`, with one retry for each of two answers: `use_dpop_nonce` with a `DPoP-Nonce` (RFC
+   * 9449 sections 8 and 9), and, at the Authorization Server `issuer`, `use_attestation_challenge` with a fresh challenge
+   * (`AttestationChallenges`). A retry carries a fresh DPoP proof and a fresh PoP.
    */
-  private async sendWithDpopRetry(step: IssuanceStep, build: () => Promise<HttpRequestMessage>, evidence: IssuanceEvidence): Promise<HttpResponseRecord> {
-    const first = await this.hooked(step, await build());
-    const response = await send(step, first, evidence.exchanges);
-    this.rememberDpopNonce(first.url, response);
-    if ((response.status === 400 || response.status === 401) && asksForDpopNonce(response) && response.headers['dpop-nonce']) {
-      const retry = await this.hooked(step, await build());
-      const second = await send(step, retry, evidence.exchanges, 2);
-      this.rememberDpopNonce(retry.url, second);
-      return second;
-    }
-    return response;
+  private sendWithRetry(step: IssuanceStep, build: () => Promise<HttpRequestMessage>, evidence: IssuanceEvidence, issuer?: string): Promise<HttpResponseRecord> {
+    return sendWithRetries(step, async () => this.hooked(step, await build()), evidence.exchanges, {
+      received: (url, response) => {
+        this.rememberDpopNonce(url, response);
+        if (issuer !== undefined) this.challenges.remember(issuer, response);
+      },
+      retries: [asksForDpopNonce, ...(issuer !== undefined ? [asksForAttestationChallenge] : [])],
+    });
   }
 }

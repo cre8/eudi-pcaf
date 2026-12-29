@@ -36,7 +36,7 @@ EUDI_specific | EUDI_required
 
 ## Test Scenario
 
-1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format, authorization code grant with `issuer_state`. `CW-1` runs `SCN-I` as in `PP_WS_IA_MainInteraction_001`, except that it sends no pushed authorization request: the authorization request goes to the authorization endpoint with every parameter in its query (`response_type`, `client_id`, `redirect_uri`, `state`, `issuer_state`, `code_challenge`, `code_challenge_method`, `authorization_details`) (fault `authorization.no-par`).
+1. The adapter creates a credential offer for `SUBJ-1` and the PID configuration in SD-JWT VC format, authorization code grant with `issuer_state`. `CW-1` runs `SCN-I` as in `PP_WS_IA_MainInteraction_001`, except that it sends no pushed authorization request: the authorization request goes to the authorization endpoint with every parameter in its query (`response_type`, `client_id`, `redirect_uri`, `state`, `issuer_state`, `code_challenge`, `code_challenge_method`, `scope` or `authorization_details`) (fault `authorization.no-par`).
 
 ## Expected results
 

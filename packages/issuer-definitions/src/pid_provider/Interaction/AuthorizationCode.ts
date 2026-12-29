@@ -136,7 +136,7 @@ const authorizationCode006 = (format: FormatVariant) =>
       {
         text: `${OFFER(format)} \`CW-1\` runs \`SCN-I\` as in \`${CONTROL}\`, except that ${GRANT_FAULTS['authorization.scope-unknown'].text} (mutation \`authorization.scope-unknown\`).`,
         run: issuance(format, 'AC', { faults: ['authorization.scope-unknown'] }),
-        expect: { ...iss(format), text: 'The unknown `scope` value is ignored (OpenID4VCI 1.0 section 5.1.2: "Credential Issuers MUST ignore unknown scope values in a request"): the PID is issued as requested by the `authorization_details`.' },
+        expect: { ...iss(format), text: 'The unknown `scope` value is ignored (OpenID4VCI 1.0 section 5.1.2: "Credential Issuers MUST ignore unknown scope values in a request"): the PID is issued as requested by the rest of the request.' },
       },
     ],
     comments: [
@@ -216,7 +216,7 @@ const authorizationCode010 = (format: FormatVariant) =>
       },
     ],
     comments: [
-      'HAIP 1.0 section 4.3 has a wallet "use the scope parameter to communicate Credential Type(s) to be issued", and section 4.1 has the Credential Issuer metadata "include a scope for every Credential Configuration it supports" (`PP_WS_MS_Metadata_014`); OpenID4VCI 1.0 section 5.1.2: "Credential Issuers MUST interpret each scope value as a request to access the Credential Endpoint ... for the issuance of a Credential type identified by that scope value". The positive control and the other test cases of the suite request by `authorization_details`.',
+      'HAIP 1.0 section 4.3 has a wallet "use the scope parameter to communicate Credential Type(s) to be issued", and section 4.1 has the Credential Issuer metadata "include a scope for every Credential Configuration it supports" (`PP_WS_MS_Metadata_014`); OpenID4VCI 1.0 section 5.1.2: "Credential Issuers MUST interpret each scope value as a request to access the Credential Endpoint ... for the issuance of a Credential type identified by that scope value". The positive control and the other test cases request by `scope` too, unless the Provider declares ICS-03.scope No or the metadata gives no `scope`: they then request by `authorization_details`, and this test case does not. `PP_WS_MS_CredentialEndpoint_002` requests by `authorization_details` in every case.',
       'NOT APPLICABLE where the metadata gives the configuration no `scope` (then `PP_WS_MS_Metadata_014` fails), and where the Provider declares that it does not authorize a request by `scope` alone (ICS-03.scope No).',
       'A positive check, gated on the positive control like `PP_WS_IA_AuthorizationCode_007`, since it needs the same working flow.',
     ],

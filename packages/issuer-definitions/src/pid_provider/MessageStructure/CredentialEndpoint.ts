@@ -17,9 +17,12 @@ const base = (format: FormatVariant, grant: GrantVariant, gated: boolean) => ({
   ...(gated ? { control: CONTROL } : {}),
 });
 
-const faulty = (format: FormatVariant, grant: GrantVariant, fault: CredentialRequestFaultId, options: { credentialIdentifier?: boolean } = {}) => ({
-  text: scn(format, grant, fault),
-  run: issuance(format, grant, { faults: [fault], ...options }),
+/** The `credential_identifiers` of a token response come with its `authorization_details` (OpenID4VCI 1.0 section 6.2). */
+const BY_DETAILS = 'The pushed authorization request names the configuration by `authorization_details`, not by `scope`.';
+
+const faulty = (format: FormatVariant, grant: GrantVariant, fault: CredentialRequestFaultId, byDetails = false) => ({
+  text: `${scn(format, grant, fault)}${byDetails ? ` ${BY_DETAILS}` : ''}`,
+  run: issuance(format, grant, { faults: [fault], ...(byDetails ? { authorizationBy: 'authorization_details' as const } : {}) }),
 });
 
 const ce001 = (format: FormatVariant, grant: GrantVariant) =>
@@ -47,7 +50,7 @@ const ce002 = (format: FormatVariant) =>
     relevancy: relevancy.genericRequired,
     steps: [
       {
-        text: `${scn(format, 'AC')} The credential request names the first \`credential_identifier\` of the token response's \`authorization_details\` instead of \`credential_configuration_id\`.`,
+        text: `${scn(format, 'AC')} ${BY_DETAILS} The credential request names the first \`credential_identifier\` of the token response's \`authorization_details\` instead of \`credential_configuration_id\`.`,
         run: issuance(format, 'AC', { credentialIdentifier: true }),
         expect: iss(format),
       },
@@ -83,7 +86,7 @@ const ce005 = (format: FormatVariant, grant: GrantVariant) =>
     references: ['[OpenID4VCI] section 8.2'],
     relevancy: relevancy.genericRequired,
     steps: [
-      { ...faulty(format, grant, 'credential-request.both-identifiers'), expect: rej('invalid_credential_request') },
+      { ...faulty(format, grant, 'credential-request.both-identifiers', grant === 'AC'), expect: rej('invalid_credential_request') },
       { ...faulty(format, grant, 'credential-request.no-identifier'), expect: rej('invalid_credential_request') },
     ],
     comments: ['Step 1 needs a token response with `credential_identifiers` for the configuration; without them the step is INCONCLUSIVE.'],
@@ -96,7 +99,7 @@ const ce006 = (format: FormatVariant) =>
     objective: 'Verify that a credential request with a `credential_identifier` not issued in this token response is rejected.',
     references: ['[OpenID4VCI] section 8.3.1.2'],
     relevancy: relevancy.genericRequired,
-    steps: [{ ...faulty(format, 'AC', 'credential-request.identifier-foreign', { credentialIdentifier: true }), expect: rej('unknown_credential_identifier') }],
+    steps: [{ ...faulty(format, 'AC', 'credential-request.identifier-foreign', true), expect: rej('unknown_credential_identifier') }],
   });
 
 const ce007 = (format: FormatVariant, grant: GrantVariant) =>

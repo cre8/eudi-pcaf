@@ -91,9 +91,11 @@ export interface IssuanceAction {
    */
   proof?: 'always' | 'never';
   /**
-   * Authorization code flow: how the pushed authorization request names what is requested. Default
-   * `authorization_details`; `scope` sends the `scope` value the Credential Issuer metadata gives for the configuration
-   * and no `authorization_details`, as a wallet of HAIP 1.0 section 4.3 does (`PP_WS_IA_AuthorizationCode_010`).
+   * Authorization code flow: how the pushed authorization request names what is requested. `scope` sends the `scope`
+   * value the Credential Issuer metadata gives for the configuration and no `authorization_details`, as HAIP 1.0 section
+   * 4.3 has it for a wallet, and does not apply without one (`PP_WS_IA_AuthorizationCode_010`). By default the wallet
+   * does the same, and falls back to `authorization_details` where the metadata has no `scope` or the ICS declares that
+   * the Provider serves no such request; a step with `credentialIdentifier` always asks by `authorization_details`.
    */
   authorizationBy?: 'authorization_details' | 'scope';
   /**

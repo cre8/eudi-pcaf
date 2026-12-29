@@ -99,7 +99,7 @@ export const expiryWaitSeconds = (lifetimeSeconds: number, skewSeconds: number) 
 export const GRANT_FAULTS = {
   'authorization.no-par': authorization(
     'par',
-    'it sends no pushed authorization request: the authorization request goes to the authorization endpoint with every parameter in its query (`response_type`, `client_id`, `redirect_uri`, `state`, `issuer_state`, `code_challenge`, `code_challenge_method`, `authorization_details`)',
+    'it sends no pushed authorization request: the authorization request goes to the authorization endpoint with every parameter in its query (`response_type`, `client_id`, `redirect_uri`, `state`, `issuer_state`, `code_challenge`, `code_challenge_method`, `scope` or `authorization_details`)',
     `${AC}_001_UF`,
   ),
   'authorization.pkce-missing': authorization('pkce', 'its pushed authorization request carries neither `code_challenge` nor `code_challenge_method`', `${AC}_002_UF`),
@@ -118,7 +118,7 @@ export const GRANT_FAULTS = {
   'authorization.scope-unknown': {
     ...authorization(
       'authorization-details',
-      'its pushed authorization request carries, besides its `authorization_details`, the `scope` value `unknown-scope`, which no credential configuration of the Credential Issuer metadata names',
+      'its pushed authorization request carries, besides what names the requested credential, the `scope` value `unknown-scope`, which no credential configuration of the Credential Issuer metadata names',
       `${AC}_006_UF`,
     ),
     mustIgnore: true,

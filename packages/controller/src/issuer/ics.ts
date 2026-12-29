@@ -72,6 +72,9 @@ export function issuerIcsValue(ics: IssuerIcs, key: string): string | undefined 
   return Array.isArray(value) ? value.join(', ') : String(value);
 }
 
+/** Whether the Provider declares that it does not authorize a request by `scope` alone (`ICS-03.scope` No). */
+export const refusesScope = (ics: IssuerIcs): boolean => /^no$/i.test(issuerIcsValue(ics, 'ICS-03.scope') ?? '');
+
 /**
  * Resolves the credential configurations of an issuance step: a reference `ICS-02.<format variant>` becomes the
  * configuration ID the ICS declares under it (`ICS-02.SD: pid-sd-jwt-vc`); anything else is taken as an ID.
