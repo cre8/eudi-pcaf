@@ -34,7 +34,7 @@ EUDI_generic | EUDI_required
 
 ## Test Scenario
 
-1. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, authorization code flow with PAR and PKCE. `CW-1` runs `SCN-I`, except that its credential request carries, instead of an identifier of its own token response, the `credential_identifier` the token response of another session issued.
+1. The adapter creates a credential offer for `SUBJ-1` and the attestation configuration in SD-JWT VC format, authorization code flow with PAR and PKCE. `CW-1` runs `SCN-I`, except that its credential request carries, instead of an identifier of its own token response, the `credential_identifier` the token response of another session issued. The pushed authorization request names the configuration by `authorization_details`, not by `scope`.
 
 ## Expected results
 

@@ -107,7 +107,10 @@ export async function issueWithCredentialRequestFault(
         ? await (async () => {
             if (!options.authenticate) throw new Error('the authorization code flow needs the adapter to authenticate the subject (authenticateSubject)');
             const configuration = options.credentialConfigurationId ?? offer.offer.credential_configuration_ids[0];
-            const authorization = await client.authorize(offer.offer, metadata.result, configuration, evidence, { authenticate: options.authenticate });
+            const authorization = await client.authorize(offer.offer, metadata.result, configuration, evidence, {
+              authenticate: options.authenticate,
+              ...(options.authorizationBy ? { authorizationBy: options.authorizationBy } : {}),
+            });
             return client.requestAuthorizationCodeToken(metadata.result, authorization, evidence);
           })()
         : await client.requestToken(offer.offer, metadata.result, evidence, options.txCode);

@@ -209,8 +209,8 @@ export async function issueWithFault(
   configurationId: string,
   unit: WalletUnit,
   ctx: ArtifactStepContext,
-  /** The grant and, for the authorization code flow, the adapter's `authenticateSubject` (issue 20). */
-  grant: Partial<Pick<IssueOptions, 'grant' | 'authenticate'>> & { foreignIdentifier?: string } = {},
+  /** The grant and, for the authorization code flow, the adapter's `authenticateSubject` (issue 20) and how the wallet names what it requests. */
+  grant: Partial<Pick<IssueOptions, 'grant' | 'authenticate' | 'authorizationBy'>> & { foreignIdentifier?: string } = {},
 ): Promise<{ evidence: IssuanceEvidence; notApplicable?: string; requestChecks?: CheckResult[] }> {
   const result = await issueWithCredentialRequestFault(
     walletUnitOf(ctx.harness.twp, unit),

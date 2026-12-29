@@ -629,6 +629,7 @@ async function runIssuance(
     const faulty = await issueWithFault(requestFault, offer, configurations[0] as string, unit, ctx, {
       ...(grant.grant ? { grant: grant.grant } : {}),
       ...(grant.authenticate ? { authenticate: grant.authenticate } : {}),
+      ...(grant.authorizationBy ? { authorizationBy: grant.authorizationBy } : {}),
       ...(foreignIdentifier !== undefined ? { foreignIdentifier } : {}),
     });
     evidence = faulty.evidence;

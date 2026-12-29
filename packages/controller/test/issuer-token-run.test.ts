@@ -104,6 +104,11 @@ interface Behaviour {
    * none and gives the challenge with the error `use_attestation_challenge` only.
    */
   challenge?: 'endpoint' | 'header';
+  /**
+   * The token response to a request by `authorization_details` carries them with a `credential_identifier`: a new one for
+   * each session, or the ID of the configuration in every session. Default: none.
+   */
+  identifiers?: 'per-session' | 'configuration-id';
 }
 
 /** An answer of the Provider before it is sent. */
@@ -143,7 +148,7 @@ async function startValidatingProvider(behaviour: Behaviour) {
   const pushed = new Map<string, { parameters: Record<string, string>; clientId: string; dpopJwk?: JsonWebKey; at: number; used: boolean; deferred: boolean }>();
   const issuerStates = new Map<string, { deferred: boolean }>();
   const authorizationCodes = new Map<string, { request: NonNullable<ReturnType<(typeof pushed)['get']>>; at: number; redeemed: boolean }>();
-  const accessTokens = new Map<string, { jwk: JsonWebKey; at: number; deferred: boolean; clientId: string; served?: boolean }>();
+  const accessTokens = new Map<string, { jwk: JsonWebKey; at: number; deferred: boolean; clientId: string; served?: boolean; identifier?: string }>();
   const refreshTokens = new Map<string, { clientId: string; at: number; current: boolean; deferred: boolean }>();
   const nonces = new Map<string, number>();
   const notificationIds = new Map<string, string>();
@@ -380,11 +385,13 @@ async function startValidatingProvider(behaviour: Behaviour) {
         if (on(behaviour.rotatesRefreshTokens)) token.current = false;
       } else return oauthError(res, 400, 'unsupported_grant_type');
       const accessToken = randomUUID();
-      accessTokens.set(accessToken, { jwk, at: clock(), deferred, clientId });
+      const identifier = behaviour.identifiers && code?.request.parameters.authorization_details ? (behaviour.identifiers === 'per-session' ? randomUUID() : CONFIGURATION) : undefined;
+      const authorizationDetails = identifier ? [{ type: 'openid_credential', credential_configuration_id: CONFIGURATION, credential_identifiers: [identifier] }] : undefined;
+      accessTokens.set(accessToken, { jwk, at: clock(), deferred, clientId, ...(identifier ? { identifier } : {}) });
       // A refresh token with the first token response; another one with a refresh response where this Provider rotates.
       const refreshToken = refresh && !on(behaviour.rotatesRefreshTokens) ? undefined : randomUUID();
       if (refreshToken) refreshTokens.set(refreshToken, { clientId, at: clock(), current: true, deferred });
-      return sendJson(res, 200, { access_token: accessToken, token_type: 'DPoP', expires_in: LIFETIME.accessToken, ...(refreshToken ? { refresh_token: refreshToken } : {}) });
+      return sendJson(res, 200, { access_token: accessToken, token_type: 'DPoP', expires_in: LIFETIME.accessToken, ...(refreshToken ? { refresh_token: refreshToken } : {}), ...(authorizationDetails ? { authorization_details: authorizationDetails } : {}) });
     }
     if (path === '/nonce') {
       const cNonce = randomUUID();
@@ -396,11 +403,16 @@ async function startValidatingProvider(behaviour: Behaviour) {
       const granted = await authorize(req, res, raw, 'credential');
       if (!granted) return;
       const encrypted = String(req.headers['content-type']).startsWith('application/jwt');
-      let body: { proofs?: { jwt?: string[] }; credential_response_encryption?: { jwk: JsonWebKey & { alg?: string; kid?: string }; enc: string } };
+      let body: { credential_configuration_id?: string; credential_identifier?: string; proofs?: { jwt?: string[] }; credential_response_encryption?: { jwk: JsonWebKey & { alg?: string; kid?: string }; enc: string } };
       try {
         body = JSON.parse(encrypted ? decryptJwe(raw, requestKey.privateJwk).plaintext : raw);
       } catch (error) {
         return oauthError(res, 400, 'invalid_credential_request', `the request cannot be read: ${(error as Error).message}`);
+      }
+      if (behaviour.identifiers) {
+        // OpenID4VCI 1.0 section 8.2: one of the two, and only an identifier of the token response.
+        if ((body.credential_identifier === undefined) === (body.credential_configuration_id === undefined)) return oauthError(res, 400, 'invalid_credential_request', 'one of credential_identifier and credential_configuration_id');
+        if (body.credential_identifier !== undefined && body.credential_identifier !== granted.session.identifier) return oauthError(res, 400, 'unknown_credential_identifier');
       }
       // OpenID4VCI 1.0 sections 8.2 and 10: this Provider refuses a response key that travelled unprotected, and a
       // request in the clear where it requires encryption (the hardened behaviours; both are recorded, not judged).
@@ -854,6 +866,34 @@ describe('Providers that leave a check out fail the test case that is about it',
       const par = new URLSearchParams(control.steps[0].exchanges.find((e) => e.step === 'par')?.request.body);
       expect([par.get('scope'), JSON.parse(par.get('authorization_details') ?? '[]')]).toEqual([null, [{ type: 'openid_credential', credential_configuration_id: CONFIGURATION }]]);
     }
+  }, 120_000);
+
+  // The run against EUDIPLO of 2026-12-29: a faulty credential request went out in a session authorized by `scope`, which has
+  // no `credential_identifiers`, so that the identifier of the other session was no foreign one to the Provider.
+  it.each(['per-session', 'configuration-id'] as const)('credential_identifiers (%s): a step about them requests by authorization_details, a faulty one too', async (identifiers) => {
+    const CE = 'PP_WS_MS_CredentialEndpoint_';
+    const report = await run({ identifiers }, [`${CE}002`, `${CE}005_UF`, `${CE}006_UF`]);
+    const variant = 'SD+AC';
+    expect(resultOf(report, `${CE}002`, variant).verdict).toBe('PASS');
+    const both = resultOf(report, `${CE}005_UF`, variant).steps;
+    expect(both.map((s) => `${s.verdict}: ${s.reason}`)).toEqual(Array(2).fill('PASS: rejected at credential: HTTP 400, error invalid_credential_request'));
+    const foreign = resultOf(report, `${CE}006_UF`, variant).steps[0];
+    if (identifiers === 'per-session') expect(`${foreign.verdict}: ${foreign.reason}`).toBe('PASS: rejected at credential: HTTP 400, error unknown_credential_identifier');
+    // The identifier of the other session is one of this session as well: nothing faulty can be sent.
+    else expect(foreign).toMatchObject({ verdict: 'NOT APPLICABLE', reason: expect.stringContaining('is also one of this token response') });
+    for (const step of [both[0], foreign]) {
+      const par = new URLSearchParams(step.exchanges.find((e) => e.step === 'par')?.request.body);
+      expect([par.has('scope'), par.has('authorization_details')]).toEqual([false, true]);
+    }
+  }, 120_000);
+
+  // A Provider that declares it serves no request by `scope` is not sent one with a faulty credential request either.
+  it('ICS-03.scope No holds for the steps with a faulty credential request', async () => {
+    const CE = 'PP_WS_MS_CredentialEndpoint_003_UF';
+    const report = await run({ scope: 'advertised-only' }, [CE], { ...ics, items: { ...ics.items, 'ICS-03.scope': 'No' } });
+    const par = resultOf(report, CE, 'SD+AC').steps[0].exchanges.find((e) => e.step === 'par');
+    expect(par?.response?.status).toBe(201);
+    expect(new URLSearchParams(par?.request.body).has('authorization_details')).toBe(true);
   }, 120_000);
 
   it.each(['endpoint', 'header'] as const)('a Provider that requires an attestation challenge, given at the %s: valid flows pass, and a fault is judged behind the challenge', async (challenge) => {
