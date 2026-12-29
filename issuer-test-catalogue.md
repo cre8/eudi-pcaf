@@ -1302,6 +1302,11 @@ EUDIPLO/eudiplo#1973, a known finding of the reference image since then.
 - Open: a Provider enrolled with a separate revocation CA whose MSO names no `certificate` does not follow
   EAA-6.2.10.1-06.2. No check reports it yet.
 
+### 8.15 Pointers of the trusted lists to themselves (2026-12-29)
+
+`TL-WP`, `TL-PID`, `TL-AC` and `TL-RC` carry the pointer to themselves that ETSI TS 119 602 requires of them (RP
+catalogue section 8.15). No objective changed.
+
 ## 9. Next steps
 
 1. Done (2026-11-17): decisions on §8.1.

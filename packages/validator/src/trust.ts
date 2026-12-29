@@ -130,10 +130,32 @@ function checkFreshness(id: string, nextUpdate: Date, now: Date, graceMs: number
   return undefined;
 }
 
+/** The list types whose profile has no pointer to the list itself: a Pub-EAA Providers list "shall not" carry one (Table H.1). */
+const WITHOUT_SELF_POINTER = new Set<string>([LoTEProfile.EUPubEAAProvidersList]);
+
+/**
+ * Why a list does not point to itself as ETSI TS 119 602 Tables D.1, E.1, F.1 and G.1 require, or undefined when it does:
+ * one pointer names the type of the list, the certificate of its scheme operator, which "shall allow successful
+ * authentication of the pointed-to list" (clause 6.3.13), and, where the list has distribution points, one of them.
+ * `@owf/eudi-lote` checks the form of the pointers only.
+ */
+function missingSelfPointer(info: Record<string, any>, operator: Uint8Array): string | undefined {
+  const pointers = (info.PointersToOtherLoTE ?? []) as Record<string, any>[];
+  if (!pointers.length) return 'no PointersToOtherLoTE, which has to contain a pointer to the list itself';
+  const own = pointers.filter((p) => p.LoTEQualifiers.some((q: { LoTEType: string }) => q.LoTEType === info.LoTEType));
+  if (!own.length) return 'no pointer names the type of the list itself';
+  const located = own.filter((p) => !info.DistributionPoints?.length || info.DistributionPoints.includes(p.LoTELocation));
+  if (!located.length) return 'the pointer to the list itself names none of its distribution points';
+  const identified = located.some((p) =>
+    p.ServiceDigitalIdentities.some((identity: { X509Certificates?: { val: string }[] }) => identity.X509Certificates?.some((c) => Buffer.from(c.val, 'base64').equals(Buffer.from(operator)))),
+  );
+  return identified ? undefined : 'the pointer to the list itself does not name the certificate of its scheme operator';
+}
+
 /**
  * Checks a new version of a sealed LoTE as a Relying Party must before using it (`TRUST_LIST_CHECKS`): it is sealed by
  * the configured scheme operator certificate (any `x5c` must be that certificate), the JAdES seal verifies with it, its
- * `LoTEType` is the configured one and it passes the profile of that type (ETSI TS 119 602, strict), its `NextUpdate`
+ * `LoTEType` is the configured one and it passes the profile of that type (ETSI TS 119 602, strict; `missingSelfPointer`), its `NextUpdate`
  * has not passed by more than the grace period, and its sequence number is not lower than that of the version in use.
  */
 export async function checkLote(jws: string, source: ListSource, options: ListCheckOptions = {}): Promise<ListValidation> {
@@ -168,6 +190,8 @@ export async function checkLote(jws: string, source: ListSource, options: ListCh
       if (type !== source.loteType) fail(`${source.id}: LoTEType ${String(type)} is not the configured ${source.loteType}`);
       const validation = validateLoTEProfile(payload, profile);
       if (!validation.valid) fail(`${source.id}: not a valid ${profile}: ${validation.issues.map((i) => i.message).join('; ')}`);
+      const missing = WITHOUT_SELF_POINTER.has(profile) ? undefined : missingSelfPointer((payload as { LoTE: Record<string, any> }).LoTE.ListAndSchemeInformation, operator.der);
+      if (missing) fail(`${source.id}: not a valid ${profile}: ${missing}`);
     });
     const info = () => (payload as { LoTE: Record<string, any> }).LoTE.ListAndSchemeInformation;
     await recorder.run('trust-list-freshness', ['trust-list-signature'], () => checkFreshness(source.id, new Date(info().NextUpdate), now, options.graceMs ?? 0));
