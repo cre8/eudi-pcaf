@@ -178,6 +178,8 @@ function outbound(state: InspectState, ctx: InspectContext): CheckResult {
     url: e.target?.includes('?') ? `${e.url}${e.target.slice(e.target.indexOf('?'))}` : e.url,
     headers: e.headers as Record<string, string | string[] | undefined>,
   }));
-  const published = [...(tlWp ? [tlWp] : []), ...status.filter((e) => e.status === 200).map((e) => e.url.replace(/[?#].*$/, ''))];
+  // Published is what the harness registered, not what answered 200: a Provider may still poll the list of an earlier
+  // test case that simulates an outage (HTTP 503).
+  const published = [...(tlWp ? [tlWp] : []), ...status.filter((e) => ctx.harness.status.isRegistered(e.url)).map((e) => e.url.replace(/[?#].*$/, ''))];
   return checkOutboundPrivacy(requests, published);
 }
