@@ -7,7 +7,7 @@ import { loadIcs } from '../src/ics';
 
 /**
  * A signer fault that issues an mdoc document signer under a CA of its own has the CRL of that CA served too
- * (`TestPki.serveCrl`): a Relying Party that checks the CRLs of the certificate path and fails closed would otherwise
+ * (`publishCa`): a Relying Party that checks the CRLs of the certificate path and fails closed would otherwise
  * refuse the mdoc for a CRL it cannot reach, and not for the defect the fault names.
  */
 describe('CRLs of the CAs that signer faults create', () => {

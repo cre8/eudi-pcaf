@@ -724,7 +724,7 @@ Every objective in this class also applies to class `RP_AP` with the same number
 | `RP_PP_SM_Revocation_023_UF` | Token with a duplicate member name or header label is not accepted. | JWT: duplicate `alg` (last `none`), duplicate `sub` (last another list); CWT: `alg` twice in the protected header | NOSTAT | RFC 7515 §4; RFC 7519 §4; RFC 9052 §3 | SD, MD | G/R |
 | `RP_PP_SM_Revocation_024_UF` | Whether a token whose `x5c` / `x5chain` also carries the trust anchor is used is recorded. | Valid chain followed by the certificate of the revocation anchor | INFO (§8.6) | HAIP 6.1 | SD, MD | G/O |
 | `RP_PP_SM_Revocation_030_UF` | Identifier list with an invalid signature, expired, or under an untrusted signer gives no status statement. | Each mutation (expired: `iat` one hour before `exp`, §8.12) | NOSTAT | VCR_11; ISO/IEC 18013-5 second edition | MD | S/R |
-| `RP_PP_SM_Revocation_031` | When the MSO status element names a certificate, the identifier list or status list is validated against that certificate's chain. | Status element with Certificate | ACC | ISO/IEC 18013-5 second edition | MD | G/O |
+| `RP_PP_SM_Revocation_031` | An mdoc whose MSO status element names the CA of the signer of its status list is accepted (§8.14). | mdoc of `PP-B` with `certificate` | ACC | ISO/IEC 18013-5 second edition; CIR 2024/2979 Annex II point (6) EAA-6.2.10.1-06.1, -06.1.1 | MD | G/O |
 | `RP_PP_SM_Revocation_032` | A valid identifier list, signed under the issuing entity's revocation anchor, is retrieved and yields the status: an mdoc it does not name is accepted. Positive control of `_030_UF`, and through the `RP_AP` variants the positive control of the identifier list of each attestation category (§8.5). | `SCN-S`, valid identifier list that omits the credential's identifier | ACC, FETCHED | VCR_11, VCR_12; ISO/IEC 18013-5 second edition; PPNot_05; §3.2 | MD | S/R |
 | `RP_PP_SM_Revocation_033` | Token expired, or issued in the future, by less than the clock tolerance is used. | (a) `exp` = now − `T_skew`/2, `iat` 300 s before; (b) `iat` = now + `T_skew`/2 | ACC | Token Status List §8.3 step 4c; ICS-09; ICS-28 for CWT | SD, MD | G/R |
 | `RP_PP_SM_Revocation_034_UF` | Token expired just beyond the clock tolerance is not accepted. | `exp` = now − `T_skew` − `M` (§8.7), `iat` 300 s before | NOSTAT | Token Status List §8.3 step 4c, §13.7; ICS-09 | SD, MD | G/R |
@@ -1591,6 +1591,22 @@ from `x5c`, HAIP 6.1.1), and the processing of Type Metadata by a Verifier (§5.
 every Holder or Verifier to process Type Metadata"). What an adapter reports as the issuer of a credential is not
 compared with the certificate; the second sentence of §2.5 quoted for `_038_UF` would be the basis of such a check.
 
+### 8.14 Certificate profiles and the CA of a status list (2026-12-29)
+
+From the feedback of an implementer whose verifier refused the positive test cases. The test material was at fault, not
+the expected results.
+
+| Object | Change | Basis |
+|---|---|---|
+| Signing certificates of every entity | A certificate policy, the CRL and the certificate of the CA, and an organisation identifier; before, only document signers had a CRL. The signature faults keep these fields, so the defect of the fault stays the only one. | ETSI EN 319 412-2 GEN-4.3.3-2, GEN-4.4.1-2, -8; EN 319 412-3 LEG-4.2.1-2; TS 119 412-6 PID-4.4.3-01, QEA-7.2.1-01, PSB-8.2.1-01 |
+| Certificates that sign PIDs, WIAs and KAs | The QcType `id-etsi-qct-pid` or `id-etsi-qct-wal`. | TS 119 412-6 PID-4.5-01, WAL-5.2-01 |
+| Certificates that sign QEAAs and PuB-EAAs | The statements of a qualified seal certificate; for a PuB-EAA `QcPSB` as well. | TS 119 412-6 clauses 7 and 8 |
+| Access certificate | The CRL and the certificate of `CA-AC-A`. | TS 119 411-8 clause 6.6.1, through EN 319 411-1 to EN 319 412-2 GEN-4.4.1-2, -8 |
+| mdocs of `PP-A` | The status reference names `CA-PP-A-REV`. An MSO may leave `certificate` out only where the CA of the document signer also issued the signer of the list. | CIR 2024/2979 Annex II point (6) EAA-6.2.10.1-06.1, -06.2 |
+| `RP_PP_SM_Revocation_031`, `RP_AP_SM_Revocation_031` | `certificate` holds the CA that issued the signer of the list; before, it held the certificate of the signer itself. The PID is one of `PP-B`, which could leave it out. | EAA-6.2.10.1-06.1, -06.1.1 |
+
+Open: no test case names a wrong CA, which would show whether a Relying Party uses the element.
+
 ## 9. Next steps
 
 The written test cases and the catalogue rows changed to make them executable are listed in the
@@ -1607,9 +1623,9 @@ in [harness-design.md](harness-design.md) §11.
    - Revocation by CRL (optional check): `SM_IssuerIntegrity_035`. The same holds for the certificates that sign
      Status List Tokens and identifier lists and for the document signer of an mdoc: no test case presents a revoked
      one. Decision kept on 2026-12-18 (§8.8); it needs an ICS item per certificate kind (ICS-16). The profile of the
-     document signer certificate (ISO/IEC 18013-5 Annex B, Table B.3) carries a CRL distribution point, so the Test
-     Trust Infrastructure serves an empty CRL of every CA that issues one (harness design section 4.7). Without it a
-     Relying Party that checks the CRLs of the certificate path and fails closed refuses every mdoc, the valid ones
+     signing certificates (ISO/IEC 18013-5 Annex B, Table B.3; ETSI EN 319 412-2) carries a CRL distribution point, so
+     the Test Trust Infrastructure serves an empty CRL of every CA (harness design section 4.7). Without it a Relying
+     Party that checks the CRLs of the certificate path and fails closed refuses every credential, the valid ones
      included (EUDIPLO since EUDIPLO/eudiplo#1871).
    - Several RP Instances or services: `RP_Inf_SM_TrustMechanisms_007`, `SM_RpIntegrity_008`.
    - Intermediaries (`P-INT`, a second Relying Party behind the SUT): `SM_RpIntegrity_009`, `UC_Presentation_020`,

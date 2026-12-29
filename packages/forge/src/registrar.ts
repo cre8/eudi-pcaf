@@ -5,8 +5,9 @@
 // certificate from `AC-A` and the registration certificate from `RC-A`.
 import { createAccessCertificate } from '@owf/eudi-access-certificate';
 import { signWRPRC, WRP_ENTITLEMENTS, wrprc } from '@owf/eudi-registration-certificate';
-import { type Certificate, createCertificate, type NameAttributeInput } from '@owf/x509';
+import { type Certificate, createCertificate } from '@owf/x509';
 import type { EnrolledCertificate, EnrolmentRequest } from '@eudi-pcaf/core';
+import { publicationOf, signerProfile, signerSubject } from './certificate-profile';
 import { base64url, type EcKeyPair, generateEcKeyPair, randomSerial, sha256, signEs256 } from './crypto';
 import { verifyCsr } from './csr';
 import { annexBExtensions, type CertifiedKey, documentSignerValidity, type TestEntity, type TestPki } from './pki';
@@ -101,12 +102,6 @@ export interface Enrolment {
   registrationCertificate: string;
 }
 
-const subjectFor = (organization: string, commonName: string): NameAttributeInput[] => [
-  ['countryName', 'DE'],
-  ['organizationName', organization],
-  ['commonName', commonName],
-];
-
 const keyIdHasher = (data: ArrayBuffer) => sha256(new Uint8Array(data));
 
 /** A key to certify: the public key of a verified CSR, or a key pair the Registrar generated. */
@@ -122,25 +117,28 @@ async function issueLeaf(
   commonName: string,
   profile: CredentialSignerProfile | 'status-list',
   now: Date,
+  entityIdentifier: string,
 ): Promise<EnrolledKey> {
   const id = entity.spec.id;
+  const fields = signerProfile(issuer, id, profile === 'status-list' ? 'other' : 'attestation', entity.issuerUri);
   // As createEntity issues the signers of every other entity: an mdoc document signer per ISO/IEC 18013-5 Annex B,
-  // or an end-entity signer with `digitalSignature` and the entity's host and URI in the subject alternative names.
+  // or an end-entity signer with `digitalSignature` and the entity's host and URI in the subject alternative names, each
+  // with the fields of the ETSI TS 119 412-6 profile of the category (`signerProfile`).
   const mdoc = profile === 'mdoc';
   const validity = mdoc
     ? documentSignerValidity(now, issuer.certificate.notAfter)
     : { notBefore: new Date(now.getTime() - DAY), notAfter: new Date(now.getTime() + 2 * YEAR) };
   const certificate = await createCertificate({
-    subject: subjectFor(id, commonName),
+    subject: signerSubject(id, commonName, entityIdentifier),
     subjectPublicKey: subject.publicJwk,
     issuerCertificate: issuer.certificate.der,
     serialNumber: randomSerial(),
     ...validity,
     signatureAlgorithm: 'ES256',
     keyUsage: ['digitalSignature'],
-    ...(mdoc
-      ? { crlDistributionPoints: [issuer.crlDistributionPoint ?? `${entity.issuerUri}/crl`], extensions: annexBExtensions(entity.issuerUri, true) }
-      : { subjectAlternativeNames: { dnsNames: [entity.spec.host], uris: [entity.issuerUri] } }),
+    ...fields,
+    extensions: [...(mdoc ? annexBExtensions(entity.issuerUri, true) : []), ...fields.extensions],
+    ...(mdoc ? {} : { subjectAlternativeNames: { dnsNames: [entity.spec.host], uris: [entity.issuerUri] } }),
     hasher: keyIdHasher,
     signer: (tbs) => signEs256(issuer.key.privateKey, tbs),
   });
@@ -168,6 +166,7 @@ async function issueAccessCertificate(pki: TestPki, entity: TestEntity, subject:
     notBefore: new Date(now.getTime() - DAY),
     notAfter: new Date(now.getTime() + YEAR),
     signatureAlgorithm: 'ES256',
+    ...publicationOf(acA.anchors.issuance, acA.issuerUri),
     hasher: keyIdHasher,
     signer: (tbs: Uint8Array) => signEs256(acA.anchors.issuance.key.privateKey, tbs),
   });
@@ -238,10 +237,10 @@ export async function enrolSut(pki: TestPki, request: RegistrarRequest): Promise
   for (const [index, subject] of credentialSubjects.entries()) {
     const profile = profiles[index];
     const name = `${id} ${profile === 'mdoc' ? 'document signer' : 'issuance signer'}${credentialSubjects.length > 1 ? ` ${index + 1}` : ''}`;
-    credentialSigners.push({ ...(await issueLeaf(entity.anchors.issuance, entity, subject, name, profile, now)), profile });
+    credentialSigners.push({ ...(await issueLeaf(entity.anchors.issuance, entity, subject, name, profile, now, request.access.entityIdentifier)), profile });
   }
   const statusListSigner = statusSubject
-    ? await issueLeaf(entity.anchors.revocation, entity, statusSubject, `${id} status list signer`, 'status-list', now)
+    ? await issueLeaf(entity.anchors.revocation, entity, statusSubject, `${id} status list signer`, 'status-list', now, request.access.entityIdentifier)
     : undefined;
   if (withIssuanceKey) pki.entities[id] = { ...entity, anchors: { ...entity.anchors, revocation: entity.anchors.issuance } };
   return {

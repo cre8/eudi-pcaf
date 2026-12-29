@@ -100,13 +100,8 @@ export async function faultySigner(fault: FaultId, issuer: TestEntity, format: C
     variation: CertificateVariation = {},
   ) =>
     mdoc
-      ? // The CRL of a CA the fault creates is served like those of the test PKI, so a Relying Party that checks the CRLs
-        // of the certificate path can fetch the one the document signer names, and refuses the mdoc for the defect of
-        // the fault, not for a CRL it cannot reach.
-        (pki.serveCrl?.(ca) ?? Promise.resolve()).then(() =>
-          createDocumentSigner(ca, id, `${id} ${name} document signer`, validity, issuer.issuerUri, { extensions, ...variation }),
-        )
-      : createEndEntity(ca, id, `${id} ${name} signer`, { ...validity, ...names, extensions, ...variation });
+      ? createDocumentSigner(ca, id, `${id} ${name} document signer`, validity, issuer.issuerUri, { extensions, ...variation })
+      : createEndEntity(ca, id, `${id} ${name} signer`, { ...validity, ...names, use: 'attestation', extensions, ...variation });
   /** The issuer's own signing certificate of the format, with its chain. */
   const own = () => (mdoc ? issuer.signers.mdoc : issuer.signers.issuance);
   /** Validity of a CA certificate the faults create under an anchor or under another CA. */
@@ -135,7 +130,7 @@ export async function faultySigner(fault: FaultId, issuer: TestEntity, format: C
       // For an mdoc the certificate keeps the profile of a document signer, so that it has no issuer is the only defect.
       return mdoc
         ? createSelfSignedDocumentSigner(id, `${id} self-signed document signer`, now, issuer.issuerUri)
-        : createSelfSignedSigner(id, `${id} self-signed signer`, now, names);
+        : createSelfSignedSigner(id, `${id} self-signed signer`, now, { ...names, use: 'attestation' });
     case 'signer-certificate-bitflip': {
       // The issuer's own certificate and key: the credential is signed as the valid one is, and only the signature of
       // the anchor on the certificate does not verify.
@@ -284,13 +279,14 @@ export async function faultySigner(fault: FaultId, issuer: TestEntity, format: C
       return createEndEntity(issuer.anchors.issuance, id, `${id} signer of another issuer`, {
         notBefore: new Date(now.getTime() - 10 * DAY_MS),
         notAfter: new Date(now.getTime() + YEAR_MS),
+        use: 'attestation',
         ...names,
       });
     }
     case 'critical-extension':
       return leafUnder(issuer.anchors.issuance, 'critical extension', undefined, [PRIVATE_CRITICAL_EXTENSION]);
     case 'ds-no-eku':
-      return createEndEntity(issuer.anchors.issuance, id, `${id} signer without document signer EKU`, documentSignerValidity(now));
+      return createEndEntity(issuer.anchors.issuance, id, `${id} signer without document signer EKU`, { ...documentSignerValidity(now), use: 'attestation' });
     case 'signed-before-ds-validity':
       // The MSOs the harness issues were signed two days ago (`mdocValidity`). This document signer certificate became
       // valid one day ago: it is valid now, and so is the MSO (`signed` and `validFrom` two days ago, `validUntil` in

@@ -158,6 +158,8 @@ export async function forgePresentation(action: PresentationAction, ctx: StepFor
   // An attribute variant of the PID (RP_WS_DM_*) is applied at issuance, not after it.
   const variant = pid && isPidVariant(fault);
   if (spec.format === 'mso_mdoc') {
+    const certificate = statusCaOf(issuer);
+    const listCa = certificate ? { certificate } : {};
     const issue = variant ? (options: Parameters<typeof issuePidMdoc>[0]) => issuePidMdocVariant(fault, options) : pid ? issuePidMdoc : spec.identifying ? issueCredentialAMdocWith(identifyingClaims(spec.identifying, 'mso_mdoc')) : issueCredentialAMdoc;
     const issued = await issue({
       signer,
@@ -165,8 +167,8 @@ export async function forgePresentation(action: PresentationAction, ctx: StepFor
       status:
         statusList || identifierList
           ? {
-              ...(statusList ? { statusList: { uri: statusList.uri, idx: statusList.index } } : {}),
-              ...(identifierList ? { identifierList: { uri: identifierList.uri, id: identifierList.identifier } } : {}),
+              ...(statusList ? { statusList: { uri: statusList.uri, idx: statusList.index, ...listCa } } : {}),
+              ...(identifierList ? { identifierList: { uri: identifierList.uri, id: identifierList.identifier, ...listCa } } : {}),
             }
           : undefined,
       now,
@@ -200,6 +202,16 @@ export async function forgePresentation(action: PresentationAction, ctx: StepFor
     ? await applyCredentialFault(fault, issued.compact, { signer, now, skewSeconds: ctx.skewSeconds, statusListEntries: statusList?.entries, issuer })
     : issued.compact;
   return { format: spec.format, credential, claims: issued.claims, signer, statusList, identifierList };
+}
+
+/**
+ * The `certificate` of the status references in an entity's mdocs: its revocation CA, where that is not the CA of its
+ * document signers. An MSO may leave the element out only where one CA stands behind both (CIR (EU) 2024/2979, Annex II
+ * point (6) EAA-6.2.10.1-06.1, -06.2).
+ */
+export function statusCaOf(issuer: TestEntity): Uint8Array | undefined {
+  const { issuance, revocation } = issuer.anchors;
+  return revocation === issuance ? undefined : revocation.certificate.der;
 }
 
 /**

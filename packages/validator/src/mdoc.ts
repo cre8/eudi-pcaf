@@ -326,7 +326,7 @@ export function checkMdocValidity(mso: CborMap, now: Date, skewSeconds: number):
 export function readMsoStatus(mso: CborMap, requireStatus: boolean) {
   const status = mso.get('status');
   let statusList: { uri: string; idx: number; certificate?: Uint8Array } | undefined;
-  let identifierList: { uri: string; id: Uint8Array } | undefined;
+  let identifierList: { uri: string; id: Uint8Array; certificate?: Uint8Array } | undefined;
   if (status === undefined) {
     const { validFrom, validUntil } = validityOf(mso);
     const period = validUntil.getTime() - validFrom.getTime();
@@ -351,7 +351,9 @@ export function readMsoStatus(mso: CborMap, requireStatus: boolean) {
     const entry = asMap(identifierListEntry, 'identifier_list');
     if (!(entry.get('id') instanceof Uint8Array)) fail('the identifier_list id is not a byte string');
     if (!isUri(entry.get('uri'))) fail(`uri ${JSON.stringify(entry.get('uri'))} is not a URI`);
-    identifierList = { id: entry.get('id') as Uint8Array, uri: entry.get('uri') as string };
+    const certificate = entry.get('certificate');
+    if (certificate !== undefined && !(certificate instanceof Uint8Array)) fail('the identifier_list certificate is not a byte string');
+    identifierList = { id: entry.get('id') as Uint8Array, uri: entry.get('uri') as string, ...(certificate ? { certificate: certificate as Uint8Array } : {}) };
   }
   return { statusList, identifierList };
 }

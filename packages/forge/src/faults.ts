@@ -9,6 +9,7 @@ import { CompactEncrypt, CompactSign, exportJWK, generateKeyPair, importJWK, typ
 import { createCertificate } from '@owf/x509';
 import { base64url, derEcdsaSignature, type EcKeyPair, generateEcKeyPair, randomSerial, sha256, signEs256 } from './crypto';
 import { decodeJws, flipBitInSegment, resignJws } from './jose';
+import { signerProfile, signerSubject } from './certificate-profile';
 import { type CertifiedKey, createEndEntity, createIntermediateCa, createSelfSignedCa, createSelfSignedSigner, type TestEntity, type TestPki, withBrokenSignature } from './pki';
 import { foreignSigner, isSignerFault } from './signers';
 import { isRobustSdJwtCredentialFault, robustResponse, robustSdJwtCredential, signRaw, withMember } from './robustness';
@@ -518,11 +519,12 @@ export async function otherSigner(fault: FaultId, ctx: StatusListFaultContext): 
     case 'signer-credential-certificate':
       return ctx.credentialSigner;
     case 'signer-self-signed':
-      return createSelfSignedSigner('RP conformance untrusted signer', 'Self-signed status list signer', now);
+      return createSelfSignedSigner('RP conformance untrusted signer', 'Self-signed status list signer', now, { use: 'other' });
     case 'signer-other-issuance-certificate':
-      return createEndEntity(pki.entities[ctx.issuer].anchors.issuance, ctx.issuer, `${ctx.issuer} other issuance certificate`, validity(now, -DAY_MS, 365 * DAY_MS));
+      return createEndEntity(pki.entities[ctx.issuer].anchors.issuance, ctx.issuer, `${ctx.issuer} other issuance certificate`, { ...validity(now, -DAY_MS, 365 * DAY_MS), use: 'attestation' });
     case 'embedded-root': {
       const root = await createSelfSignedCa('RP conformance untrusted root', 'Untrusted root', validity(now, -DAY_MS, 365 * DAY_MS));
+      await pki.publishCa?.(root);
       const leaf = await createEndEntity(root, 'RP conformance untrusted root', 'Status list signer under an untrusted root', validity(now, -DAY_MS, 365 * DAY_MS));
       return { ...leaf, chain: [leaf.certificate, root.certificate] };
     }
@@ -645,15 +647,12 @@ async function secp256k1Signer(ctx: StatusListFaultContext, namedCurve: 'secp256
   const anchor = ctx.pki.entities[ctx.issuer].anchors.revocation;
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve });
   const certificate = await createCertificate({
-    subject: [
-      ['countryName', 'DE'],
-      ['organizationName', ctx.issuer],
-      ['commonName', `${ctx.issuer} ${namedCurve === 'secp256k1' ? 'ES256K' : 'P-192'} status list signer`],
-    ],
+    subject: signerSubject(ctx.issuer, `${ctx.issuer} ${namedCurve === 'secp256k1' ? 'ES256K' : 'P-192'} status list signer`),
     subjectPublicKey: new Uint8Array(publicKey.export({ type: 'spki', format: 'der' })),
     issuerCertificate: anchor.certificate.der,
     serialNumber: randomSerial(),
     ...validity(ctx.now, -DAY_MS, 365 * DAY_MS),
+    ...signerProfile(anchor, ctx.issuer, 'other', ctx.pki.entities[ctx.issuer].issuerUri),
     signatureAlgorithm: 'ES256',
     keyUsage: ['digitalSignature'],
     hasher: (data: ArrayBuffer) => sha256(new Uint8Array(data)),

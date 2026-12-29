@@ -264,6 +264,10 @@ export function checkIssuerIntegrity(credential: InspectedCredential, checks: Ch
             if (!value) problems.push(`the subject has no ${name}`);
           }
           if (!cert.authorityKeyIdentifier) problems.push('no authorityKeyIdentifier');
+          // ETSI EN 319 412-2, on which every category of TS 119 412-6 builds: GEN-4.3.3-2, GEN-4.4.1-2 and -8.
+          if (!cert.policies.length) problems.push('no certificatePolicies');
+          if (!cert.caIssuersUrls.length) problems.push('no caIssuers address (authorityInfoAccess)');
+          if (!cert.crlDistributionPoints.length && !cert.ocspUrls.length) problems.push('neither a CRL distribution point nor an OCSP responder');
           if (now < cert.notBefore || now > cert.notAfter) problems.push(`not valid now (${cert.notBefore.toISOString()} to ${cert.notAfter.toISOString()})`);
           if (!sd && !cert.extendedKeyUsage?.includes(MDOC_DS_EKU)) problems.push(`no extended key usage ${MDOC_DS_EKU} (document signer)`);
           results.push(problems.length ? failed(check, problems.join('; ')) : pass(check, `${cert.subject.rfc4514}: end-entity, digitalSignature, subject C/O/CN, AKI${sd ? '' : ', document signer EKU'}${ctx.enrolledSigners ? ', as enrolled' : ''}`));

@@ -1289,6 +1289,18 @@ Provider forms, in both grants: the WIA without `iat` gets a token and the crede
 WIA to `@openid4vc/oauth2` 0.11.0, where `iat` is optional (drafts 07 and 08). Reported on 2026-12-19 as
 EUDIPLO/eudiplo#1973, a known finding of the reference image since then.
 
+### 8.13 Certificate profiles and the CA of a status list (2026-12-29)
+
+- The Test Registrar issues the credential signing certificates with the fields ETSI TS 119 412-6 asks of the category
+  (RP catalogue section 8.14); before, it left them out, although `SM_IssuerIntegrity_003` states the profile. Its check
+  `signer-profile` now also requires a certificate policy, the address of the certificate of the issuing CA, and a CRL
+  distribution point or an OCSP responder.
+- An MSO that names a `certificate` for its status list has to name the CA that issued the signer of the list (CIR (EU)
+  2024/2979, Annex II point (6) EAA-6.2.10.1-06.1). `status-list-trust` compared it with the certificate of the signer
+  itself, so a Provider that followed the rule failed.
+- Open: a Provider enrolled with a separate revocation CA whose MSO names no `certificate` does not follow
+  EAA-6.2.10.1-06.2. No check reports it yet.
+
 ### 8.14 What the Conformance Wallet sends by default (2026-12-29)
 
 From the feedback of an implementer whose Provider refused the positive controls. No objective is added; the valid
