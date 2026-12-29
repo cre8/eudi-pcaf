@@ -35,8 +35,6 @@ jobs:
     env:
       # The reference issuer (decision of 2026-11-20) is pinned in adapters/issuer-eudiplo/reference.env, the one place
       # that names it (EUDIPLO_IMAGE, EUDIPLO_EXPECT_VERSION); the first step loads it.
-      # Docker Library image from Amazon ECR Public, which has no anonymous pull limit like Docker Hub.
-      POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres:16
       COMPOSE_FILE: adapters/eudiplo/docker-compose.yml
     steps:
       - uses: actions/checkout@v7
@@ -48,6 +46,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Reference image (adapters/issuer-eudiplo/reference.env)
         run: grep -E '^[A-Z_]+=' adapters/issuer-eudiplo/reference.env >> "$GITHUB_ENV"
+      # The same Docker Library image from the first registry that serves it: each limits anonymous pulls per address, and
+      # the runners share theirs (Amazon ECR Public: "Data limit exceeded", 2026-12-29).
+      - name: PostgreSQL image
+        run: |
+          for image in public.ecr.aws/docker/library/postgres:16 mirror.gcr.io/library/postgres:16 docker.io/library/postgres:16; do
+            if docker pull --quiet "$image"; then
+              echo "POSTGRES_IMAGE=$image" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "::warning::$image could not be pulled"
+          done
+          echo "::error::no registry served the PostgreSQL image"
+          exit 1
       - name: Start EUDIPLO with PostgreSQL
         run: docker compose up -d --wait
       - name: Image under test
