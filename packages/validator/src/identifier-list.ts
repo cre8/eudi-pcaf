@@ -3,7 +3,7 @@
 // absence of the MSO's identifier.
 import { type CborMap, COSE, COSE_ALG } from '@eudi-pcaf/forge';
 import { type CheckRecorder, NotApplicable } from './checks';
-import { CWT, decodeCoseToken, type FetchedStatusList, fail, leafJwk, verifyCoseSign1 } from './status-list';
+import { checkNamedCa, CWT, decodeCoseToken, type FetchedStatusList, fail, leafJwk, verifyCoseSign1 } from './status-list';
 import type { MatchedIssuer } from './trust';
 import { validatePath } from './x509-path';
 
@@ -11,7 +11,7 @@ export const IDENTIFIER_LIST_TYPE = 'application/identifierlist+cwt';
 
 export interface IdentifierListInput {
   /** The MSO's `identifier_list` entry. */
-  reference: { uri: string; id: Uint8Array } | undefined;
+  reference: { uri: string; id: Uint8Array; certificate?: Uint8Array } | undefined;
   /** The trusted issuer the credential matched, with the anchors its identifier lists must be signed under. */
   issuer: MatchedIssuer | undefined;
   fetchIdentifierList: (uri: string) => Promise<FetchedStatusList>;
@@ -52,6 +52,7 @@ export async function evaluateIdentifierList(recorder: CheckRecorder, input: Ide
     if (!token?.chain?.length) fail('the identifier list has no x5chain in its protected header');
     const path = await validatePath(token?.chain ?? [], input.issuer?.statusAnchors ?? [], now);
     if (!path.ok) fail(`not under a revocation anchor of ${input.issuer?.name}: ${path.reason}`);
+    await checkNamedCa(token?.chain ?? [], input.reference?.certificate, now);
     return path.ok ? `${path.leaf.subject.commonName} under ${path.anchor.subject.commonName}` : undefined;
   });
 

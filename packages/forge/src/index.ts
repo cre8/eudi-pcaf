@@ -1,5 +1,6 @@
 export * from './attestation';
 export * from './cbor';
+export * from './certificate-profile';
 export * from './crypto';
 export * from './csr';
 export * from './faults';

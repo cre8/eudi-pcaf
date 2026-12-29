@@ -37,23 +37,6 @@ const behaviourOf = (endpoint: TrustListEndpoint | undefined): TrustListBehaviou
   }
 };
 
-/**
- * Lets a signer fault have the CRL of a CA it creates served (`TestPki.serveCrl`): an empty CRL signed by that CA,
- * published like those of the test PKI, as `<CA name>-<n>.crl` in the namespace. The number keeps the CRLs of CAs with
- * the same name apart (every test case makes its own), so a Relying Party that caches CRLs by URL never checks a
- * document signer against the CRL of another CA.
- */
-function serveCrlsOfFaultCas(pki: TestPki, trust: TrustInfrastructure, namespace: string): void {
-  let count = 0;
-  pki.serveCrl = async (ca) => {
-    if (ca.crlDistributionPoint) return;
-    const name = (ca.certificate.subject.commonName ?? 'CA').replace(/[^A-Za-z0-9-]+/g, '-');
-    const path = `${name}-${++count}.crl`;
-    trust.publish(namespace, path, await createEmptyCrl(ca), CRL_MEDIA_TYPE);
-    ca.crlDistributionPoint = trust.urlOf(namespace, path);
-  };
-}
-
 export interface HarnessOptions {
   runId: string;
   /** Host name under which the Relying Party reaches the harness services. */
@@ -87,22 +70,34 @@ export interface Harness {
 /** Media type of a CRL in DER (RFC 5280 section 4.2.1.13 with RFC 2585 section 4.2). */
 const CRL_MEDIA_TYPE = 'application/pkix-crl';
 
+/** Media type of a certificate in DER (RFC 5280 section 4.2.2.1 with RFC 2585 section 4.1). */
+const CERTIFICATE_MEDIA_TYPE = 'application/pkix-cert';
+
 /**
- * Creates the test PKI with the CRL of every CA that issues mdoc document signers published by the Test Trust
- * Infrastructure as `<name>.crl` in the namespace: an empty CRL signed by that CA, which the document signers name as
- * their CRL distribution point. A Relying Party that checks the CRLs of an issuer's certificate path can fetch them.
+ * Creates the test PKI with the CRL and the certificate of every CA published by the Test Trust Infrastructure as
+ * `<CA name>.crl` (an empty CRL signed by that CA) and `<CA name>.cer` in the namespace, which the certificates the CA
+ * issues name as their CRL distribution point and `caIssuers` address. A Relying Party that checks the CRLs of an
+ * issuer's certificate path can fetch them.
+ *
+ * The CAs that signer faults create are published the same way, so such a credential is refused for the defect of the
+ * fault and not for a CRL that cannot be reached. A CA whose name is taken gets a number (every test case makes its
+ * own), so a Relying Party that caches CRLs by URL never checks a signer against the CRL of another CA.
  */
 export async function createServedTestPki(trust: TrustInfrastructure, namespace: string): Promise<TestPki> {
-  const crls: Promise<unknown>[] = [];
-  const pki = await createTestPki({
-    crlDistributionPoint: (ca: CertifiedKey, name: string) => {
-      const path = `${name}.crl`;
-      crls.push(createEmptyCrl(ca).then((der) => trust.publish(namespace, path, der, CRL_MEDIA_TYPE)));
-      return trust.urlOf(namespace, path);
+  const names = new Map<string, number>();
+  return createTestPki({
+    publishCa: async (ca: CertifiedKey) => {
+      if (ca.crlDistributionPoint) return;
+      const name = (ca.certificate.subject.commonName ?? 'CA').replace(/[^A-Za-z0-9-]+/g, '-');
+      const count = (names.get(name) ?? 0) + 1;
+      names.set(name, count);
+      const path = count === 1 ? name : `${name}-${count}`;
+      trust.publish(namespace, `${path}.crl`, await createEmptyCrl(ca), CRL_MEDIA_TYPE);
+      trust.publish(namespace, `${path}.cer`, ca.certificate.der, CERTIFICATE_MEDIA_TYPE);
+      ca.crlDistributionPoint = trust.urlOf(namespace, `${path}.crl`);
+      ca.caIssuersUrl = trust.urlOf(namespace, `${path}.cer`);
     },
   });
-  await Promise.all(crls);
-  return pki;
 }
 
 /** Where the lists in ETSI TS 119 612 format are published: paths ending in `.xml` (clause 6.1). */
@@ -124,8 +119,6 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
     LOTL: trust.urlOf(options.namespace, TRUSTED_LIST_PATHS.LOTL),
     'TL-QEAA': trust.urlOf(options.namespace, TRUSTED_LIST_PATHS['TL-QEAA']),
   };
-  // The mdoc signer faults that issue a document signer under a CA of their own have its CRL served too.
-  serveCrlsOfFaultCas(pki, trust, options.namespace);
   // Sequence numbers count up across the lists of a run; each list remembers the one of its latest version.
   let sequenceNumber = 1;
   const latest = new Map<string, number>();

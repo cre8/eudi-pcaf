@@ -1,6 +1,6 @@
 // RP_PP_SM_Revocation_014 and _031: optional checks of a Status List Token. `_014` presents a token issued in the
 // future or 30 days ago, whose handling the freshness policy the Relying Party declares decides (ICS RP.R.7, RP.R.8);
-// `_031` an mdoc whose MSO status element names the certificate that signs its Status List Token.
+// `_031` an mdoc whose MSO status element names the CA of the signer of its Status List Token.
 // `_032` is the positive test case of the identifier list in this class, and so the positive control of `_030_UF`. Its
 // stimulus is that of `RP_WS_SM_Revocation_010`; it is defined here as well because the `RP_AP` test cases are derived
 // from the `RP_PP` ones, so each attestation category gets the positive control of its identifier list
@@ -80,7 +80,7 @@ export const definitions = [
   defineTestCase({
     id: testCaseId('PP', 'SM', 'Revocation', 31),
     objective:
-      'Verify that the Relying Party accepts a credential in mdoc format whose MSO status element names the certificate that signs the referenced Status List Token, and validates the token against that certificate.',
+      'Verify that the Relying Party accepts a credential in mdoc format whose MSO status element names the certificate of the CA that issued the signer certificate of the referenced Status List Token.',
     references: ['[ISO/IEC 18013-5 ed2]', '[Token Status List] section 5.2, 8.3', '[RFC8392] section 7.2', coreFunctions.statusListCertificate],
     profile: [mdoc.profile, ics.checksPidRevocation],
     relevancy: relevancy.genericOptional,
@@ -89,7 +89,8 @@ export const definitions = [
     control: positiveControlOf(mdoc),
     steps: [step({ ...presentationStep.credentialFault('mdoc.status-certificate'), expect: all(acc({ credential: PID }), fetched()) })],
     comments: [
-      'The Status List Token is signed by the certificate the status element names, which is issued under the revocation anchor of `PP-A`. A Relying Party that ignores the element accepts the presentation too, so the test case shows that it accepts a valid credential that carries the element, not that it uses it.',
+      '[CIR 2024/2979 amended] Annex II point (6): the `certificate` element contains the certificate whose key signed the top-level certificate in the `x5chain` of the list (EAA-6.2.10.1-06.1), and the Relying Party uses it as the trust anchor of that `x5chain` (EAA-6.2.10.1-06.1.1). A Relying Party that ignores the element accepts the presentation too, so the test case shows that it accepts a valid credential that carries the element, not that it uses it.',
+      '`PP-B` issues its document signer and its status list signer under one CA, so its credentials may leave the element out (EAA-6.2.10.1-06.2); this one carries it. The credentials of `PP-A`, whose status lists have a CA of their own, always carry it.',
       comments.flow,
     ],
   }),
