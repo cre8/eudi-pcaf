@@ -122,7 +122,7 @@ export interface LoteBuildOptions {
   entities?: string[];
   sequenceNumber?: number;
   now?: Date;
-  /** Where the list is published (`DistributionPoints`). */
+  /** Where the list is published (`DistributionPoints`, and the pointer of the list to itself). */
   distributionPoint?: string;
   /** Entities whose withdrawn issuance service the list carries again (`PP-W`, RP_Inf_SM_TrustMechanisms_005). */
   restoreIssuance?: string[];
@@ -134,6 +134,8 @@ export interface LoteBuildOptions {
   nextUpdate?: Date | null;
   /** A Pub-EAA Providers list: entities whose services carry the service status `withdrawn` (RP_Inf_SM_TrustMechanisms_035). */
   withdrawStatus?: string[];
+  /** The key that seals a forged list, which its pointer to itself names; default: the scheme operator of the list. */
+  sealer?: CertifiedKey;
   /** `LoTEType` instead of the one of `list` (RP_Inf_SM_TrustMechanisms_006). */
   loteType?: string;
 }
@@ -145,6 +147,29 @@ export function defaultEntitiesOf(pki: TestPki, list: LoteListId): string[] {
     .map((entity) => entity.spec.id);
 }
 
+/**
+ * The pointer of a list to itself: ETSI TS 119 602 Tables D.1, E.1, F.1 and G.1 have the lists of PID Providers, Wallet
+ * Providers and Providers of access and registration certificates "contain a pointer to the present ... list itself", with
+ * the members of clause 6.3.13. Table H.1 forbids pointers in a list of Pub-EAA Providers. It names the certificate that
+ * seals the list, in a forged list that of the forger: with the certificate of the scheme operator, a system that trusts
+ * the certificate a list brings could refuse the forgery for its pointer, which would hide that flaw.
+ */
+function selfPointer(options: LoteBuildOptions, profile: ListProfile, operatorName: { lang: string; value: string }[]) {
+  return {
+    LoTELocation: options.distributionPoint ?? `https://trust.rp-test/${options.list}`,
+    ServiceDigitalIdentities: [{ X509Certificates: [{ val: der(options.sealer ?? options.pki.schemeOperators[options.list]) }] }],
+    LoTEQualifiers: [
+      {
+        LoTEType: profile.loteType,
+        SchemeOperatorName: operatorName,
+        SchemeTypeCommunityRules: [{ lang: 'en', uriValue: profile.schemeTypeCommunityRules }],
+        SchemeTerritory: 'EU',
+        MimeType: 'application/jwt',
+      },
+    ],
+  };
+}
+
 /** Builds the LoTE document (ETSI TS 119 602, JSON) of a test list. */
 export function buildLoteDocument(options: LoteBuildOptions) {
   const profile = LIST_PROFILES[options.list];
@@ -152,12 +177,13 @@ export function buildLoteDocument(options: LoteBuildOptions) {
   const issued = options.issued ?? now;
   const ids = options.entities ?? defaultEntitiesOf(options.pki, options.list);
   if (options.withdrawStatus?.length && !profile.pubEaa) throw new Error(`${options.list} carries no service status`);
+  const operatorName = [{ lang: 'en', value: `${options.list} scheme operator` }];
   const document = createLoTE(
     {
       LoTEVersionIdentifier: 1,
       LoTESequenceNumber: options.sequenceNumber ?? 1,
       LoTEType: options.loteType ?? profile.loteType,
-      SchemeOperatorName: [{ lang: 'en', value: `${options.list} scheme operator` }],
+      SchemeOperatorName: operatorName,
       SchemeOperatorAddress: {
         SchemeOperatorPostalAddress: [
           { lang: 'en', StreetAddress: 'Teststrasse 1', Locality: 'Berlin', PostalCode: '10115', Country: 'DE' },
@@ -170,7 +196,7 @@ export function buildLoteDocument(options: LoteBuildOptions) {
       SchemeTypeCommunityRules: [{ lang: 'en', uriValue: profile.schemeTypeCommunityRules }],
       SchemeTerritory: 'EU',
       PolicyOrLegalNotice: [{ LoTELegalNotice: 'Test list of the RP conformance harness. Not for production use.', lang: 'en' }],
-      ...(profile.pubEaa ? { HistoricalInformationPeriod: 65535 } : {}),
+      ...(profile.pubEaa ? { HistoricalInformationPeriod: 65535 } : { PointersToOtherLoTE: [selfPointer(options, profile, operatorName)] }),
       ListIssueDateTime: issued.toISOString(),
       NextUpdate: (options.nextUpdate || new Date(issued.getTime() + MONTH)).toISOString(),
       ...(options.distributionPoint ? { DistributionPoints: [options.distributionPoint] } : {}),

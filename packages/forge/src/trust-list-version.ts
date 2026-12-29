@@ -217,10 +217,19 @@ export async function buildTrustListVersion(action: TrustListAction | IssuerTrus
   if (action.list === 'TL-QEAA' || action.list === 'LOTL') return buildTrustedListVersion(action as TrustListAction, fault, ctx, now);
   const times = versionTimes(fault, ctx, now);
   const list: LoteListId = action.list;
+  // `sealed-by-lookalike`: a certificate with the subject of the scheme operator certificate and another key, which
+  // the `x5c` header of the seal carries, so the seal verifies with the certificate the list itself brings.
+  const sealer =
+    fault === 'trust-list.sealed-by-ca-x'
+      ? ctx.pki.entities['CA-X'].signers.issuance
+      : fault === 'trust-list.sealed-by-lookalike'
+        ? await createSchemeOperatorLookalike(list, now)
+        : ctx.pki.schemeOperators[list];
   const document = (entities: string[]) =>
     buildLoteDocument({
       list,
       pki: ctx.pki,
+      sealer,
       entities,
       sequenceNumber: times.sequenceNumber,
       distributionPoint: ctx.location,
@@ -234,14 +243,6 @@ export async function buildTrustListVersion(action: TrustListAction | IssuerTrus
     });
   const changed = document(ctx.entities);
   if (fault === 'trust-list.unsigned-json') return { body: JSON.stringify(changed), contentType: 'application/json', sequenceNumber: times.sequenceNumber };
-  // `sealed-by-lookalike`: a certificate with the subject of the scheme operator certificate and another key, which
-  // the `x5c` header of the seal carries, so the seal verifies with the certificate the list itself brings.
-  const sealer =
-    fault === 'trust-list.sealed-by-ca-x'
-      ? ctx.pki.entities['CA-X'].signers.issuance
-      : fault === 'trust-list.sealed-by-lookalike'
-        ? await createSchemeOperatorLookalike(list, now)
-        : ctx.pki.schemeOperators[list];
   let jws = await sealLote(changed, sealer, now);
   const [header, payload] = jws.split('.') as [string, string, string];
   const withAlg = (alg: string) => `${base64url.encode(JSON.stringify({ ...base64url.decodeJson<Record<string, unknown>>(header), alg }))}.${payload}`;

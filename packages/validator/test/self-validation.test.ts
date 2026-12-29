@@ -1,4 +1,5 @@
 import {
+  buildLoteDocument,
   buildSealedLote,
   buildStatusListTokenJwt,
   createTestPki,
@@ -9,6 +10,7 @@ import {
   type LoteListId,
   PID_VCT,
   presentSdJwtVc,
+  sealLote,
   type TestPki,
   LIST_PROFILES,
 } from '@eudi-pcaf/forge';
@@ -48,6 +50,8 @@ afterAll(async () => {
   await status.stop();
   await trustInfra.stop();
 });
+
+const pointersOf = (list: LoteListId) => (buildLoteDocument({ list, pki }) as any).LoTE.ListAndSchemeInformation.PointersToOtherLoTE;
 
 async function issueValidPid(options: { issuer?: string; statusValue?: number } = {}) {
   const issuer = pki.entities[options.issuer ?? 'PP-A'];
@@ -100,6 +104,49 @@ describe('LoTE builder', () => {
     const loaded = await verifyLote(jws, source);
     expect(loaded.type).toBe(LIST_PROFILES[list].loteType);
     expect(loaded.entities.length).toBeGreaterThan(0);
+  });
+
+  // ETSI TS 119 602 Tables D.1, E.1, F.1, G.1 ("shall contain a pointer to the present ... list itself") and H.1.
+  it.each(LISTS)('%s points to itself, unless it is the list of Pub-EAA Providers', (list) => {
+    const location = `https://trust.example/${list}`;
+    const info = (buildLoteDocument({ list, pki, distributionPoint: location }) as any).LoTE.ListAndSchemeInformation;
+    if (list === 'TL-PUB') {
+      expect(info).not.toHaveProperty('PointersToOtherLoTE');
+      return;
+    }
+    expect(info.PointersToOtherLoTE).toEqual([
+      {
+        LoTELocation: location,
+        ServiceDigitalIdentities: [{ X509Certificates: [{ val: Buffer.from(pki.schemeOperators[list].certificate.der).toString('base64') }] }],
+        LoTEQualifiers: [
+          {
+            LoTEType: info.LoTEType,
+            SchemeOperatorName: info.SchemeOperatorName,
+            SchemeTypeCommunityRules: info.SchemeTypeCommunityRules,
+            SchemeTerritory: info.SchemeTerritory,
+            MimeType: 'application/jwt',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it.each<[string, LoteListId, (info: any) => void, RegExp]>([
+    ['has no pointer', 'TL-PID', (info) => delete info.PointersToOtherLoTE, /no PointersToOtherLoTE/],
+    ['points to a list of another type only', 'TL-WP', (info) => (info.PointersToOtherLoTE[0].LoTEQualifiers[0].LoTEType = LIST_PROFILES['TL-PID'].loteType), /names the type/],
+    ['points to another location', 'TL-AC', (info) => (info.PointersToOtherLoTE[0].LoTELocation = 'https://elsewhere.example/list'), /distribution points/],
+    [
+      'points to itself with another certificate',
+      'TL-RC',
+      (info) => (info.PointersToOtherLoTE[0].ServiceDigitalIdentities[0].X509Certificates[0].val = Buffer.from(pki.schemeOperators['TL-PID'].certificate.der).toString('base64')),
+      /certificate of its scheme operator/,
+    ],
+    ['is a list of Pub-EAA Providers with a pointer', 'TL-PUB', (info) => (info.PointersToOtherLoTE = pointersOf('TL-PID')), /must not be present/],
+  ])('a list that %s is refused', async (_, list, change, message) => {
+    const document = buildLoteDocument({ list, pki, distributionPoint: `https://trust.example/${list}` }) as any;
+    change(document.LoTE.ListAndSchemeInformation);
+    const source = sources.find((s) => s.id === list)!;
+    await expect(verifyLote(await sealLote(document, pki.schemeOperators[list]), source)).rejects.toThrow(message);
   });
 
   it('every list loads into the trust store and its retrieval is logged', async () => {
