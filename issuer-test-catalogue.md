@@ -1316,6 +1316,11 @@ A Provider that advertises a `scope`, does not serve a request by it and does no
 the positive control of the authorization code flow, and the test cases behind it are not executed. Before, only
 `IA_AuthorizationCode_010` failed. HAIP foresees no such Provider.
 
+### 8.15 Pointers of the trusted lists to themselves (2026-12-29)
+
+`TL-WP`, `TL-PID`, `TL-AC` and `TL-RC` carry the pointer to themselves that ETSI TS 119 602 requires of them (RP
+catalogue section 8.15). No objective changed.
+
 ## 9. Next steps
 
 1. Done (2026-11-17): decisions on §8.1.

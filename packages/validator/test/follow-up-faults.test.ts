@@ -11,6 +11,7 @@
 import { X509Certificate } from 'node:crypto';
 import { FAULT_IDS, type FaultId, faultInfo, pid, pidQueryOf, presentation, statusListToken, type TrustListAction } from '@eudi-pcaf/core';
 import {
+  LIST_PROFILES,
   base64url,
   buildTrustListVersion,
   type CborMap,
@@ -26,7 +27,7 @@ import {
 } from '@eudi-pcaf/forge';
 import { parseCertificate } from '@owf/x509';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { validatePath } from '../src/index';
+import { checkLote, validatePath } from '../src/index';
 import { Fixture, GRACE_MS, TRUSTED_LIST_LOCATIONS } from './fixture';
 
 let fixture: Fixture;
@@ -182,6 +183,18 @@ describe('a look-alike of a scheme operator certificate', () => {
     const data = new TextEncoder().encode(`${header}.${payload}`);
     expect(await verifyEs256(carried.publicKey.jwk as JsonWebKey, data, base64url.decode(signature))).toBe(true);
     expect(await verifyEs256(operator.publicKey.jwk as JsonWebKey, data, base64url.decode(signature))).toBe(false);
+  });
+
+  // Otherwise a Relying Party that trusts the certificate a list brings could refuse the forgery for its pointer.
+  it.each(['trust-list.sealed-by-lookalike', 'trust-list.sealed-by-ca-x'] as const)('%s: the pointer of the list to itself names the forger, so its seal is the only defect', async (fault) => {
+    const list = 'TL-PID';
+    const version = await buildTrustListVersion({ kind: 'trust-list', list, faults: [fault] }, context(list, defaultEntitiesOfList(fixture.pki, list)));
+    const [embedded] = base64url.decodeJson<{ x5c: string[] }>(version.body.split('.')[0] as string).x5c;
+    const source = { id: list, url: `https://trust.rp-test/self-validation/${list}`, loteType: LIST_PROFILES[list].loteType };
+    const asBrought = await checkLote(version.body, { ...source, schemeOperatorCertificatePem: parseCertificate(embedded as string).pem });
+    expect(asBrought.checks.filter((c) => c.status !== 'pass')).toEqual([]);
+    const asConfigured = await checkLote(version.body, { ...source, schemeOperatorCertificatePem: fixture.pki.schemeOperators[list].certificate.pem });
+    expect(asConfigured.failed).toBe('trust-list-signer');
   });
 
   it.each(['TL-QEAA', 'LOTL'] as const)('%s: the signing certificate has the subject, key usage and extended key usage of the scheme operator certificate and another key', async (list) => {

@@ -1607,6 +1607,19 @@ the expected results.
 
 Open: no test case names a wrong CA, which would show whether a Relying Party uses the element.
 
+### 8.15 Pointers of the trusted lists to themselves (2026-12-29)
+
+From the same feedback. `TL-PID`, `TL-WP`, `TL-AC` and `TL-RC` carry a pointer to themselves in `PointersToOtherLoTE`,
+in every version a test publishes: ETSI TS 119 602 Tables D.1, E.1, F.1 and G.1, "The PointersToOtherLoTE component
+shall contain a pointer to the present [...] list itself". The pointer has the members of clause 6.3.13: the location,
+the certificate of the scheme operator, and the list type, operator name, scheme rules, territory and media type.
+`TL-PUB` has none, since Table H.1 forbids it. In a list sealed by `CA-X` or by a lookalike of the scheme operator the
+pointer names the certificate of that signer, as a forger would write it: otherwise a Relying Party that trusts the
+certificate the list brings could refuse the list for its pointer, and the test case would not show the flaw.
+
+The reference validator refuses a list without this pointer (`trust-list-type`). No test case presents such a list: no
+requirement was found that a Relying Party has to refuse it.
+
 ## 9. Next steps
 
 The written test cases and the catalogue rows changed to make them executable are listed in the
