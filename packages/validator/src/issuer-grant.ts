@@ -43,6 +43,11 @@ export interface GrantFlowInput {
 export interface GrantFlowOptions {
   /** `credential_configurations_supported` of the Credential Issuer metadata, by ID. */
   configurations: Record<string, { scope?: string }>;
+  /**
+   * The Credential Issuer Identifier, where the Credential Issuer metadata has `authorization_servers`: each authorization
+   * detail then has to name it in `locations` (OpenID4VCI 1.0 section 5.1.1).
+   */
+  locations?: string;
   /** `request_uri` values an authorization request already used. */
   usedRequestUris?: string[];
   /** Codes (authorization or pre-authorized) already redeemed at the token endpoint. */
@@ -121,6 +126,7 @@ export async function validateGrantFlow(input: GrantFlowInput, options: GrantFlo
           if (detail?.type !== 'openid_credential') fail(`authorization_details type ${String(detail?.type)}, not openid_credential`);
           const id = detail.credential_configuration_id;
           if (typeof id !== 'string' || !(id in options.configurations)) fail(`credential_configuration_id ${String(id)} is not offered`);
+          if (options.locations !== undefined && !(Array.isArray(detail.locations) && detail.locations.includes(options.locations))) fail(`locations ${JSON.stringify(detail.locations)} does not name the Credential Issuer ${options.locations}`);
           requested.push(id as string);
         }
       }

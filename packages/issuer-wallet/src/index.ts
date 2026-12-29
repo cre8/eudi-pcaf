@@ -1,5 +1,6 @@
 export * from './client';
 export * from './http';
+export * from './challenge';
 export * from './jwts';
 export * from './requests';
 export * from './faults';

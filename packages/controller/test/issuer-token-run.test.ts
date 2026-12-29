@@ -98,6 +98,12 @@ interface Behaviour {
    * every credential bound to the key of the first proof (`first-key`). Default: one credential, for the first proof.
    */
   batch?: 'per-proof' | 'first-key';
+  /**
+   * The WIA's PoP has to carry a challenge of the Provider, each of which serves once (Attestation-Based Client
+   * Authentication draft 12 section 6). `endpoint`: the metadata names a `challenge_endpoint`; `header`: the Provider has
+   * none and gives the challenge with the error `use_attestation_challenge` only.
+   */
+  challenge?: 'endpoint' | 'header';
 }
 
 /** An answer of the Provider before it is sent. */
@@ -144,6 +150,12 @@ async function startValidatingProvider(behaviour: Behaviour) {
   const transactions = new Map<string, { accessToken: string; holder: JsonWebKey; ready: boolean; redeemed: boolean }>();
   const jtis: string[] = [];
   const usedPopJtis: string[] = [];
+  const challenges = new Set<string>();
+  const newChallenge = () => {
+    const challenge = randomUUID();
+    challenges.add(challenge);
+    return challenge;
+  };
 
   const issue = async (holder: JsonWebKey) => {
     if (!signer) throw new Error('the Provider is not set up');
@@ -172,6 +184,14 @@ async function startValidatingProvider(behaviour: Behaviour) {
     const jti = tryDecode(clientAttestationPop)?.payload.jti;
     if (typeof jti === 'string') usedPopJtis.push(jti);
     return undefined;
+  };
+
+  /** Refuses a request whose PoP carries no unused challenge of this Provider, with a fresh one; true when it did. */
+  const asksForChallenge = (headers: Record<string, string | string[] | undefined>, res: Response): boolean => {
+    if (!behaviour.challenge || challenges.delete(String(tryDecode(header(headers, 'OAuth-Client-Attestation-PoP'))?.payload.challenge))) return false;
+    res.setHeader('OAuth-Client-Attestation-Challenge', newChallenge());
+    oauthError(res, 400, 'use_attestation_challenge');
+    return true;
   };
 
   /** The DPoP checks of the reference validator over a request, with what this Provider knows of it; remembers the `jti`. */
@@ -268,6 +288,7 @@ async function startValidatingProvider(behaviour: Behaviour) {
     if (path === '/.well-known/oauth-authorization-server') {
       return sendJson(res, 200, {
         issuer: base,
+        ...(behaviour.challenge === 'endpoint' ? { challenge_endpoint: `${base}/challenge` } : {}),
         token_endpoint: `${base}/token`,
         authorization_endpoint: `${base}/authorize`,
         pushed_authorization_request_endpoint: `${base}/par`,
@@ -283,8 +304,10 @@ async function startValidatingProvider(behaviour: Behaviour) {
       const offer = offers.get(path.slice('/offers/'.length));
       return offer ? sendJson(res, 200, offer) : sendJson(res, 404, { error: 'not_found' });
     }
+    if (path === '/challenge' && req.method === 'POST') return sendJson(res, 200, { attestation_challenge: newChallenge() });
     if (path === '/par') {
       const form = new URLSearchParams(raw);
+      if (asksForChallenge(req.headers, res)) return;
       const failure = await clientAuthenticationFailure(req.headers, form);
       if (failure) return oauthError(res, 401, 'invalid_client', failure);
       // RFC 9449 section 10.1: a DPoP proof at the pushed authorization request is checked, and its key binds the code.
@@ -316,6 +339,7 @@ async function startValidatingProvider(behaviour: Behaviour) {
       const grantType = form.get('grant_type');
       const refresh = grantType === 'refresh_token';
       if (!refresh || on(behaviour.authenticatesRefresh)) {
+        if (asksForChallenge(req.headers, res)) return;
         const failure = await clientAuthenticationFailure(req.headers, form);
         if (failure) return oauthError(res, 401, 'invalid_client', failure);
       }
@@ -555,6 +579,7 @@ const NOT = 'PP_WS_IA_Notification_';
 const REI = 'PP_WS_IA_Reissuance_';
 const AC = 'PP_WS_IA_AuthorizationCode_';
 const PA = 'PP_WS_IA_PreAuthorized_';
+const CONTROL = 'PP_WS_IA_MainInteraction_001';
 
 /** The test cases of catalogue section 8.6, and the earlier ones whose waits it changed. */
 const SECTION_8_6 = [
@@ -817,9 +842,38 @@ describe('Providers that leave a check out fail the test case that is about it',
     expect(resultOf(absent, `${AC}010`, 'SD+AC')).toMatchObject({ verdict: 'NOT APPLICABLE' });
     expect(resultOf(absent, `${AC}010`, 'SD+AC').steps[0].reason).toMatch(/gives no scope for the credential configuration .* \(the check metadata-scope of PP_WS_MS_Metadata_014 fails for it\)/);
     const unserved = await run({ scope: 'advertised-only' }, [`${AC}010`]);
-    expect(steps(resultOf(unserved, `${AC}010`, 'SD+AC'))[0]).toMatch(/^FAIL: no credential was issued: par HTTP 400 error invalid_authorization_details/);
+    // The wallet requests by `scope`, so the positive control shows it, and the test cases behind it are not executed.
+    expect(steps(resultOf(unserved, CONTROL, 'SD+AC'))[0]).toMatch(/^FAIL: no credential was issued: par HTTP 400 error invalid_authorization_details/);
+    expect(resultOf(unserved, `${AC}010`, 'SD+AC').verdict).toBe('INCONCLUSIVE');
     const declared = await run({ scope: 'advertised-only' }, [`${AC}010`], { ...ics, items: { ...ics.items, 'ICS-03.scope': 'No' } });
     expect(resultOf(declared, `${AC}010`, 'SD+AC').steps[0]).toMatchObject({ verdict: 'NOT APPLICABLE', reason: expect.stringContaining('ICS-03.scope No') });
+    // Without a `scope` to request by, or with a Provider that declares it serves none, the wallet asks by `authorization_details`.
+    for (const report of [absent, declared]) {
+      const control = resultOf(report, CONTROL, 'SD+AC');
+      expect(control.verdict, describeResult(control)).toBe('PASS');
+      const par = new URLSearchParams(control.steps[0].exchanges.find((e) => e.step === 'par')?.request.body);
+      expect([par.get('scope'), JSON.parse(par.get('authorization_details') ?? '[]')]).toEqual([null, [{ type: 'openid_credential', credential_configuration_id: CONFIGURATION }]]);
+    }
+  }, 120_000);
+
+  it.each(['endpoint', 'header'] as const)('a Provider that requires an attestation challenge, given at the %s: valid flows pass, and a fault is judged behind the challenge', async (challenge) => {
+    const CA = 'PP_WS_SM_ClientAttestation_';
+    const selected = [`${AC}010`, `${AC}002_UF`, `${TB}012_UF`, `${CA}008_UF`, `${CA}009_UF`, `${REI}006_UF`, `${REI}007_UF`];
+    const report = await run({ challenge }, selected);
+    expect(report.results.filter((r) => r.verdict !== 'PASS' && r.variant.startsWith('SD')).map(describeResult)).toEqual([]);
+    expect(new Set(report.results.filter((r) => r.verdict === 'PASS').map((r) => r.testCase))).toEqual(new Set([CONTROL, ...selected]));
+    const requests = (variant: string) => resultOf(report, CONTROL, variant).steps[0].exchanges.map((e) => `${e.step} ${e.response?.status}`).filter((e) => /^(challenge|par|token)/.test(e));
+    if (challenge === 'endpoint') {
+      // Each PoP has a challenge of its own, fetched before the request: nothing is refused.
+      expect(requests('SD+PA')).toEqual(['challenge 200', 'token 200']);
+      expect(requests('SD+AC')).toEqual(['challenge 200', 'par 201', 'challenge 200', 'token 200']);
+    } else {
+      // The first PoP carries none, the next one the challenge already used: one retry each, with the fresh one.
+      expect(requests('SD+AC')).toEqual(['par 400', 'par 201', 'token 400', 'token 200']);
+    }
+    // The faulty PoP carries a valid challenge: the rejection is the one of the fault.
+    const faulty = resultOf(report, `${CA}008_UF`, 'SD+PA').steps[0];
+    expect(faulty.reason).toBe('rejected at token: HTTP 401, error invalid_client');
   }, 120_000);
 
   it('a Provider that requires encrypted requests gets the request in the clear, recorded', async () => {

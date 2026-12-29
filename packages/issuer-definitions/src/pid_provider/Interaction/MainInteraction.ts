@@ -16,7 +16,7 @@ const mainInteraction001 = (format: FormatVariant, grant: GrantVariant) =>
     preconditions: preconditions.base,
     steps: [
       {
-        text: `The adapter creates a credential offer for \`SUBJ-1\` and the PID configuration in ${FORMAT_NAMES[format]} format, ${grant === 'PA' ? 'pre-authorized code with `tx_code` unless the ICS declares offers without one' : 'authorization code with `issuer_state`'}. \`CW-1\` runs \`SCN-I\` without mutation: metadata, ${grant === 'PA' ? '' : 'pushed authorization request with PKCE `S256`, `authorization_details`, WIA, PoP and DPoP proof, the authorization request through the adapter (`authenticateSubject`), '}token request with WIA, PoP and DPoP proof${grant === 'PA' ? '' : ' and the `code_verifier`'}, nonce request, credential request with one \`openid4vci-proof+jwt\` that carries the KA.`,
+        text: `The adapter creates a credential offer for \`SUBJ-1\` and the PID configuration in ${FORMAT_NAMES[format]} format, ${grant === 'PA' ? 'pre-authorized code with `tx_code` unless the ICS declares offers without one' : 'authorization code with `issuer_state`'}. \`CW-1\` runs \`SCN-I\` without mutation: metadata, ${grant === 'PA' ? '' : 'pushed authorization request with PKCE `S256`, the `scope` of the configuration (`authorization_details` where the ICS declares that a request by `scope` alone is not served), WIA, PoP and DPoP proof, the authorization request through the adapter (`authenticateSubject`), '}token request with WIA, PoP and DPoP proof${grant === 'PA' ? '' : ' and the `code_verifier`'}, nonce request, credential request with one \`openid4vci-proof+jwt\` that carries the KA.`,
         run: issuance(format, grant),
         expect: iss(format),
       },

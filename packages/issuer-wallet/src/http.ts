@@ -3,7 +3,7 @@
 // change it after its valid build.
 
 /** The steps of `SCN-M` and `SCN-I` the client runs, as recorded in the evidence. */
-export type IssuanceStep = 'offer' | 'metadata' | 'metadata-jwt' | 'par' | 'authorization' | 'token' | 'nonce' | 'credential' | 'refresh' | 'notification' | 'deferred';
+export type IssuanceStep = 'offer' | 'metadata' | 'metadata-jwt' | 'challenge' | 'par' | 'authorization' | 'token' | 'nonce' | 'credential' | 'refresh' | 'notification' | 'deferred';
 
 /** A request before it is sent. */
 export interface HttpRequestMessage {
@@ -20,7 +20,7 @@ export interface HttpResponseRecord {
   body: string;
 }
 
-/** One request and its response. `attempt` counts the sends of one step, 2 for the retry after `use_dpop_nonce`. */
+/** One request and its response. `attempt` counts the sends of one step, 2 for the retry after `use_dpop_nonce` or `use_attestation_challenge`. */
 export interface HttpExchange {
   step: IssuanceStep;
   attempt: number;
@@ -47,6 +47,28 @@ export async function send(step: IssuanceStep, request: HttpRequestMessage, log:
   } catch (error) {
     exchange.error = (error as Error).message;
     throw error;
+  }
+}
+
+/**
+ * Sends a request built by `build`, and builds and sends it again, with fresh proofs, where the answer matches one of
+ * `retries`: each reason serves one retry, so a server that asks for a DPoP nonce and for an attestation challenge gets
+ * both, and one that asks twice for the same is refused by its own answer.
+ */
+export async function sendWithRetries(
+  step: IssuanceStep,
+  build: () => Promise<HttpRequestMessage>,
+  log: HttpExchange[],
+  options: { received: (url: string, response: HttpResponseRecord) => void; retries: ((response: HttpResponseRecord) => boolean)[] },
+): Promise<HttpResponseRecord> {
+  let retries = options.retries;
+  for (let attempt = 1; ; attempt += 1) {
+    const request = await build();
+    const response = await send(step, request, log, attempt);
+    options.received(request.url, response);
+    const reason = retries.find((asks) => asks(response));
+    if (!reason) return response;
+    retries = retries.filter((asks) => asks !== reason);
   }
 }
 
@@ -108,6 +130,7 @@ export function oauthErrorOf(response: HttpResponseRecord): string | undefined {
 /**
  * Whether a response asks for a DPoP server nonce (RFC 9449 sections 8 and 9): `use_dpop_nonce` as the `error` of the
  * body (an Authorization Server) or of the `WWW-Authenticate` challenge (a resource server, whose body may be that of
- * the framework and name the HTTP status instead).
+ * the framework and name the HTTP status instead), with the nonce in `DPoP-Nonce`.
  */
-export const asksForDpopNonce = (response: HttpResponseRecord): boolean => bodyErrorOf(response) === 'use_dpop_nonce' || wwwAuthenticateErrorOf(response) === 'use_dpop_nonce';
+export const asksForDpopNonce = (response: HttpResponseRecord): boolean =>
+  (response.status === 400 || response.status === 401) && (bodyErrorOf(response) === 'use_dpop_nonce' || wwwAuthenticateErrorOf(response) === 'use_dpop_nonce') && Boolean(response.headers['dpop-nonce']);

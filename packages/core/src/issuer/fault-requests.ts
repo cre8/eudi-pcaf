@@ -9,7 +9,7 @@ import { GRANT_FAULTS, type GrantFaultId } from './grant-faults';
 import { SESSION_FAULTS, type SessionFaultId } from './session-faults';
 
 /** The requests of `SCN-I` in the order the Conformance Wallet sends them, as the evidence names them. */
-export const ISSUANCE_REQUESTS = ['offer', 'metadata', 'metadata-jwt', 'par', 'authorization', 'token', 'refresh', 'nonce', 'credential', 'deferred', 'notification'] as const;
+export const ISSUANCE_REQUESTS = ['offer', 'metadata', 'metadata-jwt', 'challenge', 'par', 'authorization', 'token', 'refresh', 'nonce', 'credential', 'deferred', 'notification'] as const;
 
 export type IssuanceRequest = (typeof ISSUANCE_REQUESTS)[number];
 

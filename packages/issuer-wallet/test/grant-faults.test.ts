@@ -31,7 +31,7 @@ const LIFETIME = 86_400;
 async function startCaptureIssuer() {
   let base = '';
   const pushed = new Map<string, Record<string, string>>();
-  const switches = { scopeless: false };
+  const switches = { scopeless: false, authorizationServers: false };
   const configuration = (scope: string) => ({
     format: 'dc+sd-jwt',
     vct: `urn:test:${scope}`,
@@ -45,6 +45,7 @@ async function startCaptureIssuer() {
     if (path === '/.well-known/openid-credential-issuer') {
       return sendJson(res, 200, {
         credential_issuer: base,
+        ...(switches.authorizationServers ? { authorization_servers: [base] } : {}),
         credential_endpoint: `${base}/credential`,
         nonce_endpoint: `${base}/nonce`,
         credential_configurations_supported: { [CONFIGURATION_ID]: configuration('test'), [SECOND_CONFIGURATION_ID]: configuration('second') },
@@ -97,6 +98,7 @@ async function startCaptureIssuer() {
     offer,
     authenticate,
     stop: () => server.close(),
+    switches,
     /** The metadata gives no `scope` for its configurations. */
     get scopeless() {
       return switches.scopeless;
@@ -161,7 +163,7 @@ afterAll(async () => {
 const client = (unit: 'CW-1' | 'CW-2' = 'CW-1') => IssuanceClient.create(walletUnitOf(twp, unit), { allowInsecureUrls: true });
 const noWait = { maxWaitSeconds: Number.MAX_SAFE_INTEGER, sleep: async () => {}, preAuthorizedCodeLifetimeSeconds: LIFETIME };
 
-async function issue(grant: 'pre-authorized_code' | 'authorization_code', fault?: GrantFaultId, extra: { stopAfterAuthorization?: boolean; authorizationBy?: 'scope'; credentialConfigurationId?: string } = {}) {
+async function issue(grant: 'pre-authorized_code' | 'authorization_code', fault?: GrantFaultId, extra: { stopAfterAuthorization?: boolean; authorizationBy?: 'scope' | 'authorization_details'; credentialConfigurationId?: string } = {}) {
   const cw = await client();
   return cw.issue({
     offer: issuer.offer(grant),
@@ -177,7 +179,7 @@ async function issue(grant: 'pre-authorized_code' | 'authorization_code', fault?
 }
 
 describe('grant checks: valid flows', () => {
-  it('the valid authorization code flow passes every grant check: PAR, PKCE S256, issuer_state, authorization_details', async () => {
+  it('the valid authorization code flow passes every grant check: PAR, PKCE S256, issuer_state, scope', async () => {
     const evidence = await issue('authorization_code');
     expect(evidence.error).toBeUndefined();
     expect(evidence.credentials).toHaveLength(1);
@@ -226,6 +228,40 @@ describe('grant checks: valid flows', () => {
       expect(evidence.exchanges.some((e) => e.step === 'par')).toBe(false);
     } finally {
       issuer.scopeless = original;
+    }
+  });
+
+  it('requests by scope, and by authorization_details where the metadata gives none or the caller asks for them', async () => {
+    const parametersOf = async (extra: Parameters<typeof issue>[2] = {}, fault?: GrantFaultId) => (await issue('authorization_code', fault, extra)).grant?.authorization?.parameters ?? {};
+    const details = [{ type: 'openid_credential', credential_configuration_id: CONFIGURATION_ID }];
+    const byDefault = await parametersOf();
+    expect([byDefault.scope, byDefault.authorization_details]).toEqual(['test', undefined]);
+    const asked = await parametersOf({ authorizationBy: 'authorization_details' });
+    expect([asked.scope, JSON.parse(asked.authorization_details ?? '')]).toEqual([undefined, details]);
+    issuer.switches.scopeless = true;
+    try {
+      const without = await parametersOf();
+      expect([without.scope, JSON.parse(without.authorization_details ?? '')]).toEqual([undefined, details]);
+    } finally {
+      issuer.switches.scopeless = false;
+    }
+  });
+
+  // OpenID4VCI 1.0 section 5.1.1.
+  it('names the Credential Issuer in locations where the metadata has authorization_servers, in the faulty request too', async () => {
+    issuer.switches.authorizationServers = true;
+    try {
+      const evidence = await issue('authorization_code', undefined, { authorizationBy: 'authorization_details' });
+      const sent = JSON.parse(evidence.grant?.authorization?.parameters.authorization_details ?? '');
+      expect(sent).toEqual([{ type: 'openid_credential', credential_configuration_id: CONFIGURATION_ID, locations: [issuer.url()] }]);
+      expect((await failuresOf(inputOf(evidence), { locations: issuer.url() })).failures).toEqual([]);
+      const input = inputOf(evidence);
+      const without = { ...input, par: { ...input.par, authorization_details: JSON.stringify(sent.map(({ locations: _, ...detail }: Record<string, unknown>) => detail)) } };
+      expect((await failuresOf(without, { locations: issuer.url() })).failures).toEqual(['authorization-details']);
+      const faulty = await issue('authorization_code', 'authorization.authorization-details-unknown');
+      expect(JSON.parse(faulty.grant?.authorization?.parameters.authorization_details ?? '')).toEqual([{ ...sent[0], credential_configuration_id: expect.not.stringContaining(CONFIGURATION_ID) }]);
+    } finally {
+      issuer.switches.authorizationServers = false;
     }
   });
 

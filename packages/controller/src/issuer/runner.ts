@@ -54,7 +54,7 @@ import { isOfferCapture, issueWithFault, runMetadata, runOfferCapture } from './
 import { harnessInfo } from '../info';
 import { evaluateIssuance, type IssuanceObservation, notAnErrorCode, type RejectionContext } from './evaluate';
 import { type IssuerHarness, startIssuerHarness } from './harness';
-import { categoryIcs, issuerApplicability, issuerIcsValue, resolveConfigurations, usesTxCode } from './ics';
+import { categoryIcs, issuerApplicability, issuerIcsValue, refusesScope, resolveConfigurations, usesTxCode } from './ics';
 import { checkParResponse } from './responses';
 import { describeIssuerFinding, type IssuerKnownFinding, issuerKnownFindingOf } from './known-findings';
 import { writeIssuerJUnit, writeIssuerSummary } from './report';
@@ -591,7 +591,7 @@ async function runIssuance(
   }
   // Catalogue section 8.6 (`PP_WS_IA_AuthorizationCode_010`): a request by `scope` alone does not apply to a Provider that
   // declares it does not serve one (ICS-03.scope No).
-  if (action.authorizationBy === 'scope' && /^no$/i.test(issuerIcsValue(ctx.ics, 'ICS-03.scope') ?? '')) {
+  if (action.authorizationBy === 'scope' && refusesScope(ctx.ics)) {
     record.verdict = 'NOT APPLICABLE';
     record.reason = 'the Provider declares that it does not authorize a request by scope alone (ICS-03.scope No)';
     return;
@@ -848,7 +848,10 @@ async function grantOptions(action: IssuanceAction, subject: IssuanceAction['sub
     skewSeconds: skew === undefined ? ISSUER_SKEW_SECONDS : Math.min(skew / 1000, ISSUER_SKEW_SECONDS),
     ...(codeLifetime !== undefined ? { authorizationCodeLifetimeSeconds: codeLifetime / 1000 } : {}),
     ...(fault === 'authorization.client-id-other' ? { otherClientId: walletUnitOf(ctx.harness.twp, 'CW-2').clientId } : {}),
-    ...(action.authorizationBy ? { authorizationBy: action.authorizationBy } : {}),
+    // By default the wallet requests by `scope` (HAIP 1.0 section 4.3), unless the Provider declares that it serves no such
+    // request. The `credential_identifiers` of a token response come with its `authorization_details` (OpenID4VCI 1.0
+    // section 6.2), so a step that uses one asks by them.
+    ...(action.authorizationBy ? { authorizationBy: action.authorizationBy } : action.credentialIdentifier || refusesScope(ctx.ics) ? { authorizationBy: 'authorization_details' as const } : {}),
     ...(action.dpopJkt ? { dpopJkt: true } : {}),
     ...(ctx.sleep ? { sleep: ctx.sleep } : {}),
   };

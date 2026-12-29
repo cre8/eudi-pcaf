@@ -47,7 +47,7 @@ const ce002 = (format: FormatVariant) =>
     relevancy: relevancy.genericRequired,
     steps: [
       {
-        text: `${scn(format, 'AC')} The credential request names the first \`credential_identifier\` of the token response's \`authorization_details\` instead of \`credential_configuration_id\`.`,
+        text: `${scn(format, 'AC')} The pushed authorization request names the configuration by \`authorization_details\`, not by \`scope\`. The credential request names the first \`credential_identifier\` of the token response's \`authorization_details\` instead of \`credential_configuration_id\`.`,
         run: issuance(format, 'AC', { credentialIdentifier: true }),
         expect: iss(format),
       },

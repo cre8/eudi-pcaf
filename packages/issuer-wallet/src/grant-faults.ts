@@ -44,7 +44,11 @@ export function applyAuthorizationFault(id: GrantFaultId | undefined, params: Au
     case 'authorization.pkce-plain':
       return { ...params, code_challenge: context.codeVerifier, code_challenge_method: 'plain' };
     case 'authorization.authorization-details-unknown':
-      return { ...params, authorization_details: JSON.stringify([{ type: 'openid_credential', credential_configuration_id: UNKNOWN_CONFIGURATION }]) };
+      // The valid request with another configuration: its other members, `locations` among them, stay.
+      return {
+        ...params,
+        authorization_details: JSON.stringify((JSON.parse(params.authorization_details ?? '[{"type":"openid_credential"}]') as object[]).slice(0, 1).map((detail) => ({ ...detail, credential_configuration_id: UNKNOWN_CONFIGURATION }))),
+      };
     case 'authorization.response-type-token':
       return { ...params, response_type: 'token' };
     case 'authorization.scope-unknown':
