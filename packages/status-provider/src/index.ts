@@ -73,6 +73,11 @@ export class StatusProvider {
     this.registrations.set(new URL(url).pathname, { body, behaviour });
   }
 
+  /** Whether the harness published the URL (query and fragment ignored), whatever it answers, an outage included. */
+  isRegistered(url: string): boolean {
+    return this.registrations.has(new URL(url).pathname);
+  }
+
   /** Requests for a URL, optionally only those at or after a time. */
   requestsFor(url: string, since?: Date): RequestLogEntry[] {
     return this.log.filter((entry) => entry.url === url && (!since || new Date(entry.at) >= since));
